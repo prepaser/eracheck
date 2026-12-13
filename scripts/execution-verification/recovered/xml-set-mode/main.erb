@@ -1,0 +1,9 @@
+@MAIN
+#DIM USER_Z
+#DIMS USER_XML
+USER_Z=0
+USER_XML '= "<r a='v'>hello</r>"
+SKIPDISP 0
+XML_SET USER_XML,"/r","new"
+PRINTV 1/USER_Z
+RETURN

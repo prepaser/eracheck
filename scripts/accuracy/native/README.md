@@ -1,0 +1,7 @@
+# Emuera method probes
+
+Set `STATEMENTS_DIR` to the `Runtime/Script/Statements` directory of an Emuera EM source checkout and run `python -B scripts/accuracy/native/probe.py --runtime "$STATEMENTS_DIR" > /tmp/eracheck-native.json`. The script requires `dotnet`, a .NET 8 or newer SDK with its Roslyn compiler and matching .NET reference pack. It creates the compiled program in a temporary directory and does not change the checkout.
+
+The probe extracts `DivIntInt`, `ModIntInt`, and `UserDefinedVariableToken.CheckElement` from the selected source. It compiles those methods with small stubs for their arguments and reports the source file hashes, inputs, observed faults, and numeric results as JSON. The 48 rows cover division and remainder for negative, zero, positive and minimum integer operands, plus a two-dimensional array at and around each boundary. `division` and `bounds` identify exceptions raised by the extracted methods. `overflow` identifies a .NET overflow exception.
+
+The stubs supply already-evaluated integer operands and array dimensions. The results establish behavior of these source methods for the listed inputs. They do not exercise Emuera's parser, loading, evaluation of nested expressions, variable declarations, or control flow. A diagnostic at a source location requires a separate program-level comparison. The array checks use the ordinary user-defined array implementation with both dimensions checked.

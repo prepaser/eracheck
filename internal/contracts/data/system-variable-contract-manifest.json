@@ -1,0 +1,2059 @@
+{
+  "schemaVersion": 2,
+  "entries": [
+    {
+      "name": "A",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ABL",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ABLNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ARG",
+      "value": "integer",
+      "storage": "local",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ARGS",
+      "value": "string",
+      "storage": "local",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ASSI",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ASSIPLAY",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "B",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "BASE",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "BASENAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "BOUGHT",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "C",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CALLNAME",
+      "value": "string",
+      "storage": "character",
+      "rank": 0,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CDFLAG",
+      "value": "integer",
+      "storage": "character",
+      "rank": 2,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CDFLAGNAME1",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CDFLAGNAME2",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CDOWN",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CFLAG",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CFLAGNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CHARANUM",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "COUNT",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CSTR",
+      "value": "string",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CSTRNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "CUP",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "D",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DA",
+      "value": "integer",
+      "storage": "global",
+      "rank": 2,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DAY",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DAYNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "-"
+      },
+      "disposition": "conflict"
+    },
+    {
+      "name": "DB",
+      "value": "integer",
+      "storage": "global",
+      "rank": 2,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DC",
+      "value": "integer",
+      "storage": "global",
+      "rank": 2,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DD",
+      "value": "integer",
+      "storage": "global",
+      "rank": 2,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DE",
+      "value": "integer",
+      "storage": "global",
+      "rank": 2,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DITEMTYPE",
+      "value": "integer",
+      "storage": "global",
+      "rank": 2,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DOWN",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DOWNBASE",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "DRAWLINESTR",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "E",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "EJAC",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "EMUERA_VERSION",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "EQUIP",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "EQUIPNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "EX",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "EXNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "EXP",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "EXPLV",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "EXPNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "F",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "FLAG",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "FLAGNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "G",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_ALLOWVERSION",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_AUTHER",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_AUTHOR",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_DEFAULTCHARA",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_GAMECODE",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_INFO",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_NOITEM",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_TITLE",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_URL",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "-"
+      },
+      "disposition": "conflict"
+    },
+    {
+      "name": "GAMEBASE_VERSION",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GAMEBASE_VERSIONNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "-"
+      },
+      "disposition": "conflict"
+    },
+    {
+      "name": "GAMEBASE_YEAR",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GLOBAL",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GLOBALNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GLOBALS",
+      "value": "string",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GLOBALSNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "GOTJUEL",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "H",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "I",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ISASSI",
+      "value": "integer",
+      "storage": "character",
+      "rank": 0,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ISTIMEOUT",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ITEM",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ITEMNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ITEMPRICE",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "ITEMSALES",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "J",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "JUEL",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "K",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "L",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "LASTLOAD_NO",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "LASTLOAD_TEXT",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "LASTLOAD_VERSION",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "LINECOUNT",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "LOCAL",
+      "value": "integer",
+      "storage": "local",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "LOCALS",
+      "value": "string",
+      "storage": "local",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "LOSEBASE",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "M",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "MARK",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "MARKNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "MASTER",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "MASTERNAME",
+      "value": "string",
+      "storage": "character",
+      "rank": 0,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "MAXBASE",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "MONEY",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "MONEYLABEL",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "MONEYNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "-"
+      },
+      "disposition": "conflict"
+    },
+    {
+      "name": "N",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "NAME",
+      "value": "string",
+      "storage": "character",
+      "rank": 0,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "NEXTCOM",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "NICKNAME",
+      "value": "string",
+      "storage": "character",
+      "rank": 0,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "NO",
+      "value": "integer",
+      "storage": "character",
+      "rank": 0,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "NOITEM",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "NOWEX",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "O",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "P",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "PALAM",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "PALAMLV",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "PALAMNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "PBAND",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "PLAYER",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "PREVCOM",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "Q",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "R",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "RAND",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "RANDDATA",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "RELATION",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "RESULT",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "RESULTS",
+      "value": "string",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "S",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "SAVEDATA_TEXT",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "SAVESTR",
+      "value": "string",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "SAVESTRNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "SELECTCOM",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "SOURCE",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "SOURCENAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "STAIN",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "STAINNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "STR",
+      "value": "string",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "STRNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "T",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TA",
+      "value": "integer",
+      "storage": "global",
+      "rank": 3,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TALENT",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TALENTNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TARGET",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TB",
+      "value": "integer",
+      "storage": "global",
+      "rank": 3,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TCVAR",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TCVARNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TEQUIP",
+      "value": "integer",
+      "storage": "character",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TEQUIPNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TFLAG",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TFLAGNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TIME",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TIMENAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "-"
+      },
+      "disposition": "conflict"
+    },
+    {
+      "name": "TRAINNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TSTR",
+      "value": "string",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "TSTRNAME",
+      "value": "string",
+      "storage": "engine",
+      "rank": 1,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "U",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "UP",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "V",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "W",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "WINDOW_TITLE",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "X",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "Y",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "Z",
+      "value": "integer",
+      "storage": "global",
+      "rank": 1,
+      "writable": true,
+      "constant": false,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "__FILE__",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "__FUNCTION__",
+      "value": "string",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "__INT_MAX__",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "__INT_MIN__",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    },
+    {
+      "name": "__LINE__",
+      "value": "integer",
+      "storage": "engine",
+      "rank": 0,
+      "writable": false,
+      "constant": true,
+      "runtime": {
+        "emueraEM": "available",
+        "emuera1824": "available"
+      },
+      "disposition": "modeled"
+    }
+  ]
+}

@@ -1,0 +1,582 @@
+[
+  {
+    "case": "array-construction-order",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "d7dc7f2eb224373d750255bfbb978cbb001e50f78e423f5c45a8cc02d3cc7269"
+      }
+    ]
+  },
+  {
+    "case": "call-dynamic-optional",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "025b20da81f98d3bf6c499b19093434f121c57a0196c985189d79d94ea0d4445"
+      }
+    ]
+  },
+  {
+    "case": "call-literal-optional",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "88c7ddffd31aa3463e6406031e96aad1ebf5520fdae9c056ade29fbd6d432de8"
+      }
+    ]
+  },
+  {
+    "case": "call-missing-required",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "c09e8a2f1ae2b20a499fbf3f361987cc065a7354dfae111347894c5083f824e3"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "5d2718d88dc885c9ca7234fa8a0fd6482611f979df3c1c9643bc523152751bc0"
+      }
+    ]
+  },
+  {
+    "case": "call-omission-control",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "502993a3e45230820493e6528e2b982327dc57713ec3b1dfb9861c766323075e"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "5d2718d88dc885c9ca7234fa8a0fd6482611f979df3c1c9643bc523152751bc0"
+      }
+    ]
+  },
+  {
+    "case": "call-ref",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "c8369b2a614dde057c40fa1d6edc8bfcb96fadd042b9801adc212c331bed1579"
+      }
+    ]
+  },
+  {
+    "case": "call-ref-control",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "a2c3617062cf844e49aee88dfa2f4b882677f5e8895b607eda82881cb1670073"
+      }
+    ]
+  },
+  {
+    "case": "case-literal-control",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "58ff2e33a01b3248f6086c823e33d4a8fa6ec0af1d180b7c1c9ee028c27dae2c"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "452df8fa62b47156413cd99d6cb7411cc99ae005af0edee0b9a686600a9a79f1"
+      }
+    ]
+  },
+  {
+    "case": "case-parser-first",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "58ff2e33a01b3248f6086c823e33d4a8fa6ec0af1d180b7c1c9ee028c27dae2c"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "a7666a10343dc98f01452d12e64dab66aad6cdf16b063eaa1aeeebd6b44e4cb1"
+      }
+    ]
+  },
+  {
+    "case": "case-space-control",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "58ff2e33a01b3248f6086c823e33d4a8fa6ec0af1d180b7c1c9ee028c27dae2c"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "fb14ecd459dfd0b58f1039d40260278b43f5887b65963921c5f044810ac0ee15"
+      }
+    ]
+  },
+  {
+    "case": "case-tab",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "58ff2e33a01b3248f6086c823e33d4a8fa6ec0af1d180b7c1c9ee028c27dae2c"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "ea34bdc03c44ad722105740135d7a600a753dffd50a51d3e9f0109379c543d86"
+      }
+    ]
+  },
+  {
+    "case": "case-unselected-fold",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "58ff2e33a01b3248f6086c823e33d4a8fa6ec0af1d180b7c1c9ee028c27dae2c"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "c2ac26bf82e14fc6b7b4ecda245184910132f96875634f0a8c25f86dad432fd0"
+      }
+    ]
+  },
+  {
+    "case": "compound-character",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "58e3caaae454ad9042bbace26e644ffc3fcdd22f916b1ffd0503c0c854942d82"
+      },
+      {
+        "path": "vars.erh",
+        "sha256": "680da2337de323425e4de20e428799ddfb5d188e5b6d10ca575e3a896496ce8d"
+      }
+    ]
+  },
+  {
+    "case": "compound-control",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "e784f5491c103bc27217d84a26972f5d9bb6694328e0fb5fcbe1e393d3898f6c"
+      }
+    ]
+  },
+  {
+    "case": "compound-mutating",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "ded2621f993175f2db1a8a761506647c06174ad3e86f01a3baaa692de2d3f4fa"
+      }
+    ]
+  },
+  {
+    "case": "compound-priority",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "6bb64ce17c4a2d02933699453c4208f3d9e9652cee8812a9a2c2198af15d14fd"
+      }
+    ]
+  },
+  {
+    "case": "cvarset-extra",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "ERB/main.erb",
+        "sha256": "e3df62cd263333f0fa4b951393a6b08deac0fe5929e2863349ac358a2d11192c"
+      },
+      {
+        "path": "emuera.config",
+        "sha256": "58ff2e33a01b3248f6086c823e33d4a8fa6ec0af1d180b7c1c9ee028c27dae2c"
+      }
+    ]
+  },
+  {
+    "case": "cvarset-no-count",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "ERB/main.erb",
+        "sha256": "a390e6661629a60a04e3c90d31526e13a1ca82061e30ae9c3d19f75a574fdfd0"
+      }
+    ]
+  },
+  {
+    "case": "cvarset-no-count-control",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "CSV/abl.csv",
+        "sha256": "f1330c9322c5ef2287764e8595c0c55846cdfdadd073e7f5876729d4d87ac177"
+      },
+      {
+        "path": "ERB/main.erb",
+        "sha256": "83c2fcc151f49604c85a8af0c34a36de043b6a7cf84c3f0bbcfdb02ee1c71918"
+      }
+    ]
+  },
+  {
+    "case": "debug-assert",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "471b08f7bf493855e841e2d3747514e821fc5161f1af5f7ff315851e7603a1a0"
+      }
+    ]
+  },
+  {
+    "case": "dt-column-access",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "1d4f26ba36b0f5e23fd7ee4c117ab23fbb1bd0552abc888c7391f2a8e15b2a37"
+      }
+    ]
+  },
+  {
+    "case": "dt-column-add",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "25c3f6fdd7e637a5e8307cb5ed1d93e6051d7afc32520d0e817d9360cdfb7dc1"
+      }
+    ]
+  },
+  {
+    "case": "for-literal",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "58ff2e33a01b3248f6086c823e33d4a8fa6ec0af1d180b7c1c9ee028c27dae2c"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "24098123c6ea0267f8bdd02dee81d58fa652bd3bc4bee1819dcbb9f542c75171"
+      }
+    ]
+  },
+  {
+    "case": "form-admission",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "58ff2e33a01b3248f6086c823e33d4a8fa6ec0af1d180b7c1c9ee028c27dae2c"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "97490421c7ad43a9c77a59b0a7a28659d766231c295ce27b5df865c5a7a28878"
+      }
+    ]
+  },
+  {
+    "case": "form-chain",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "54a09234a96b0e53aaf17bf3cc32fc2af3b683331fadb242a1029f27cccd130c"
+      }
+    ]
+  },
+  {
+    "case": "form-shadow",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "emuera.config",
+        "sha256": "906b635b4f8ff4730da4eaac87da607d489da68dd6153c5c69ebcc1acd1a90ab"
+      },
+      {
+        "path": "main.erb",
+        "sha256": "134017fe7819fa2c5844b017bab7648d3abc6fb72dfe300b5139371989948ae1"
+      }
+    ]
+  },
+  {
+    "case": "form-variant",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "7b711ecc4860215df52a6edc39c9c1e6d2b48efcc32ab69bf3de0ec4544a277d"
+      }
+    ]
+  },
+  {
+    "case": "invalid-header-delimiter",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "ERB/main.erb",
+        "sha256": "b9a1d21eddb77ecc6fa123ab192c040288393897735bef65b3ca236ac6d1b599"
+      }
+    ]
+  },
+  {
+    "case": "invalid-header-eager",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "ERB/main.erb",
+        "sha256": "121224e960cc2a32102e0ff1c29fb3cc65dfe2d0db83ac3aaeab8c8d855c7eb5"
+      },
+      {
+        "path": "emuera.config",
+        "sha256": "e103403018f8f16dc41b4a202fb926a887ce74f138a77b6a4061f898f11e0f0f"
+      }
+    ]
+  },
+  {
+    "case": "invalid-header-forced",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "ERB/main.erb",
+        "sha256": "121224e960cc2a32102e0ff1c29fb3cc65dfe2d0db83ac3aaeab8c8d855c7eb5"
+      },
+      {
+        "path": "emuera.config",
+        "sha256": "58ff2e33a01b3248f6086c823e33d4a8fa6ec0af1d180b7c1c9ee028c27dae2c"
+      }
+    ]
+  },
+  {
+    "case": "macro-formal",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "ERB/ambiguous.erb",
+        "sha256": "da769d5c1311a444683e3c3e8711978a88d9d4f7bb00c97ba420e1e95577cbbd"
+      },
+      {
+        "path": "ERB/check.erb",
+        "sha256": "14a86dcf6706ab57b93db1ff9e1331a96bcac646e073950cab91e8e81f355fe8"
+      },
+      {
+        "path": "ERB/macros.erh",
+        "sha256": "8ea75c582834707676e29def2852447158ed97fb1e37e05b39c8b00b560dfdb0"
+      },
+      {
+        "path": "ERB/other.erb",
+        "sha256": "9abbd46eefb2820ca3a06b36b9e78fcbf70116b58851ab6b862c0e414ccd2e61"
+      }
+    ]
+  },
+  {
+    "case": "macro-shadow",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "ERB/ambiguous.erb",
+        "sha256": "d1a8b4d45be34a3dbf9205b67fb969eb186302f40478c3253ec3c3fa18fc0976"
+      },
+      {
+        "path": "ERB/check.erb",
+        "sha256": "823c3512caafa75754588021921b4b03160b1617d4989c500732cae89109e966"
+      },
+      {
+        "path": "ERB/macros.erh",
+        "sha256": "8ea75c582834707676e29def2852447158ed97fb1e37e05b39c8b00b560dfdb0"
+      }
+    ]
+  },
+  {
+    "case": "numeric-domain",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "9d59a9150ce11f6227e101875c8cea38be3371529b46743619bed15a6f7502e2"
+      }
+    ]
+  },
+  {
+    "case": "numeric-domain-control",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "dd7c1ef0076bff5de838457b35cf7bd4f6ae02e763689f2acae6fe822351d96c"
+      }
+    ]
+  },
+  {
+    "case": "numeric-overflow",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "e4032325da2b83b93065ab298fa14aa1e9d446678b30882b2b1a4eb6381d616c"
+      }
+    ]
+  },
+  {
+    "case": "range-shift",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "9686818b2eabf7f15610e7813c06b8159b4401e48cf06ded34d5cc262808bbb5"
+      }
+    ]
+  },
+  {
+    "case": "range-shift-control",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "1faab0cee5907b091bd07773b1422b0faff14d5246726bc90e672a20c58c28b2"
+      }
+    ]
+  },
+  {
+    "case": "repeat-literal",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "1b81845f7ab2feeccebb52c108daa7680af9d8dfa87a5975f7b298e62c6b1b71"
+      }
+    ]
+  },
+  {
+    "case": "skip-branch",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "3bfc09b7c63ff068daf738b2f3b24760d03067d5c2795297011cde4ce28b6fdc"
+      }
+    ]
+  },
+  {
+    "case": "skip-constant-domain",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "5fa174889bc3fcaea1e2d3a2e06eacde53420845521f42c3801cd4e0c83c8209"
+      }
+    ]
+  },
+  {
+    "case": "sumcarray-mutation",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "ERB/main.erb",
+        "sha256": "8e13a4bd236e3761381cbbc8ce08ec2992a506e6e2b02b41d538b9a90ff52930"
+      }
+    ]
+  },
+  {
+    "case": "weighted-array",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "babc469b5d01bc731929379684976ae66ffeae2966e3feade151b9df447fca0c"
+      }
+    ]
+  },
+  {
+    "case": "while-break-control",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "1f6a6977f41a610a5b0cc278654721a41aca319758e08a64dc7d5919beaf0b95"
+      }
+    ]
+  },
+  {
+    "case": "while-first",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "f32332401e3c5e5ad25bc640dfe0ab48017e9c37d4400e0a7256d7b3c9aea23d"
+      }
+    ]
+  },
+  {
+    "case": "xml-inline-ref",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "e0f3f786e8ba6e42ada29a09679cbed8cb6d96f74681fd243680f4d2db83e23e"
+      }
+    ]
+  },
+  {
+    "case": "xml-multiple-control",
+    "origin": "reconstructed",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "93d27babf49ca1331bd2479025910bff76a334cf1aa69666a36a54d06acf5bd0"
+      }
+    ]
+  },
+  {
+    "case": "xml-multiple-targets",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "70104e675fdd489aa70ace350b3c154f5d3b1173ac6346bb930431cf1e2ef3f4"
+      }
+    ]
+  },
+  {
+    "case": "xml-set-mode",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "51950487bf0a0e622f54432eb3bdf339d57c100bc21466673a4c416231e62763"
+      }
+    ]
+  },
+  {
+    "case": "xpath-invalid",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "2ce0eefaa6d250b2a2a33b4c4bd97e2c44ca89016affc73bd959277e7f572ce1"
+      }
+    ]
+  },
+  {
+    "case": "xpath-valid",
+    "origin": "audit-copy",
+    "files": [
+      {
+        "path": "main.erb",
+        "sha256": "e6562801a3179ca1811496cc8c778e4dc8743ec8b49317e7385a09da4c62c63b"
+      }
+    ]
+  }
+]

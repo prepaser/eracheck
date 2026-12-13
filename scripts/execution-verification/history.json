@@ -1,0 +1,2421 @@
+[
+  {
+    "case": "compound-priority",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "compound assignment divides by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "compound-priority",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "compound assignment divides by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "compound-priority",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "compound assignment divides by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "compound-control",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        9,
+        "index range 4..4 is entirely outside USER_A dimension 1 size 4"
+      ]
+    ]
+  },
+  {
+    "case": "compound-control",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        9,
+        "index range 4..4 is entirely outside USER_A dimension 1 size 4"
+      ]
+    ]
+  },
+  {
+    "case": "compound-control",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        9,
+        "index range 4..4 is entirely outside USER_A dimension 1 size 4"
+      ]
+    ]
+  },
+  {
+    "case": "compound-mutating",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "compound assignment divides by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "compound-mutating",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "compound assignment divides by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "compound-mutating",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "compound assignment divides by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "compound-character",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        11,
+        "compound assignment divides by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "compound-character",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        11,
+        "compound assignment divides by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "compound-character",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        11,
+        "compound assignment divides by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "range-shift",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "range-shift",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "range-shift",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "range-shift-control",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        11,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "range-shift-control",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        11,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "range-shift-control",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        11,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "weighted-array",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        9,
+        "assignment of 2 values at index 2 exceeds USER_A size 3"
+      ]
+    ]
+  },
+  {
+    "case": "weighted-array",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        9,
+        "assignment of 2 values at index 2 exceeds USER_A size 3"
+      ]
+    ]
+  },
+  {
+    "case": "weighted-array",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        9,
+        "assignment of 2 values at index 2 exceeds USER_A size 3"
+      ]
+    ]
+  },
+  {
+    "case": "array-construction-order",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "array-construction-order",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "array-construction-order",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "numeric-overflow",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        8,
+        "compound division or remainder overflows the signed 64-bit range"
+      ]
+    ]
+  },
+  {
+    "case": "numeric-overflow",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        8,
+        "compound division or remainder overflows the signed 64-bit range"
+      ]
+    ]
+  },
+  {
+    "case": "numeric-overflow",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        8,
+        "compound division or remainder overflows the signed 64-bit range"
+      ]
+    ]
+  },
+  {
+    "case": "case-tab",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA200",
+        9,
+        "unreachable region contains 1 executable statements (lines 9-9) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        13,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-tab",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA200",
+        9,
+        "unreachable region contains 1 executable statements (lines 9-9) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        13,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-tab",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA200",
+        9,
+        "unreachable region contains 1 executable statements (lines 9-9) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        13,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-space-control",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA200",
+        9,
+        "unreachable region contains 1 executable statements (lines 9-9) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        13,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-space-control",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA200",
+        9,
+        "unreachable region contains 1 executable statements (lines 9-9) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        13,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-space-control",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA200",
+        9,
+        "unreachable region contains 1 executable statements (lines 9-9) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        13,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-parser-first",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        10,
+        "CASE range endpoints have different value types"
+      ],
+      [
+        "ERA200",
+        11,
+        "unreachable region contains 1 executable statements (lines 11-11) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        15,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-parser-first",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        10,
+        "CASE range endpoints have different value types"
+      ],
+      [
+        "ERA200",
+        11,
+        "unreachable region contains 1 executable statements (lines 11-11) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        15,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-parser-first",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        10,
+        "CASE range endpoints have different value types"
+      ],
+      [
+        "ERA200",
+        11,
+        "unreachable region contains 1 executable statements (lines 11-11) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        15,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-literal-control",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        10,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA200",
+        11,
+        "unreachable region contains 1 executable statements (lines 11-11) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        15,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-literal-control",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        10,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA200",
+        11,
+        "unreachable region contains 1 executable statements (lines 11-11) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        15,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-literal-control",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        10,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA200",
+        11,
+        "unreachable region contains 1 executable statements (lines 11-11) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        15,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-unselected-fold",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA152",
+        8,
+        "CASE cannot match constant SELECTCASE value 0"
+      ],
+      [
+        "ERA200",
+        9,
+        "unreachable region contains 1 executable statements (lines 9-9) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        13,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-unselected-fold",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA152",
+        8,
+        "CASE cannot match constant SELECTCASE value 0"
+      ],
+      [
+        "ERA200",
+        9,
+        "unreachable region contains 1 executable statements (lines 9-9) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        13,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "case-unselected-fold",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a constant zero divisor during argument reduction"
+      ],
+      [
+        "ERA152",
+        8,
+        "CASE cannot match constant SELECTCASE value 0"
+      ],
+      [
+        "ERA200",
+        9,
+        "unreachable region contains 1 executable statements (lines 9-9) after explicit control flow or proven branch pruning"
+      ],
+      [
+        "ERA146",
+        13,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "for-literal",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "for-literal",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "for-literal",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "repeat-literal",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "literal division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        11,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "repeat-literal",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "literal division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        11,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "repeat-literal",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "literal division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        11,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "while-first",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero on the first loop test"
+      ]
+    ]
+  },
+  {
+    "case": "while-first",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero on the first loop test"
+      ]
+    ]
+  },
+  {
+    "case": "while-first",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero on the first loop test"
+      ]
+    ]
+  },
+  {
+    "case": "while-break-control",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero on the first loop test"
+      ]
+    ]
+  },
+  {
+    "case": "while-break-control",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero on the first loop test"
+      ]
+    ]
+  },
+  {
+    "case": "while-break-control",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero on the first loop test"
+      ]
+    ]
+  },
+  {
+    "case": "numeric-domain",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        8,
+        "argument 1 for built-in method \"SQRT\" cannot be negative"
+      ]
+    ]
+  },
+  {
+    "case": "numeric-domain",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        8,
+        "argument 1 for built-in method \"SQRT\" cannot be negative"
+      ]
+    ]
+  },
+  {
+    "case": "numeric-domain",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        8,
+        "argument 1 for built-in method \"SQRT\" cannot be negative"
+      ]
+    ]
+  },
+  {
+    "case": "numeric-domain-control",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        8,
+        "argument 1 for built-in method \"SQRT\" cannot be negative"
+      ]
+    ]
+  },
+  {
+    "case": "numeric-domain-control",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        8,
+        "argument 1 for built-in method \"SQRT\" cannot be negative"
+      ]
+    ]
+  },
+  {
+    "case": "numeric-domain-control",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        8,
+        "argument 1 for built-in method \"SQRT\" cannot be negative"
+      ]
+    ]
+  },
+  {
+    "case": "debug-assert",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        7,
+        "ASSERT condition is provably zero"
+      ]
+    ]
+  },
+  {
+    "case": "debug-assert",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        7,
+        "ASSERT condition is provably zero"
+      ]
+    ]
+  },
+  {
+    "case": "debug-assert",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        7,
+        "ASSERT condition is provably zero"
+      ]
+    ]
+  },
+  {
+    "case": "skip-constant-domain",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        5,
+        "argument 1 for built-in method \"SQRT\" cannot be negative"
+      ]
+    ]
+  },
+  {
+    "case": "skip-constant-domain",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        5,
+        "argument 1 for built-in method \"SQRT\" cannot be negative"
+      ]
+    ]
+  },
+  {
+    "case": "skip-constant-domain",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        5,
+        "argument 1 for built-in method \"SQRT\" cannot be negative"
+      ]
+    ]
+  },
+  {
+    "case": "skip-branch",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA200",
+        10,
+        "condition is provably true from abstract data flow"
+      ],
+      [
+        "ERA200",
+        12,
+        "condition is provably true from abstract data flow"
+      ],
+      [
+        "ERA200",
+        17,
+        "condition is provably true from abstract data flow"
+      ],
+      [
+        "ERA146",
+        22,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "skip-branch",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA200",
+        10,
+        "condition is provably true from abstract data flow"
+      ],
+      [
+        "ERA200",
+        12,
+        "condition is provably true from abstract data flow"
+      ],
+      [
+        "ERA200",
+        17,
+        "condition is provably true from abstract data flow"
+      ],
+      [
+        "ERA146",
+        22,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "skip-branch",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA200",
+        10,
+        "condition is provably true from abstract data flow"
+      ],
+      [
+        "ERA200",
+        12,
+        "condition is provably true from abstract data flow"
+      ],
+      [
+        "ERA200",
+        17,
+        "condition is provably true from abstract data flow"
+      ],
+      [
+        "ERA146",
+        22,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-shadow",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-shadow",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-shadow",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-variant",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-variant",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-variant",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-chain",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-chain",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-chain",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        6,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "form-admission",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA159",
+        5,
+        "formatted expression has the wrong value type"
+      ]
+    ]
+  },
+  {
+    "case": "form-admission",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA159",
+        5,
+        "formatted expression has the wrong value type"
+      ]
+    ]
+  },
+  {
+    "case": "form-admission",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA159",
+        5,
+        "formatted expression has the wrong value type"
+      ]
+    ]
+  },
+  {
+    "case": "call-literal-optional",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA139",
+        8,
+        "TRYCALLF passes 2 arguments to \"USER_F\", which declares 1"
+      ]
+    ]
+  },
+  {
+    "case": "call-literal-optional",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA139",
+        8,
+        "TRYCALLF passes 2 arguments to \"USER_F\", which declares 1"
+      ],
+      [
+        "ERA146",
+        10,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "call-literal-optional",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA139",
+        8,
+        "TRYCALLF passes 2 arguments to \"USER_F\", which declares 1"
+      ],
+      [
+        "ERA213",
+        8,
+        "command \"TRYCALLF\" is not registered in selected runtime \"emuera-1824\""
+      ]
+    ]
+  },
+  {
+    "case": "call-dynamic-optional",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA139",
+        8,
+        "TRYCALLF passes 2 arguments to \"USER_F\", which declares 1"
+      ]
+    ]
+  },
+  {
+    "case": "call-dynamic-optional",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA139",
+        8,
+        "TRYCALLF passes 2 arguments to \"USER_F\", which declares 1"
+      ]
+    ]
+  },
+  {
+    "case": "call-dynamic-optional",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA139",
+        8,
+        "TRYCALLF passes 2 arguments to \"USER_F\", which declares 1"
+      ],
+      [
+        "ERA213",
+        8,
+        "command \"TRYCALLFORMF\" is not registered in selected runtime \"emuera-1824\""
+      ]
+    ]
+  },
+  {
+    "case": "call-missing-required",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA174",
+        7,
+        "argument 2 for \"TARGET\" cannot be omitted"
+      ]
+    ]
+  },
+  {
+    "case": "call-missing-required",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA174",
+        7,
+        "argument 2 for \"TARGET\" cannot be omitted"
+      ]
+    ]
+  },
+  {
+    "case": "call-missing-required",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA174",
+        7,
+        "argument 2 for \"TARGET\" cannot be omitted"
+      ]
+    ]
+  },
+  {
+    "case": "call-omission-control",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "call-omission-control",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        7,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "call-omission-control",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA174",
+        7,
+        "argument 2 for \"TARGET\" cannot be omitted"
+      ]
+    ]
+  },
+  {
+    "case": "call-ref",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA172",
+        8,
+        "REF argument 2 for \"TARGET\" must be an array variable"
+      ]
+    ]
+  },
+  {
+    "case": "call-ref",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA172",
+        8,
+        "REF argument 2 for \"TARGET\" must be an array variable"
+      ]
+    ]
+  },
+  {
+    "case": "call-ref",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA172",
+        8,
+        "REF argument 2 for \"TARGET\" must be an array variable"
+      ]
+    ]
+  },
+  {
+    "case": "call-ref-control",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "call-ref-control",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "call-ref-control",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        9,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "invalid-header-forced",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA176",
+        4,
+        "default value for argument 1 has division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        6,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "invalid-header-forced",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA176",
+        4,
+        "default value for argument 1 has division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        6,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "invalid-header-forced",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA176",
+        4,
+        "default value for argument 1 has division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        6,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "invalid-header-eager",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA176",
+        4,
+        "default value for argument 1 has division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        6,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "invalid-header-eager",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA176",
+        4,
+        "default value for argument 1 has division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        6,
+        "literal division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        9,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "invalid-header-eager",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA176",
+        4,
+        "default value for argument 1 has division or remainder by zero"
+      ],
+      [
+        "ERA146",
+        6,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "invalid-header-delimiter",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA050",
+        1,
+        "function argument list is missing a closing parenthesis"
+      ],
+      [
+        "ERA178",
+        3,
+        "argument 1 for built-in method \"STRLENS\" has the wrong value type"
+      ],
+      [
+        "ERA159",
+        5,
+        "invalid operator \"+\" for operand types"
+      ],
+      [
+        "ERA177",
+        7,
+        "undefined expression function \"UNDEFINED_METHOD\""
+      ],
+      [
+        "ERA146",
+        9,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "invalid-header-delimiter",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA050",
+        1,
+        "function argument list is missing a closing parenthesis"
+      ],
+      [
+        "ERA178",
+        3,
+        "argument 1 for built-in method \"STRLENS\" has the wrong value type"
+      ],
+      [
+        "ERA159",
+        5,
+        "invalid operator \"+\" for operand types"
+      ],
+      [
+        "ERA177",
+        7,
+        "undefined expression function \"UNDEFINED_METHOD\""
+      ],
+      [
+        "ERA146",
+        9,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "invalid-header-delimiter",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA050",
+        1,
+        "function argument list is missing a closing parenthesis"
+      ],
+      [
+        "ERA178",
+        3,
+        "argument 1 for built-in method \"STRLENS\" has the wrong value type"
+      ],
+      [
+        "ERA159",
+        5,
+        "invalid operator \"+\" for operand types"
+      ],
+      [
+        "ERA177",
+        7,
+        "undefined expression function \"UNDEFINED_METHOD\""
+      ],
+      [
+        "ERA146",
+        9,
+        "literal division or remainder by zero"
+      ]
+    ]
+  },
+  {
+    "case": "macro-formal",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "macro-formal",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "macro-formal",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA003",
+        1,
+        "mixed source encodings: cp932 (1), utf-8 (3)"
+      ],
+      [
+        "ERA002",
+        1,
+        "source has no Unicode BOM; decoded as CP932 fallback"
+      ]
+    ]
+  },
+  {
+    "case": "macro-shadow",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "macro-shadow",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "macro-shadow",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA003",
+        1,
+        "mixed source encodings: cp932 (1), utf-8 (2)"
+      ],
+      [
+        "ERA002",
+        1,
+        "source has no Unicode BOM; decoded as CP932 fallback"
+      ]
+    ]
+  },
+  {
+    "case": "cvarset-no-count",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        6,
+        "CVARSET index names an undefined character key \"MISSING\""
+      ]
+    ]
+  },
+  {
+    "case": "cvarset-no-count",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        6,
+        "CVARSET index names an undefined character key \"MISSING\""
+      ]
+    ]
+  },
+  {
+    "case": "cvarset-no-count",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA156",
+        6,
+        "CVARSET index names an undefined character key \"MISSING\""
+      ]
+    ]
+  },
+  {
+    "case": "cvarset-no-count-control",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "cvarset-no-count-control",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "cvarset-no-count-control",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "cvarset-extra",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        8,
+        "CVARSET index 1000 is outside CFLAG size 1000"
+      ],
+      [
+        "ERA192",
+        8,
+        "CVARSET ignores arguments after its fifth argument"
+      ]
+    ]
+  },
+  {
+    "case": "cvarset-extra",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        8,
+        "CVARSET index 1000 is outside CFLAG size 1000"
+      ],
+      [
+        "ERA192",
+        8,
+        "CVARSET ignores arguments after its fifth argument"
+      ]
+    ]
+  },
+  {
+    "case": "cvarset-extra",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        8,
+        "CVARSET index 1000 is outside CFLAG size 1000"
+      ],
+      [
+        "ERA192",
+        8,
+        "CVARSET ignores arguments after its fifth argument"
+      ]
+    ]
+  },
+  {
+    "case": "sumcarray-mutation",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        9,
+        "index range 1000..1000 is entirely outside CFLAG dimension 1 size 1000"
+      ]
+    ]
+  },
+  {
+    "case": "sumcarray-mutation",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        9,
+        "index range 1000..1000 is entirely outside CFLAG dimension 1 size 1000"
+      ]
+    ]
+  },
+  {
+    "case": "sumcarray-mutation",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA138",
+        9,
+        "index range 1000..1000 is entirely outside CFLAG dimension 1 size 1000"
+      ]
+    ]
+  },
+  {
+    "case": "xpath-invalid",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "xpath-invalid",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        7,
+        "argument 2 for built-in method \"XML_ADDNODE\" is an invalid XPath literal"
+      ]
+    ]
+  },
+  {
+    "case": "xpath-invalid",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA213",
+        7,
+        "expression method \"XML_ADDNODE\" is not registered in selected runtime \"emuera-1824\""
+      ]
+    ]
+  },
+  {
+    "case": "xpath-valid",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "xpath-valid",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "xpath-valid",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA213",
+        7,
+        "expression method \"XML_ADDNODE\" is not registered in selected runtime \"emuera-1824\""
+      ]
+    ]
+  },
+  {
+    "case": "xml-multiple-targets",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "xml-multiple-targets",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        7,
+        "argument 3 for built-in method \"XML_ADDATTRIBUTE\" is an invalid XML attribute name"
+      ]
+    ]
+  },
+  {
+    "case": "xml-multiple-targets",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA213",
+        7,
+        "expression method \"XML_ADDATTRIBUTE\" is not registered in selected runtime \"emuera-1824\""
+      ]
+    ]
+  },
+  {
+    "case": "xml-multiple-control",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "xml-multiple-control",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        8,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "xml-multiple-control",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA213",
+        7,
+        "expression method \"XML_ADDATTRIBUTE\" is not registered in selected runtime \"emuera-1824\""
+      ]
+    ]
+  },
+  {
+    "case": "xml-inline-ref",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "xml-inline-ref",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        5,
+        "argument 1 for built-in method \"XML_ADDNODE\" must be a variable when it contains inline XML"
+      ]
+    ]
+  },
+  {
+    "case": "xml-inline-ref",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA213",
+        5,
+        "expression method \"XML_ADDNODE\" is not registered in selected runtime \"emuera-1824\""
+      ]
+    ]
+  },
+  {
+    "case": "xml-set-mode",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "xml-set-mode",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        7,
+        "built-in method \"XML_SET\" cannot set the selected XML node with this style"
+      ]
+    ]
+  },
+  {
+    "case": "xml-set-mode",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA213",
+        7,
+        "expression method \"XML_SET\" is not registered in selected runtime \"emuera-1824\""
+      ]
+    ]
+  },
+  {
+    "case": "dt-column-access",
+    "file": true,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        5,
+        "division by a divisor proven to be zero"
+      ],
+      [
+        "ERA146",
+        7,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "dt-column-access",
+    "file": true,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        5,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "dt-column-access",
+    "file": true,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA146",
+        5,
+        "division by a divisor proven to be zero"
+      ],
+      [
+        "ERA213",
+        5,
+        "command \"DT_COLUMN_OPTIONS\" is not registered in selected runtime \"emuera-1824\""
+      ],
+      [
+        "ERA146",
+        7,
+        "division by a divisor proven to be zero"
+      ]
+    ]
+  },
+  {
+    "case": "dt-column-add",
+    "file": false,
+    "profile": "common",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": []
+  },
+  {
+    "case": "dt-column-add",
+    "file": false,
+    "profile": "emuera-em",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA178",
+        7,
+        "argument 3 for built-in method \"DT_COLUMN_ADD\" is an unsupported column type"
+      ]
+    ]
+  },
+  {
+    "case": "dt-column-add",
+    "file": false,
+    "profile": "emuera-1824",
+    "depth": "full",
+    "world": "closed",
+    "diagnostics": [
+      [
+        "ERA213",
+        5,
+        "expression method \"DT_RELEASE\" is not registered in selected runtime \"emuera-1824\""
+      ],
+      [
+        "ERA213",
+        6,
+        "expression method \"DT_CREATE\" is not registered in selected runtime \"emuera-1824\""
+      ],
+      [
+        "ERA213",
+        7,
+        "expression method \"DT_COLUMN_ADD\" is not registered in selected runtime \"emuera-1824\""
+      ]
+    ]
+  }
+]

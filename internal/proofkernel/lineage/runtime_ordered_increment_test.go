@@ -1,0 +1,94 @@
+package lineage
+
+import (
+	"testing"
+
+	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
+)
+
+func TestOrderedIncrementRequiresReachedSourceMutation(t *testing.T) {
+	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
+	for _, tc := range []struct {
+		name, source string
+		skip         string
+		want         bool
+	}{
+		{"print", "PRINTV (--USER_N)+SQRT(USER_N)", "SKIPDISP 0", true},
+		{"format", "PRINTFORM {(--USER_N)+SQRT(USER_N)}", "SKIPDISP 0", true},
+		{"power", "POWER USER_R,2,--USER_N", "SKIPDISP 0", true},
+		{"compound", "USER_R/=2+(--USER_N)", "SKIPDISP 0", true},
+		{"batch", "USER_A:USER_I=(--USER_N)+1,2", "SKIPDISP 0", true},
+		{"batch target mutation", "USER_A:(++USER_N)=(--USER_N)+1,2", "SKIPDISP 0", false},
+		{"datatable needs column proof", `DT_COLUMN_OPTIONS "d","id",DEFAULT,--USER_N,DEFAULT,10`, "SKIPDISP 0", false},
+		{"datatable conditional", `DT_COLUMN_OPTIONS "d","id",DEFAULT,0&&(--USER_N)`, "SKIPDISP 0", false},
+		{"datatable dynamic name", `DT_COLUMN_OPTIONS USER_R,"id",DEFAULT,--USER_N`, "SKIPDISP 0", false},
+		{"datatable unsupported option", `DT_COLUMN_OPTIONS "d","id",OTHER,--USER_N`, "SKIPDISP 0", false},
+		{"skipped", "PRINTV (--USER_N)+SQRT(USER_N)", "SKIPDISP 1", false},
+		{"short circuit", "PRINTV 0&&(--USER_N)", "SKIPDISP 0", false},
+		{"conditional", "PRINTV 1?(--USER_N):0", "SKIPDISP 0", false},
+		{"multiple", "PRINTV (--USER_N)+(++USER_N)", "SKIPDISP 0", false},
+		{"other mutation", "PRINTV (--USER_N)+(++USER_R)", "SKIPDISP 0", false},
+		{"target overwritten", "USER_N=2+(--USER_N)", "SKIPDISP 0", false},
+		{"unknown call", "PRINTV USER_F(--USER_N)", "SKIPDISP 0", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lines := []string{"@MAIN", "#DIM USER_N", "#DIM USER_R", "#DIM USER_A,4", "#DIM USER_I", tc.skip, "USER_N=1", tc.source, "RETURN"}
+			authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
+			shadow, ok := authority.IssueFunctionShadowAuthority()
+			if !ok {
+				t.Fatal("missing shadow authority")
+			}
+			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
+			if !ok {
+				t.Fatal("missing function")
+			}
+			statement := RuntimeStatementPreservationWitness{Source: tc.source, Fact: "USER_N", NamePolicy: policy, Profile: EngineEmueraEM, Authority: authority, FunctionShadowAuthority: &shadow,
+				Declarations: []MutationDeclaration{{Name: "USER_N", Source: "#DIM USER_N"}, {Name: "USER_R", Source: "#DIM USER_R"}, {Name: "USER_A", Source: "#DIM USER_A,4"}}}
+			w := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: tc.source, Fact: "USER_N", Target: "USER_N", Previous: Constant(1), Value: Constant(0), NamePolicy: policy,
+				FunctionIdentity: function.CFG.FunctionIdentity, FunctionOwner: "MAIN", NestedIncrement: &RuntimeNestedIncrementWitness{Statement: statement}}
+			if got := VerifyRuntimeFact(w); got != tc.want {
+				t.Fatalf("VerifyRuntimeFact = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestOrderedIncrementMultipleWrites(t *testing.T) {
+	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
+	for _, tc := range []struct {
+		source string
+		value  int
+		want   bool
+	}{
+		{"PRINTV ++USER_N,++USER_N", 0, true},
+		{"PRINTV (++USER_N)+(++USER_N)", 0, true},
+		{"PRINTFORM {++USER_N}{++USER_N}", 0, true},
+		{"USER_R+=(++USER_N)+(++USER_N)", 0, true},
+		{"POWER USER_R,++USER_N,++USER_N", 0, true},
+		{"PRINTV ++USER_N,--USER_N", -2, true},
+		{"PRINTV USER_N", -2, false},
+		{"PRINTV ++USER_N,++USER_N", -1, false},
+		{"PRINTV 0&&++USER_N,++USER_N", 0, false},
+		{"PRINTV ++USER_N,++USER_R", 0, false},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			lines := []string{"@MAIN", "#DIM USER_N", "#DIM USER_R", "SKIPDISP 0", "USER_N=-2", tc.source, "RETURN"}
+			authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
+			shadow, ok := authority.IssueFunctionShadowAuthority()
+			if !ok {
+				t.Fatal("missing shadow authority")
+			}
+			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
+			if !ok {
+				t.Fatal("missing function")
+			}
+			statement := RuntimeStatementPreservationWitness{Source: tc.source, Fact: "USER_N", NamePolicy: policy, Profile: EngineEmueraEM, Authority: authority, FunctionShadowAuthority: &shadow,
+				Declarations: []MutationDeclaration{{Name: "USER_N", Source: "#DIM USER_N"}, {Name: "USER_R", Source: "#DIM USER_R"}}}
+			witness := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: tc.source, Fact: "USER_N", Target: "USER_N", Previous: Constant(-2), Value: Constant(tc.value), NamePolicy: policy,
+				FunctionIdentity: function.CFG.FunctionIdentity, FunctionOwner: "MAIN", NestedIncrement: &RuntimeNestedIncrementWitness{Statement: statement}}
+			if got := VerifyRuntimeFact(witness); got != tc.want {
+				t.Fatalf("VerifyRuntimeFact = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
