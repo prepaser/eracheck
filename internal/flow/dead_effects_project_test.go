@@ -199,7 +199,7 @@ func TestSummaryExcludesUnknownCallAfterReturningBranches(t *testing.T) {
 			root := t.TempDir()
 			source := "@DEAD(ARG)\n" + body + "\nCALL UNKNOWN\n@MAIN\nCALL DEAD, 1\nRETURN\n"
 			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			project, err := analyzeProject(root, Options{})
+			project, err := analyzeProject(root, Options{World: "open"})
 			if err != nil {
 				t.Fatal(err)
 			}

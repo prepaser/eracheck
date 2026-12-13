@@ -21,7 +21,7 @@ func TestRefSummaryStatementEvaluationContext(t *testing.T) {
 		{"index-sibling", "ARR:1 = 9", "USER_N:(MUTATE() + F(ARR)) = 0", "ERA138", false},
 		{"character", "DELALLCHARA\nARR:1 = 0", "ADDCOPYCHARA F(ARR)", "ERA156", true},
 		{"raw", "ARR:1 = 0", "PRINTL 1 / F(ARR)", "ERA146", false},
-		{"debug", "ARR:1 = 0", "DEBUGPRINTV 1 / F(ARR)", "ERA146", false},
+		{"debug", "ARR:1 = 0", "DEBUGPRINTFORM {1 / F(ARR)}", "ERA146", false},
 		{"short-circuit", "ARR:1 = 0", "USER_N = 0 && (1 / F(ARR))", "ERA146", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {

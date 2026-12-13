@@ -61,6 +61,32 @@ func TestFormChoiceCommonGlobalPost(t *testing.T) {
 	}
 }
 
+func TestFormChoiceConcatenatesLiteralAlternatives(t *testing.T) {
+	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
+		for _, test := range []struct {
+			name, expression, second string
+			want                     bool
+		}{
+			{"prefix", `"USER_" + (USER_C ? "F" # "H")`, "@USER_H\nUSER_G=1\nRETURN\n", true},
+			{"suffix", `(USER_C ? "USER" # "user") + "_F"`, "", true},
+			{"different post", `"USER_" + (USER_C ? "F" # "H")`, "@USER_H\nUSER_G=2\nRETURN\n", false},
+			{"missing target", `"USER_" + (USER_C ? "F" # "H")`, "", false},
+			{"unknown fragment", `"USER_" + (USER_C ? "F" # USER_TARGET)`, "@USER_H\nUSER_G=1\nRETURN\n", false},
+		} {
+			t.Run(engine+"/"+test.name, func(t *testing.T) {
+				root := t.TempDir()
+				mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM GLOBAL USER_G\n"), 0600)
+				source := "@MAIN\n#DIM USER_C\n#DIM USER_Z\n#DIMS USER_TARGET\nUSER_Z=0\nUSER_G=0\nIF RAND:2\nUSER_C=0\nELSE\nUSER_C=1\nENDIF\nCALLFORM %(" + test.expression + ")%\nIF USER_G==1\nPRINTV 1/USER_Z\nENDIF\nRETURN\n@USER_F\nUSER_G=1\nRETURN\n" + test.second
+				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
+				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
+				if err != nil || hasDiagnostic(result, "ERA200", 13) != test.want {
+					t.Fatalf("condition proven = %v, want %v; error=%v diagnostics=%+v", hasDiagnostic(result, "ERA200", 13), test.want, err, result.Diagnostics)
+				}
+			})
+		}
+	}
+}
+
 func TestOptionalFormChoicesRequireEveryTarget(t *testing.T) {
 	for _, tc := range []struct {
 		name, second string
@@ -96,6 +122,8 @@ func TestFormChoicesWithArgumentsAndVariableTargets(t *testing.T) {
 		{"omitted default", "", `%(USER_C ? "USER_F" # "USER_H")%`, "", "#DIM USER_ARG\n", "#DIM USER_ARG\n", true},
 		{"different argument types", "", `%(USER_C ? "USER_F" # "USER_H")%`, ",USER_V", "#DIM USER_ARG\n", "#DIMS USER_ARG\n", false},
 		{"variable target", "#DIMS USER_TARGET\nIF USER_C\nUSER_TARGET '= \"USER_F\"\nELSE\nUSER_TARGET '= \"USER_H\"\nENDIF\n", `%USER_TARGET%`, ",USER_V", "#DIM USER_ARG\n", "#DIM USER_ARG\n", true},
+		{"concatenated assignment", "#DIMS USER_TARGET\nUSER_TARGET '= \"USER_\" + (USER_C ? \"F\" # \"H\")\n", `%USER_TARGET%`, ",USER_V", "#DIM USER_ARG\n", "#DIM USER_ARG\n", true},
+		{"conditional target incomplete", "#DIMS USER_TARGET\nUSER_TARGET '= \"USER_\" + (USER_C ? \"F\" # 1)\n", `%USER_TARGET%`, ",USER_V", "#DIM USER_ARG\n", "#DIM USER_ARG\n", false},
 		{"variable target after loop", "#DIMS USER_TARGET\nUSER_TARGET '= \"USER_F\"\nWHILE USER_C\nUSER_TARGET '= \"USER_H\"\nWEND\n", `%USER_TARGET%`, ",USER_V", "#DIM USER_ARG\n", "#DIM USER_ARG\n", true},
 	} {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {

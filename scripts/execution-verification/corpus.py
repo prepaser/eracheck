@@ -60,6 +60,8 @@ def invoke(binary, project, args):
     ]
     if args.world:
         command += ["-world", args.world]
+    if args.encoding:
+        command += ["-encoding", args.encoding]
     if args.debug:
         command.append("-debug")
     for define in args.define:
@@ -91,6 +93,7 @@ def main():
     parser.add_argument("--engine", choices=("common", "emuera-em", "emuera-1824"), required=True)
     parser.add_argument("--level", choices=("minimal", "light", "medium", "heavy", "full"), default="full")
     parser.add_argument("--world", choices=("open", "closed"))
+    parser.add_argument("--encoding", choices=("auto", "utf-8", "cp932", "cp949"))
     parser.add_argument("--define", action="append", default=[])
     parser.add_argument("--debug", action="store_true")
     parser.add_argument("--timeout", type=int, default=1500)
@@ -118,7 +121,7 @@ def main():
     report = {
         "project": str(project),
         "fingerprint": before,
-        "options": {"engine": args.engine, "level": args.level, "world": args.world, "debug": args.debug, "define": args.define},
+        "options": {"engine": args.engine, "level": args.level, "world": args.world, "encoding": args.encoding, "debug": args.debug, "define": args.define},
         "baseline": results[0][0],
         "candidate": results[1][0],
         "identical_json": equal,

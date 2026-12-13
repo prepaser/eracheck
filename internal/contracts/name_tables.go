@@ -61,7 +61,7 @@ func StringIndexContractWithDeclarationsAndAliases(
 		}
 		for _, explicit := range erdTableForms(decl, known) {
 			if table, ok := erd.TableWithSuffix(variable, arrayDimension, explicit); ok {
-				if table.Ambiguous {
+				if table.Ambiguous || table.SourceAmbiguous {
 					return true
 				}
 				if _, found := table.Lookup(value); found {

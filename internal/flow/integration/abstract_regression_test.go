@@ -962,7 +962,7 @@ func TestExpressionFunctionNameCannotStartWithDigit(t *testing.T) {
 	d := t.TempDir()
 	s := "@1VALUE\n#FUNCTION\n@１TEXT\n#FUNCTIONS\n@2COMMAND\nRETURN\n"
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{Engine: "emuera-em"})
+	r, err := AnalyzeWithOptions(d, model.Config{Engine: "emuera-em", Encoding: "utf-8"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -985,7 +985,7 @@ func TestASCIIDigitLabelNamesAreLoaderErrors(t *testing.T) {
 	d := t.TempDir()
 	s := "@1COMMAND\n$2LABEL\n@３FULLWIDTH\n$４FULLWIDTH\n"
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{Engine: "emuera-em"})
+	r, err := AnalyzeWithOptions(d, model.Config{Engine: "emuera-em", Encoding: "utf-8"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1817,9 +1817,13 @@ func TestVariableNameCSVBounds(t *testing.T) {
 func TestEngineProfiles(t *testing.T) {
 	d := t.TempDir()
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte("@MAIN\nCALL INPUTINT\nCALL MISSING\n"), 0644)
-	standard, err := Analyze(d)
+	standard, err := AnalyzeWithOptions(d, model.Config{World: "open"})
 	if err != nil || standard.Errors != 0 {
 		t.Fatalf(testValuesAndErrorFormat, standard, err)
+	}
+	defaultWorld, err := Analyze(d)
+	if err != nil || defaultWorld.Errors != 2 {
+		t.Fatalf(testValuesAndErrorFormat, defaultWorld, err)
 	}
 	closed, err := AnalyzeWithOptions(d, model.Config{World: "closed", Engine: "common"})
 	if err != nil || closed.Errors != 2 ||

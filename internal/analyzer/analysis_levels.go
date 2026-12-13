@@ -72,7 +72,19 @@ func analyzeWithConfig(root string, config model.Config, timer *stagemetrics.Col
 			analysisTimer.Counter(metric.Name, metric.Value)
 		}
 	}
-	files := len(loaded.Project.SourceView())
+	sources := loaded.Project.SourceView()
+	var settings, preprocessing int
+	for _, source := range sources {
+		settings += source.RuntimeSettingSites
+		preprocessing += source.PreprocessingSites
+	}
+	if loaded.EncodingAmbiguities+settings+preprocessing > 0 {
+		counts := model.EnsureWithheld(&result.Analysis, policy.Level)
+		counts.Encoding = loaded.EncodingAmbiguities
+		counts.RuntimeSettings = settings
+		counts.Preprocessing = preprocessing
+	}
+	files := len(sources)
 	if loaded.IncompleteAuxiliaryData || files != result.Files {
 		if result.Analysis == nil {
 			result.Analysis = &model.AnalysisInfo{Level: policy.Level}
@@ -96,7 +108,7 @@ func load(root string, config model.Config, timer *stagemetrics.Collector, colle
 	defer finish()
 	return frontend.Analyze(frontend.Request{
 		Root: root, Excludes: config.Exclude, Defines: config.Defines,
-		Engine:             config.Engine,
+		Engine: config.Engine, Encoding: config.Encoding,
 		ReservedMacroNames: contracts.ReservedMacroNames(config.Engine),
 		TypedOperands:      contracts.TypedOperandCommands(), FlowTypedOperands: contracts.FlowTypedOperandCommands(),
 		ExpressionPolicies: contracts.ExpressionPolicies(), Debug: config.Debug, CollectInputs: collectInputs, CaptureProjections: true,

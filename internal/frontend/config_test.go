@@ -52,7 +52,7 @@ func TestResolveConfigMergesProjectAndExplicitOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := model.Config{
-		Engine: "common", World: "closed", Debug: true, Proofs: true,
+		Engine: "common", World: "closed", Encoding: "auto", Debug: true, Proofs: true,
 		Exclude:  []string{"patch/**", "local/**"},
 		Defines:  map[string]bool{"FEATURE": true, "CLI": true},
 		Builtins: map[string]bool{"hook": true, "extra": true},
@@ -252,11 +252,13 @@ func TestRuntimeConfigAcceptsAllNativeKeyAliases(t *testing.T) {
 				for _, engine := range []string{"emuera-em", "emuera-1824"} {
 					root := t.TempDir()
 					key := alias
+					encoding := "utf-8"
 					if engine == "emuera-1824" && alias == test.japanese {
 						key = test.japaneseCP932
+						encoding = "cp932"
 					}
 					writeFrontendFile(t, filepath.Join(root, "emuera.config"), key+":YES\n")
-					settings, err := LoadRuntimeConfig(root, engine)
+					settings, err := LoadRuntimeConfig(root, engine, encoding)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -644,7 +646,7 @@ func TestRuntimeConfigBooleanWhitespaceAndCase(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()
 			writeFrontendFile(t, filepath.Join(root, "emuera.config"), test.first+"\n"+test.search+"\n")
-			settings, err := LoadRuntimeConfig(root, test.engine)
+			settings, err := LoadRuntimeConfig(root, test.engine, "utf-8")
 			if err != nil || settings.SearchSubdirectories != test.want {
 				t.Fatalf("settings=%#v err=%v, want search=%v", settings, err, test.want)
 			}

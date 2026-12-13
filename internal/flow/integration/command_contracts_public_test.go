@@ -765,7 +765,7 @@ func TestConstantExpressionDimensionsAndUnknownBounds(t *testing.T) {
 	mustWriteFile(t, filepath.Join(d, testGlobalsFile), []byte("#DIM CONST SIZE = 2\n"), 0644)
 	s := "@MAIN\n\n#LOCALSIZE 1 + 2\n#DIM TABLE, SIZE + 1\n#DIM UNKNOWN, PROJECT_SIZE\n#LOCALSSIZE 2147483647\nLOCAL:3 = 0\nTABLE:3 = 0\nUNKNOWN:10 = 0\n"
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
+	r, err := AnalyzeWithOptions(d, model.Config{World: "open"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -934,16 +934,16 @@ func TestFunctionArgumentDefaultCannotCallUserFunction(t *testing.T) {
 	}
 }
 
-func TestDefaultProfileSuppressesUnknownExpressionFunction(t *testing.T) {
+func TestOpenWorldSuppressesUnknownExpressionFunction(t *testing.T) {
 	d := t.TempDir()
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte("@MAIN\n#DIM VALUE\nVALUE = ABS(-1)\nVALUE = MISSING()\n"), 0644)
-	r, err := Analyze(d)
+	r, err := AnalyzeWithOptions(d, model.Config{World: "open"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA177" {
-			t.Fatalf("default profile cannot exclude project engine methods: %+v", r.Diagnostics)
+			t.Fatalf("open world cannot exclude project engine methods: %+v", r.Diagnostics)
 		}
 	}
 }
@@ -1486,7 +1486,7 @@ USER_N = VARSIZE("TABLE", 2)
 USER_N = VARSIZE("TABLE", 4294967296)
 `
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
+	r, err := AnalyzeWithOptions(d, model.Config{World: "open"})
 	if err != nil {
 		t.Fatal(err)
 	}

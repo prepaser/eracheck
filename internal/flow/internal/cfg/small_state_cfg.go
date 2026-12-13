@@ -1,31 +1,19 @@
 package cfg
 
 import (
-	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
-	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
-	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 )
 
 const smallStateMaxFacts = 32
 
-func propagateAbstractCFGSmallTableWithOptions(
-	nodes []Node,
-	edges []flowgraph.EdgeSet,
-	initial flowvalue.Env,
-	effects map[string]flowcall.Summary,
-	invocations map[flowir.Location][]flowcall.SummaryInvocation,
-	options AbstractCFGPropagationOptions,
-) States {
-	cfg := newAbstractCFGPropagation(nodes, edges, effects, invocations, options)
-	runner := smallCFG{
+func newSmallCFG(cfg abstractCFGPropagation) smallCFG {
+	return smallCFG{
 		propagation: cfg,
-		states:      make([]*floweval.SmallStateView, len(nodes)),
-		reached:     make([]bool, len(nodes)),
+		states:      make([]*floweval.SmallStateView, len(cfg.nodes)),
+		reached:     make([]bool, len(cfg.nodes)),
 	}
-	return runner.Run(initial)
 }
 
 type smallCFG struct {
@@ -35,22 +23,38 @@ type smallCFG struct {
 	widening    FactWideningTracker
 }
 
-func (c *smallCFG) Run(initial flowvalue.Env) States {
+func (c *smallCFG) Run(initial flowvalue.Env) (States, bool) {
 	if len(c.propagation.nodes) == 0 {
-		return smallStateTable(nil, nil)
+		return smallStateTable(nil, nil), false
+	}
+	// Building the initial arena also copies a snapshot for every insertion.
+	if preferFacts(len(c.states), len(initial)) {
+		width := 0
+		for key := range initial {
+			if !flowvalue.ImmutableAbstractName(key) {
+				width++
+				if preferFacts(len(c.states), width) {
+					return States{}, true
+				}
+			}
+		}
 	}
 	initialState := floweval.NewSmallStateWithAuthority(initial, c.propagation.authority, c.propagation.namePolicy)
 	pruneAbstractState(&initialState, c.propagation.liveness, 0)
 	c.states[0], c.reached[0] = &initialState, true
 	c.widening.journal = c.propagation.journal
-	c.Resume([]int{0})
-	return smallStateTable(c.states, c.reached)
+	return c.Resume([]int{0})
 }
 
-func (c *smallCFG) Resume(work []int) {
+func (c *smallCFG) Resume(work []int) (States, bool) {
+	promote := false
 	runPropagationWorklist(work, c.propagation.journal, func(at int, work []int) []int {
 		if !c.reached[at] {
 			return work
+		}
+		if preferFacts(len(c.states), len(c.states[at].Facts())) {
+			promote = true
+			return nil
 		}
 		currentInvocations := c.propagation.InvocationsAt(at, c.states[at])
 		var skip SkipDisplayState
@@ -77,6 +81,7 @@ func (c *smallCFG) Resume(work []int) {
 		preserveCFGFacts(c.propagation.hooks, at, c.propagation.nodes[at], flowstate.Reader(c.states[at]), flowstate.Editor(transferred))
 		return c.PropagateEdges(at, transferred, work)
 	})
+	return smallStateTable(c.states, c.reached), promote
 }
 
 func (c *smallCFG) PropagateEdges(

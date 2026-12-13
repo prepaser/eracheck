@@ -31,11 +31,9 @@ func sourceResult(project model.Project, options Options, roots ...string) (*flo
 	result.LoadTimeReduction = project.LoaderFacts().Runtime.ReduceArgumentOnLoad == model.ArgumentReduction("YES")
 	names := model.NamePolicyForRuntime(project.LoaderFacts().Runtime)
 	functions := make(map[string]struct{})
-	encodings := map[flowir.SourceEncoding]int{}
+	var encodings encodingSummary
 	for _, source := range project.SourceView() {
-		if source.Encoding != "" {
-			encodings[flowir.SourceEncoding(source.Encoding)]++
-		}
+		encodings.add(source)
 		for _, function := range source.Functions {
 			name := strings.TrimSpace(source.IR.Symbol(function.Name))
 			if normalized, ok := names.NormalizeDefinition(model.NameFunctions, name); ok {

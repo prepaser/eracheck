@@ -36,6 +36,8 @@ type NameTable struct {
 	CaseSensitive   bool
 	Ambiguous       bool
 	SourceAmbiguous bool
+	// CommonDecoded means Names and Indices agree across all decoded alternatives.
+	CommonDecoded bool
 	// AmbiguousIndices marks reverse lookups with multiple forward aliases.
 	AmbiguousIndices             map[int]bool
 	FullSpace                    TriState

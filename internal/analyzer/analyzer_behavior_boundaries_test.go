@@ -137,7 +137,7 @@ func TestBuiltinHeaderArgumentsAreChecked(t *testing.T) {
 func TestMixedEncodingSummaryAtEveryLevel(t *testing.T) {
 	for _, level := range []string{"minimal", "light", "medium", "heavy", "full"} {
 		result := analyzeFixture(t, map[string]string{
-			"utf8.erb":  "@MAIN\nRETURN\n",
+			"utf8.erb":  "\ufeff@MAIN\nRETURN\n",
 			"cp932.erb": "@OTHER\n;\x82\xa0\nRETURN\n",
 		}, Options{AnalysisLevel: level})
 		count := 0

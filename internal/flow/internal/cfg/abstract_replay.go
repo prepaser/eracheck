@@ -2,7 +2,6 @@ package cfg
 
 import (
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
@@ -21,13 +20,14 @@ type AbstractCFGSession struct {
 	invocations map[flowir.Location][]flowcall.SummaryInvocation
 	options     AbstractCFGPropagationOptions
 
-	plan    abstractCFGBackendPlan
-	inputs  []abstractReplayInput
-	cycles  *metadataCycleIndex
-	journal propagationJournal
-	resume  func([]int, []SkipDisplayState, *metadataCycleIndex) States
-	states  States
-	fresh   bool
+	plan     abstractCFGBackendPlan
+	inputs   []abstractReplayInput
+	cycles   *metadataCycleIndex
+	journal  propagationJournal
+	resume   func([]int, []SkipDisplayState, *metadataCycleIndex) States
+	states   States
+	fresh    bool
+	promoted bool
 }
 
 type abstractReplayInput struct {
@@ -52,20 +52,32 @@ func (s *AbstractCFGSession) Propagate(skip []SkipDisplayState) States {
 		s.fresh = true
 		return PropagateAbstractCFGStateTableMeasuredWithOptions(s.nodes, s.edges, s.initial, s.effects, s.invocations, s.options)
 	}
-	plan := scheduleAbstractCFGBackend(s.nodes, s.edges, s.options.Liveness)
-	s.options.Metrics.RecordBackend(plan.backend, len(s.nodes), plan.fallback)
+	plan := s.plan
+	if !s.promoted {
+		plan = scheduleAbstractCFGBackend(s.nodes, s.edges, s.options.Liveness)
+	}
 	if s.resume == nil || plan != s.plan {
 		if s.resume != nil {
 			s.retire()
 		}
-		s.plan = plan
-		s.journal.init(len(s.nodes))
-		s.options.journal = &s.journal
-		s.inputs = make([]abstractReplayInput, len(s.nodes))
-		s.updateInputs(skip, nil)
-		s.states = s.bind(s.start())
-		return s.states
+		s.states = s.bind(s.initialize(plan))
+	} else {
+		s.update(skip)
 	}
+	s.options.Metrics.RecordBackend(s.plan.backend, len(s.nodes), s.plan.fallback)
+	return s.states
+}
+
+func (s *AbstractCFGSession) initialize(plan abstractCFGBackendPlan) States {
+	s.plan = plan
+	s.journal.init(len(s.nodes))
+	s.options.journal = &s.journal
+	s.inputs = make([]abstractReplayInput, len(s.nodes))
+	s.updateInputs(s.options.SkipDisplay, nil)
+	return s.start()
+}
+
+func (s *AbstractCFGSession) update(skip []SkipDisplayState) {
 	changed := make([]bool, len(s.nodes))
 	edgesChanged := s.updateInputs(skip, changed)
 	if edgesChanged {
@@ -81,7 +93,6 @@ func (s *AbstractCFGSession) Propagate(skip []SkipDisplayState) States {
 	if work := s.journal.restart(changed); len(work) != 0 {
 		s.states = s.bind(s.resume(work, skip, s.cycles))
 	}
-	return s.states
 }
 
 func (s *AbstractCFGSession) retire() {
@@ -127,22 +138,20 @@ func (s *AbstractCFGSession) start() States {
 	size := len(s.nodes)
 	switch s.plan.backend {
 	case flowreport.AnalysisBackendSmall:
-		runner := smallCFG{propagation: cfg, states: make([]*floweval.SmallStateView, size), reached: make([]bool, size)}
+		runner := newSmallCFG(cfg)
 		s.resume = func(work []int, skip []SkipDisplayState, cycles *metadataCycleIndex) States {
 			runner.propagation.skipDisplay, runner.propagation.metadataCycles = skip, cycles
-			runner.Resume(work)
-			return smallStateTable(runner.states, runner.reached)
+			return s.finish(runner.Resume(work))
 		}
-		return runner.Run(s.initial)
+		return s.finish(runner.Run(s.initial))
 	case flowreport.AnalysisBackendOverlay:
-		runner := overlayCFG{propagation: cfg, states: make([]floweval.OverlayStateView, size), reached: make([]bool, size)}
+		runner := newOverlayCFG(cfg)
 		s.resume = func(work []int, skip []SkipDisplayState, cycles *metadataCycleIndex) States {
 			runner.propagation.skipDisplay, runner.propagation.metadataCycles = skip, cycles
-			runner.Resume(work)
-			return overlayStateTable(runner.states, runner.reached)
+			return s.finish(runner.Resume(work))
 		}
-		return runner.Run(s.initial)
-	case flowreport.AnalysisBackendFact:
+		return s.finish(runner.Run(s.initial))
+	case flowreport.AnalysisBackendFact, flowreport.AnalysisBackendFactMaterialized:
 		runner := nativeFactCFG{propagation: cfg, facts: newFactCFGStates(size, flowstate.NewFactInterner())}
 		s.resume = func(work []int, skip []SkipDisplayState, cycles *metadataCycleIndex) States {
 			runner.propagation.skipDisplay, runner.propagation.metadataCycles = skip, cycles
@@ -150,14 +159,6 @@ func (s *AbstractCFGSession) start() States {
 			return factStateTable(runner.facts.states, runner.facts.reached, runner.facts.interner)
 		}
 		return runner.Run(s.initial)
-	case flowreport.AnalysisBackendFactMaterialized:
-		runner := materializedFactCFG{propagation: cfg, facts: newFactCFGStates(size, flowstate.NewFactInterner())}
-		s.resume = func(work []int, skip []SkipDisplayState, cycles *metadataCycleIndex) States {
-			runner.propagation.skipDisplay, runner.propagation.metadataCycles = skip, cycles
-			runner.Resume(work)
-			return mapStateTable(materializeFactStates(runner.facts.states, runner.facts.reached, runner.facts.interner))
-		}
-		return mapStateTable(runner.Run(s.initial))
 	default:
 		context := newAbstractCFGMapContext(s.nodes, s.edges, s.effects, s.invocations, s.options)
 		context.metadataCycles = s.cycles
@@ -165,9 +166,17 @@ func (s *AbstractCFGSession) start() States {
 		widening := FactWideningTracker{journal: context.journal}
 		s.resume = func(work []int, skip []SkipDisplayState, cycles *metadataCycleIndex) States {
 			context.skipDisplay, context.metadataCycles = skip, cycles
-			context.propagate(in, &widening, work)
-			return mapStateTable(in)
+			return s.finish(context.propagate(in, &widening, work))
 		}
 		return s.resume([]int{0}, s.options.SkipDisplay, s.cycles)
 	}
+}
+
+func (s *AbstractCFGSession) finish(states States, promote bool) States {
+	if !promote {
+		return states
+	}
+	s.retire()
+	s.promoted = true
+	return s.initialize(sharedBackend(s.nodes))
 }

@@ -46,6 +46,7 @@ The rule table contains both direct checks and flow checks. Syntax, loading, dec
 | `ERA100` | Required static target is absent in a closed world. |
 | `ERA101` | Static local jump target is absent. |
 | `ERA102` | Call target kind is incompatible with the call operation. |
+| `ERA103` | Unknown command in a closed world. |
 | `ERA130` | Function-local declaration is duplicated. |
 | `ERA146` | Evaluated divisor or remainder operand is proven exactly zero; a range that merely includes zero is silent. |
 | `ERA155` | Logical statement has an unclosed string literal. |
@@ -82,6 +83,7 @@ The block checker handles `IF` / `ENDIF`, `SELECTCASE` / `ENDSELECT`, `FOR` / `N
 | `ERA042` | Sharp directive outside an ERB function header is ignored with a runtime warning. |
 | `ERA043` | Malformed, unknown, or unsupported sharp directive is ignored with a runtime warning. |
 | `ERA048` | Expression-function marker on a reserved system function is ignored by the runtime. |
+| `ERA104` | Unknown command in an open world. |
 | `ERA131` | Expression-function marker is repeated. |
 | `ERA133` | SELECTCASE literal ranges overlap or a comparison clause is fully shadowed. |
 | `ERA134` | Source mutates a known CONST declaration. |
@@ -142,7 +144,7 @@ The block checker handles `IF` / `ENDIF`, `SELECTCASE` / `ENDSELECT`, `FOR` / `N
 
 | Code | Check |
 |---|---|
-| `ERA002` | Source depends on CP932 fallback decoding. |
+| `ERA002` | Source uses a legacy encoding. |
 | `ERA003` | Selected source set mixes encodings. |
 | `ERA162` | Expression function always uses an implicit default return. |
 | `ERA163` | Expression function can use an implicit default return. |
@@ -178,7 +180,9 @@ A literal descending `CASE` range already receives `ERA152` at the clause that c
 
 `ASSERT`, `DEBUGPRINT*`, and `DEBUGCLEAR` arguments are not diagnosed by default because the reference runtime skips their argument parser unless launched with `-Debug`. Pass `-debug` to analyze those arguments.
 
-Encoding metadata is also informational. UTF-8 and BOM-marked UTF-16 are accepted silently. A BOM-less legacy source that is not valid UTF-8 is decoded as CP932 and emits `ERA002`; this is normal for older Japanese projects, but helps identify files that depend on the fallback. `ERA003` summarizes mixed encodings once per scan. It is common in translated games and optional patches, so it is not a warning.
+At `light` depth and above, an unregistered command in executable position produces `ERA103` (closed, error) or `ERA104` (open, warning). For example, `PRINNTL` suggests `PRINTL`. A suggestion requires a unique nearest spelling. Known commands unavailable in the selected runtime retain `ERA213`. Assignment targets, data bodies, registered extensions and unresolved preprocessing are excluded from the unknown-command check.
+
+`ERA002` identifies a legacy source encoding. If both CP932 and CP949 remain possible, the diagnostic reports that ambiguity. `ERA003` requires that no single supported encoding can explain all selected source files. An ASCII-only file is compatible with any of UTF-8, CP932 and CP949 in automatic mode.
 
 `CATCH` / `ENDCATCH`, `TRY*LIST` / `ENDFUNC`, and `DATALIST` / `ENDLIST` are checked as nested blocks alongside ordinary control flow. Literal and directly constant Form-call targets are resolved; unresolved names retain the conservative prefix check. Unused-function analysis is intentionally limited to expression functions because command functions are frequently runtime event hooks.
 
@@ -208,7 +212,7 @@ For terminal faults, a separate source-bound evaluation follows calls in assignm
 
 The terminal evaluator limits ordinary and REF recursion to 128 frames and 4,096 calls per evaluation. Direct scalar tail recursion can reuse a frame for up to 4,096 transitions. A repeated active state or exhausted budget leaves the result unknown. A recursive summary can prove that a function always returns the same integer if it returns, independently of whether it terminates.
 
-`CALLFORM` and `TRYCALLFORM` can join verified alternatives selected by numeric conditions or a local string with a finite set of reaching literal assignments. The verifier checks literal and scalar arguments and omitted constant defaults against every signature. A call-site failure requires every candidate to fail. Unresolved targets, missing optional callees, unsupported argument effects and incomplete reaching definitions cannot authorize that conclusion.
+`CALLFORM` and `TRYCALLFORM` can join verified alternatives selected by numeric conditions, string concatenations and a local string with a finite set of reaching constant assignments. The verifier checks literal and scalar arguments and omitted constant defaults against every signature. A call-site failure requires every candidate to fail. Unresolved targets, missing optional callees, unsupported argument effects and incomplete reaching definitions cannot authorize that conclusion.
 
 ### Resource and character lifecycle
 

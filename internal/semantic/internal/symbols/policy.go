@@ -30,11 +30,16 @@ func NewPolicy(settings model.RuntimeSettings) Policy {
 
 func (p Policy) Runtime() model.NamePolicy { return p.runtime }
 func (p Policy) labelVariants(raw string) ([]string, bool) {
+	return p.NameVariants(model.NameLabels, raw)
+}
+
+// NameVariants returns all possible keys and whether there is one certain spelling.
+func (p Policy) NameVariants(namespace model.NameNamespace, raw string) ([]string, bool) {
 	raw = model.TrimSyntaxSpace(raw, model.DefaultSyntaxPolicy())
-	if normalized, known := p.runtime.Normalize(model.NameLabels, raw); known {
+	if normalized, known := p.runtime.Normalize(namespace, raw); known {
 		return []string{normalized}, true
 	}
-	if p.runtime.Match(model.NameLabels) != model.NameMatchFold || p.runtime.CommonFold && model.CommonFoldAmbiguous(raw) {
+	if p.runtime.Match(namespace) != model.NameMatchFold || p.runtime.CommonFold && model.CommonFoldAmbiguous(raw) {
 		return nil, false
 	}
 	if !model.CultureAmbiguous(raw) || runtimelex.LegacyCaseMappingAmbiguous(raw) {

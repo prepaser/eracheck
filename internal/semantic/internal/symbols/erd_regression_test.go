@@ -62,3 +62,16 @@ func TestResolveERDIndexBindsAliasToDeclaration(t *testing.T) {
 		t.Fatalf("out-of-bounds ERD alias lookup = %d, %v", index, ok)
 	}
 }
+
+func TestBindNameTableKeepsCommonDecodedEntries(t *testing.T) {
+	table := model.NameTable{
+		CommonDecoded: true, SourceAmbiguous: true,
+		Names: map[string]int{"KNOWN": 1, "OUT": 4}, Indices: map[int]string{1: "KNOWN", 4: "OUT"},
+		Rows:       []model.NameTableRow{{Source: "TABLE.ERD", Line: 1, Index: 1, Name: "KNOWN"}, {Source: "TABLE.ERD", Line: 2, Index: 4, Name: "OUT"}},
+		Candidates: []model.DiagnosticCandidate{{At: model.Location{File: "TABLE.ERD", Line: 3, Column: 1}, Code: "ERA158", Message: "bad row"}},
+	}
+	bound, diagnostics := BindNameTable(table, "TABLE", 3)
+	if bound.Ambiguous || !bound.SourceAmbiguous || bound.Names["KNOWN"] != 1 || len(bound.Names) != 1 || len(diagnostics) != 2 {
+		t.Fatalf("bound=%+v diagnostics=%v", bound, diagnostics)
+	}
+}

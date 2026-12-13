@@ -14,7 +14,7 @@ import (
 const gameBaseDefaultCharacterKey = "最初からいるキャラ"
 
 func loadGameBaseDefaultCharacterEvidence(root string, engines ...string) model.GameBaseDefaultCharacterEvidence {
-	return loadGameBaseDefaultCharacterEvidenceWithReader(root, newCSVSourceReader(runtimeEngine(engines)), nil, engines...)
+	return loadGameBaseDefaultCharacterEvidenceWithReader(root, newCSVSourceReader(runtimeEngine(engines), encodingOption(engines)), nil, engines...)
 }
 
 func loadGameBaseDefaultCharacterEvidenceWithReader(root string, reader *csvSourceReader, add func(string, int, string, string), engines ...string) model.GameBaseDefaultCharacterEvidence {

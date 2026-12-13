@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -127,7 +128,6 @@ func analyzeLoadedProjectSelectedWithTiming(
 		csvNameTables:      loaderFacts.CSVNameTables,
 		erdNameTables:      loaderFacts.ERDNameTables,
 		globalDecls:        map[string]flowir.GlobalDecl{},
-		encodings:          map[flowir.SourceEncoding]int{},
 		lazy:               lazyManifestFromModel(loaderFacts.Lazy),
 		activeBuiltins:     activeBuiltins,
 		autoConvertArgs:    loaderFacts.AutoConvertArguments,
@@ -265,6 +265,9 @@ func analyzeLoadedProjectSelectedWithTiming(
 		runtime.GC()
 	}
 	p.CheckSemantics()
+	if count := p.runtimeProof.UnresolvedDynamicCalls(); count != 0 {
+		model.EnsureWithheld(&p.result.Analysis, p.options.AnalysisLevel).DynamicCalls = count
+	}
 	flowproof.ReportRuntimeChecks(p.result)
 	r.FinishTerminalReports(semanticCandidates)
 	p.ReleaseVerificationContext()
@@ -286,7 +289,7 @@ func (p *projectIR) ParseSources() {
 		if !ok {
 			continue
 		}
-		p.encodings[source.Encoding]++
+		p.encodings.add(loaded)
 		p.sources[loaded.Path] = source
 	}
 }
@@ -591,15 +594,38 @@ func addDisabledBuiltinFacts(summaries flowvalue.Env, engine string) {
 	}
 }
 
-func addEncodingSummary(r *flowproof.WorkResult, root string, encodings map[flowir.SourceEncoding]int) {
-	if len(encodings) > 1 {
-		parts := make([]string, 0, len(encodings))
-		for enc, n := range encodings {
-			parts = append(parts, fmt.Sprintf("%s (%d)", enc, n))
+type encodingSummary struct {
+	common []string
+	groups map[string]int
+}
+
+func (s *encodingSummary) add(source model.SourceFile) {
+	possible := source.PossibleEncodings
+	if len(possible) == 0 {
+		if source.Encoding == "" {
+			return
 		}
-		sort.Strings(parts)
-		flowproof.Add(r, flowir.Location{File: root, Line: 1, Column: 1}, flowreport.Info, "ERA003", "mixed source encodings: "+strings.Join(parts, ", "))
+		possible = []string{source.Encoding}
 	}
+	if s.groups == nil {
+		s.groups = make(map[string]int)
+		s.common = slices.Clone(possible)
+	} else {
+		s.common = slices.DeleteFunc(s.common, func(enc string) bool { return !slices.Contains(possible, enc) })
+	}
+	s.groups[strings.Join(possible, " or ")]++
+}
+
+func addEncodingSummary(r *flowproof.WorkResult, root string, encodings encodingSummary) {
+	if len(encodings.common) != 0 || len(encodings.groups) < 2 {
+		return
+	}
+	parts := make([]string, 0, len(encodings.groups))
+	for enc, n := range encodings.groups {
+		parts = append(parts, fmt.Sprintf("%s (%d)", enc, n))
+	}
+	sort.Strings(parts)
+	flowproof.Add(r, flowir.Location{File: root, Line: 1, Column: 1}, flowreport.Info, "ERA003", "mixed source encodings: "+strings.Join(parts, ", "))
 }
 
 func builtinProfile(options Options, policy pkpolicy.NamePolicy) (map[string]bool, error) {
@@ -637,14 +663,8 @@ func validateRuntimeOptions(options Options) error {
 	default:
 		return fmt.Errorf("unknown engine %q", options.Engine)
 	}
-	world := strings.ToLower(strings.TrimSpace(options.World))
-	if world == "" {
-		world = "open"
-	}
-	if world != "open" && world != "closed" {
-		return fmt.Errorf("unknown world %q", options.World)
-	}
-	return nil
+	_, err := model.NormalizeWorld(options.World)
+	return err
 }
 
 func closedWorld(options Options) bool {

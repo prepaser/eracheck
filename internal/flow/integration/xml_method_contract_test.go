@@ -78,7 +78,7 @@ func TestXMLTrackedMutationFailures(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source := "@MAIN\n#DIM USER_N\n#DIMS USER_XML\n#DIMS USER_TEXT\nUSER_XML '= \"<root/>\"\nUSER_TEXT '= \"" + test.value + "\"\nUSER_N=" + test.call + "\nRETURN\n"
-			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", Encoding: "utf-8", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, "ERA178", 7); got != test.want {
 				t.Fatalf("ERA178=%t, want %t: %+v", got, test.want, result.Diagnostics)
 			}

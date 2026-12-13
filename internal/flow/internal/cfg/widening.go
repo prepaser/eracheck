@@ -83,18 +83,9 @@ func (t *FactWideningTracker) Facts(
 	interner *flowstate.FactInterner,
 	previous, candidate flowstate.FactState,
 ) flowstate.FactState {
-	out := candidate.Clone()
-	for id := flowstate.FactID(1); int(id) < len(interner.Names); id++ {
-		current, currentOK := previous.Get(id)
-		next, nextOK := candidate.Get(id)
-		if !currentOK || !nextOK {
-			continue
-		}
-		if widened := t.Value(node, interner.Name(id), current, next); widened != next {
-			out.Set(id, widened)
-		}
-	}
-	return out
+	return flowstate.WidenFactStateWith(interner, previous, candidate, func(name string, current, next flowvalue.Value) flowvalue.Value {
+		return t.Value(node, name, current, next)
+	})
 }
 
 func (t *FactWideningTracker) Overlay(

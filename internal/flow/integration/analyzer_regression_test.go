@@ -225,8 +225,8 @@ func TestExpressionCallExecutionControlsRecursion(t *testing.T) {
 
 func TestMacrosAndConditionalCompilation(t *testing.T) {
 	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, testMacrosFile), []byte("#DEFINE TARGET OK\n"), 0644)
-	s := "@MAIN\nCALL TARGET\n[IF_DEBUG]\nCALL MISSING\n[ENDIF]\n@OK\n"
+	mustWriteFile(t, filepath.Join(d, testMacrosFile), []byte("#DEFINE USER_ALIAS OK\n"), 0644)
+	s := "@MAIN\nCALL USER_ALIAS\n[IF_DEBUG]\nCALL MISSING\n[ENDIF]\n@OK\n"
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
 	r, err := AnalyzeWithOptions(d, model.Config{Defines: map[string]bool{"DEBUG": false}})
 	if err != nil {

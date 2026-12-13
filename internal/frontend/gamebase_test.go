@@ -18,7 +18,7 @@ func TestLoadGameBaseDefaultCharacterEvidence(t *testing.T) {
 	path := filepath.Join(root, "CSV", "GameBase.CsV")
 	writeFrontendFile(t, path, source)
 
-	evidence := loadGameBaseDefaultCharacterEvidence(root, "emuera-em")
+	evidence := loadGameBaseDefaultCharacterEvidence(root, "emuera-em", "utf-8")
 	digest := sha256.Sum256([]byte(source))
 	if evidence.Identity != path || evidence.Source != source || evidence.SHA256 != hex.EncodeToString(digest[:]) {
 		t.Fatalf("evidence = %#v", evidence)
@@ -39,7 +39,7 @@ func TestGameBaseReadsContinuationRows(t *testing.T) {
 	root := t.TempDir()
 	source := "{\n最初からいるキャラ,1\n}\n"
 	writeFrontendFile(t, filepath.Join(root, testGameBaseCSV), source)
-	evidence := loadGameBaseDefaultCharacterEvidence(root, "emuera-em")
+	evidence := loadGameBaseDefaultCharacterEvidence(root, "emuera-em", "utf-8")
 	if value, ok := parseGameBaseDefaultCharacter(evidence.Source); !ok || value != 1 {
 		t.Fatalf("continuation GameBase = %d, %v; evidence=%#v", value, ok, evidence)
 	}
@@ -134,7 +134,7 @@ func TestLoadGameBaseDefaultCharacterEvidenceFailsClosed(t *testing.T) {
 					t.Skip("case-insensitive filesystem cannot create both paths")
 				}
 			}
-			evidence := loadGameBaseDefaultCharacterEvidence(root, "emuera-em")
+			evidence := loadGameBaseDefaultCharacterEvidence(root, "emuera-em", "utf-8")
 			if test.valid {
 				if evidence.Identity != filepath.Join(root, testGameBaseCSV) || evidence.Source != test.files[testGameBaseCSV] {
 					t.Fatalf("valid evidence = %#v", evidence)

@@ -1,10 +1,11 @@
 package state
 
 import (
-	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
-
+	"maps"
+	"math/bits"
 	"strings"
 
+	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/storage"
 )
@@ -24,6 +25,8 @@ const (
 )
 
 type FactInterner struct {
+	stable     map[treePosition]factPair
+	joins      map[treePosition]factJoin
 	Ids        map[string]FactID `json:"-"`
 	Names      []string          `json:"-"`
 	families   [5][]FactID
@@ -77,46 +80,196 @@ type factPage struct {
 	present uint32
 }
 
-type FactState struct {
-	pages []*factPage
+type factNode struct {
+	children [32]*factNode
+	page     *factPage
 }
 
-func (s FactState) Clone() FactState {
-	return FactState{pages: append([]*factPage(nil), s.pages...)}
+type FactState struct {
+	root   *factNode
+	height uint8
 }
+
+func (s FactState) Clone() FactState { return s }
 
 func (s FactState) Get(id FactID) (flowvalue.Value, bool) {
 	page, slot := factPosition(id)
-	if page >= len(s.pages) || s.pages[page] == nil ||
-		s.pages[page].present&(uint32(1)<<slot) == 0 {
+	n := s.page(page)
+	if n == nil || n.present&(uint32(1)<<slot) == 0 {
 		return flowvalue.Value{}, false
 	}
-	return s.pages[page].values[slot], true
+	return n.values[slot], true
 }
 
-func (s *FactState) Set(id FactID, value flowvalue.Value) {
-	page, slot := factPosition(id)
-	s.EnsurePage(page)
-	next := cloneFactPage(s.pages[page])
-	next.values[slot] = value
-	next.present |= uint32(1) << slot
-	s.pages[page] = next
+func (s FactState) page(index int) *factPage {
+	if s.root == nil || uint64(index)>>uint(5*s.height) != 0 {
+		return nil
+	}
+	n := s.root
+	for h := s.height; h > 0; h-- {
+		n = n.children[(uint(index)>>uint(5*(h-1)))&31]
+		if n == nil {
+			return nil
+		}
+	}
+	return n.page
+}
+
+func (s *FactState) Set(id FactID, v flowvalue.Value) {
+	if old, ok := s.Get(id); ok && old == v {
+		return
+	}
+	index, slot := factPosition(id)
+	page := cloneFactPage(s.page(index))
+	page.values[slot] = v
+	page.present |= uint32(1) << slot
+	s.replace(index, page)
 }
 
 func (s *FactState) Delete(id FactID) {
-	page, slot := factPosition(id)
-	if page >= len(s.pages) || s.pages[page] == nil ||
-		s.pages[page].present&(uint32(1)<<slot) == 0 {
+	index, slot := factPosition(id)
+	old := s.page(index)
+	if old == nil || old.present&(uint32(1)<<slot) == 0 {
 		return
 	}
-	next := cloneFactPage(s.pages[page])
-	next.present &^= uint32(1) << slot
-	next.values[slot] = flowvalue.Value{}
-	if next.present == 0 {
-		s.pages[page] = nil
-	} else {
-		s.pages[page] = next
+	page := cloneFactPage(old)
+	page.present &^= uint32(1) << slot
+	page.values[slot] = flowvalue.Value{}
+	if page.present == 0 {
+		page = nil
 	}
+	s.replace(index, page)
+}
+
+func (s *FactState) replace(index int, page *factPage) {
+	for s.root != nil && uint64(index)>>uint(5*s.height) != 0 {
+		root := &factNode{}
+		root.children[0] = s.root
+		s.root = root
+		s.height++
+	}
+	if s.root == nil && page != nil {
+		for uint64(index)>>uint(5*s.height) != 0 {
+			s.height++
+		}
+	}
+	s.root = replaceFactNode(s.root, s.height, index, page)
+	s.compact()
+}
+
+func replaceFactNode(old *factNode, height uint8, index int, page *factPage) *factNode {
+	if height == 0 {
+		if page == nil {
+			return nil
+		}
+		return &factNode{page: page}
+	}
+	var node factNode
+	if old != nil {
+		node = *old
+	}
+	slot := (uint(index) >> uint(5*(height-1))) & 31
+	node.children[slot] = replaceFactNode(node.children[slot], height-1, index, page)
+	for _, child := range node.children {
+		if child != nil {
+			return &node
+		}
+	}
+	return nil
+}
+
+func (s *FactState) compact() {
+	for s.root != nil && s.height > 0 {
+		if s.root.children[0] == nil {
+			break
+		}
+		found := false
+		for _, child := range s.root.children[1:] {
+			if child != nil {
+				found = true
+				break
+			}
+		}
+		if found {
+			break
+		}
+		s.root = s.root.children[0]
+		s.height--
+	}
+	if s.root == nil {
+		s.height = 0
+	}
+}
+
+// Range visits the facts present at the start of the call, in ID order.
+func (s FactState) Range(visit func(FactID, flowvalue.Value) bool) {
+	if visit != nil {
+		rangeFactNodes(s.root, s.height, 0, visit)
+	}
+}
+
+// RangeChanges visits present facts that differ from previous in ID order.
+func (s FactState) RangeChanges(previous FactState, visit func(FactID, flowvalue.Value) bool) {
+	if visit == nil {
+		return
+	}
+	height := max(s.height, previous.height)
+	rangeChangedFactNodes(alignFactRoot(s.root, s.height, height), alignFactRoot(previous.root, previous.height, height), height, 0, visit)
+}
+
+func rangeChangedFactNodes(current, previous *factNode, height uint8, base uint64, visit func(FactID, flowvalue.Value) bool) bool {
+	if current == nil || current == previous {
+		return true
+	}
+	if previous == nil {
+		return rangeFactNodes(current, height, base, visit)
+	}
+	if height == 0 {
+		a, b := current.page, previous.page
+		for remaining := a.present; remaining != 0; remaining &= remaining - 1 {
+			slot := bits.TrailingZeros32(remaining)
+			if b.present&(uint32(1)<<slot) != 0 && a.values[slot] == b.values[slot] {
+				continue
+			}
+			if !visit(FactID(base*FactPageSize+uint64(slot)), a.values[slot]) {
+				return false
+			}
+		}
+		return true
+	}
+	shift := uint(5 * (height - 1))
+	for i, child := range current.children {
+		if child != nil && !rangeChangedFactNodes(child, previous.children[i], height-1, base+(uint64(i)<<shift), visit) {
+			return false
+		}
+	}
+	return true
+}
+
+func rangeFactNodes(n *factNode, height uint8, base uint64, visit func(FactID, flowvalue.Value) bool) bool {
+	if n == nil {
+		return true
+	}
+	if height == 0 {
+		page := n.page
+		if page == nil {
+			return true
+		}
+		for present := page.present; present != 0; present &= present - 1 {
+			slot := bits.TrailingZeros32(present)
+			if !visit(FactID(base*FactPageSize+uint64(slot)), page.values[slot]) {
+				return false
+			}
+		}
+		return true
+	}
+	shift := uint(5 * (height - 1))
+	for slot, child := range n.children {
+		if child != nil && !rangeFactNodes(child, height-1, base+(uint64(slot)<<shift), visit) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *FactState) Invalidate(i *FactInterner, family FactFamily) {
@@ -126,41 +279,19 @@ func (s *FactState) Invalidate(i *FactInterner, family FactFamily) {
 }
 
 func (s FactState) Materialize(i *FactInterner) flowvalue.Env {
-	count := 0
-	for _, page := range s.pages {
-		if page != nil {
-			count += popcount32(page.present)
-		}
-	}
-	out := make(flowvalue.Env, count+len(i.Immutable))
+	out := make(flowvalue.Env, len(i.Immutable))
 	s.MaterializeInto(i, out)
 	return out
 }
 
 func (s FactState) MaterializeInto(i *FactInterner, out flowvalue.Env) {
-	for name, value := range i.Immutable {
-		out[name] = value
-	}
-	for pageIndex, page := range s.pages {
-		if page == nil {
-			continue
-		}
-		for slot := 0; slot < FactPageSize; slot++ {
-			if page.present&(uint32(1)<<slot) == 0 {
-				continue
-			}
-			id := FactID(pageIndex*FactPageSize + slot)
-			out[i.Name(id)] = page.values[slot]
-		}
-	}
+	maps.Copy(out, i.Immutable)
+	s.Range(func(id FactID, value flowvalue.Value) bool { out[i.Name(id)] = value; return true })
 }
 
 func FactStateFromEnv(i *FactInterner, env flowvalue.Env, base FactState) FactState {
-	editor := factPageEditor{
-		state:   FactState{pages: append([]*factPage(nil), base.pages...)},
-		changed: map[int]*factPage{},
-	}
-	seen := make(map[int]uint32, len(editor.state.pages))
+	editor := factPageEditor{state: base, changed: map[int]*factPage{}}
+	seen := map[int]uint32{}
 	for name, value := range env {
 		id := i.Intern(name)
 		page, slot := factPosition(id)
@@ -173,6 +304,12 @@ func FactStateFromEnv(i *FactInterner, env flowvalue.Env, base FactState) FactSt
 		next.present |= uint32(1) << slot
 	}
 	editor.DeleteUnseen(seen)
+	for index, page := range editor.changed {
+		if page.present == 0 {
+			page = nil
+		}
+		editor.state.replace(index, page)
+	}
 	return editor.state
 }
 
@@ -182,104 +319,252 @@ type factPageEditor struct {
 }
 
 func (e *factPageEditor) Page(index int) *factPage {
-	if current := e.changed[index]; current != nil {
-		return current
+	if page := e.changed[index]; page != nil {
+		return page
 	}
-	for len(e.state.pages) <= index {
-		e.state.pages = append(e.state.pages, nil)
-	}
-	next := cloneFactPage(e.state.pages[index])
-	e.changed[index] = next
-	e.state.pages[index] = next
-	return next
+	page := cloneFactPage(e.state.page(index))
+	e.changed[index] = page
+	return page
 }
 
 func (e *factPageEditor) DeleteUnseen(seen map[int]uint32) {
-	for page, current := range e.state.pages {
-		if current == nil {
-			continue
+	rangeFactPages(e.state.root, e.state.height, 0, func(index int, current *factPage) {
+		if changed := e.changed[index]; changed != nil {
+			current = changed
 		}
-		missing := current.present &^ seen[page]
+		missing := current.present &^ seen[index]
 		if missing == 0 {
-			continue
+			return
 		}
-		next := e.Page(page)
+		next := e.Page(index)
 		next.present &^= missing
 		clearMissingFactValues(next, missing)
-		if next.present == 0 {
-			e.state.pages[page] = nil
+	})
+}
+
+func rangeFactPages(n *factNode, height uint8, base uint64, visit func(int, *factPage)) {
+	if n == nil {
+		return
+	}
+	if height == 0 {
+		if n.page != nil {
+			visit(int(base), n.page)
+		}
+		return
+	}
+	shift := uint(5 * (height - 1))
+	for slot, child := range n.children {
+		if child != nil {
+			rangeFactPages(child, height-1, base+(uint64(slot)<<shift), visit)
 		}
 	}
 }
 
 func clearMissingFactValues(page *factPage, missing uint32) {
-	for slot := 0; slot < FactPageSize; slot++ {
-		if missing&(uint32(1)<<slot) != 0 {
-			page.values[slot] = flowvalue.Value{}
-		}
+	for missing != 0 {
+		slot := bits.TrailingZeros32(missing)
+		page.values[slot] = flowvalue.Value{}
+		missing &= missing - 1
 	}
 }
 
-func JoinFactStates(interner *FactInterner, left, right FactState) FactState {
-	size := max(len(left.pages), len(right.pages))
-	out := FactState{pages: make([]*factPage, size)}
-	for page := 0; page < size; page++ {
-		var l, r *factPage
-		if page < len(left.pages) {
-			l = left.pages[page]
-		}
-		if page < len(right.pages) {
-			r = right.pages[page]
-		}
-		switch {
-		case l == r:
-			out.pages[page] = l
-		case l == nil || r == nil:
-			continue
-		default:
-			out.pages[page] = joinFactPages(interner, page, l, r)
-		}
+func alignFactRoot(n *factNode, height, target uint8) *factNode {
+	for n != nil && height < target {
+		next := &factNode{}
+		next.children[0] = n
+		n = next
+		height++
 	}
+	return n
+}
+
+// Keep only the latest pair per tree position. A loop can revisit a long
+// sequence of states that differ in one page but share the same join inputs
+// in every other subtree.
+type treePosition struct {
+	base   uint64
+	height uint8
+}
+
+type factPair struct {
+	previous, candidate *factNode
+}
+
+type factJoin struct {
+	left, right, result *factNode
+}
+
+// Even shared pages must acquire join provenance, just like unshared values.
+func JoinFactStates(interner *FactInterner, left, right FactState) FactState {
+	height := max(left.height, right.height)
+	root := joinFactNodes(interner, alignFactRoot(left.root, left.height, height), alignFactRoot(right.root, right.height, height), height, 0)
+	out := FactState{root: root, height: height}
+	out.compact()
 	return out
 }
 
+func joinFactNodes(interner *FactInterner, left, right *factNode, height uint8, base uint64) *factNode {
+	if left == nil || right == nil {
+		return nil
+	}
+	key := treePosition{base, height}
+	if last := interner.joins[key]; last.left == left && last.right == right {
+		return last.result
+	}
+	joined := mergeFactNodes(interner, left, right, height, base)
+	if interner.joins == nil {
+		interner.joins = make(map[treePosition]factJoin)
+	}
+	interner.joins[key] = factJoin{left, right, joined}
+	return joined
+}
+
+func mergeFactNodes(interner *FactInterner, left, right *factNode, height uint8, base uint64) *factNode {
+	if height == 0 {
+		page := joinFactPages(interner, int(base), left.page, right.page)
+		if page == nil {
+			return nil
+		}
+		if page == left.page {
+			return left
+		}
+		if page == right.page {
+			return right
+		}
+		return &factNode{page: page}
+	}
+	var out factNode
+	sameLeft, sameRight, nonempty := true, true, false
+	shift := uint(5 * (height - 1))
+	for i := range out.children {
+		child := joinFactNodes(interner, left.children[i], right.children[i], height-1, base+(uint64(i)<<shift))
+		out.children[i] = child
+		sameLeft = sameLeft && child == left.children[i]
+		sameRight = sameRight && child == right.children[i]
+		nonempty = nonempty || child != nil
+	}
+	if !nonempty {
+		return nil
+	}
+	if sameLeft {
+		return left
+	}
+	if sameRight {
+		return right
+	}
+	return &out
+}
+
 func EqualFactStates(left, right FactState) bool {
-	size := max(len(left.pages), len(right.pages))
-	for page := 0; page < size; page++ {
-		if !equalOptionalFactPages(factPageAt(left, page), factPageAt(right, page)) {
+	if left.height != right.height {
+		return left.root == nil && right.root == nil
+	}
+	return equalFactNodes(left.root, right.root, left.height)
+}
+
+func equalFactNodes(left, right *factNode, height uint8) bool {
+	if left == right {
+		return true
+	}
+	if left == nil || right == nil {
+		return false
+	}
+	if height == 0 {
+		return equalFactPages(left.page, right.page)
+	}
+	for i := range left.children {
+		if !equalFactNodes(left.children[i], right.children[i], height-1) {
 			return false
 		}
 	}
 	return true
 }
 
-func factPageAt(state FactState, page int) *factPage {
-	if page >= len(state.pages) {
-		return nil
-	}
-	return state.pages[page]
-}
-
-func equalOptionalFactPages(left, right *factPage) bool {
-	if left == right {
-		return true
-	}
-	return left != nil && right != nil && equalFactPages(left, right)
-}
-
+// WidenFactState applies the default widening immediately. Flow loops may
+// instead delay an expansion independently for each node and name.
 func WidenFactState(interner *FactInterner, previous, candidate FactState) FactState {
-	out := candidate.Clone()
-	for id := FactID(1); int(id) < len(interner.Names); id++ {
-		current, currentOK := previous.Get(id)
-		next, nextOK := candidate.Get(id)
-		if !currentOK || !nextOK {
-			continue
+	return WidenFactStateWith(interner, previous, candidate, nil)
+}
+
+type IntervalWidening func(string, flowvalue.Value, flowvalue.Value) flowvalue.Value
+
+func WidenFactStateWith(interner *FactInterner, previous, candidate FactState, widen IntervalWidening) FactState {
+	if previous.root == nil || candidate.root == nil || previous.root == candidate.root {
+		return candidate
+	}
+	height := max(previous.height, candidate.height)
+	root, _ := interner.widenNodes(alignFactRoot(previous.root, previous.height, height), alignFactRoot(candidate.root, candidate.height, height), height, 0, widen)
+	out := FactState{root: root, height: height}
+	out.compact()
+	return out
+}
+
+// Provenance often changes for an entire loop body while the bounds do not.
+// Only cache comparisons with no expansion: a delayed expansion must advance
+// its counter on every visit, even if the input trees are identical.
+func (i *FactInterner) widenNodes(previous, candidate *factNode, height uint8, base uint64, widen IntervalWidening) (*factNode, bool) {
+	if previous == nil || candidate == nil || previous == candidate {
+		return candidate, false
+	}
+	pos := treePosition{base, height}
+	if pair := i.stable[pos]; pair.previous == previous && pair.candidate == candidate {
+		return candidate, false
+	}
+	var next *factNode
+	expanded := false
+	if height == 0 {
+		a, b := previous.page, candidate.page
+		for present := a.present & b.present; present != 0; present &= present - 1 {
+			slot := bits.TrailingZeros32(present)
+			old, value := a.values[slot], b.values[slot]
+			if old.Kind != flowvalue.IntervalValue || value.Kind != flowvalue.IntervalValue || value.Min >= old.Min && value.Max <= old.Max {
+				continue
+			}
+			id := base*FactPageSize + uint64(slot)
+			if id == 0 || id >= uint64(len(i.Names)) {
+				continue
+			}
+			expanded = true
+			var widened flowvalue.Value
+			if widen != nil {
+				widened = widen(i.Names[id], old, value)
+			} else {
+				widened = flowvalue.WidenAbstractValue(old, value)
+			}
+			if widened != value {
+				if next == nil {
+					next = &factNode{page: cloneFactPage(b)}
+				}
+				next.page.values[slot] = widened
+			}
 		}
-		if widened := flowvalue.WidenAbstractValue(current, next); widened != next {
-			out.Set(id, widened)
+	} else {
+		shift := uint(5 * (height - 1))
+		for slot, child := range candidate.children {
+			if child == nil || previous.children[slot] == nil || child == previous.children[slot] {
+				continue
+			}
+			result, wider := i.widenNodes(previous.children[slot], child, height-1, base+(uint64(slot)<<shift), widen)
+			expanded = expanded || wider
+			if result != child {
+				if next == nil {
+					copy := *candidate
+					next = &copy
+				}
+				next.children[slot] = result
+			}
 		}
 	}
-	return out
+	if !expanded {
+		if i.stable == nil {
+			i.stable = make(map[treePosition]factPair)
+		}
+		i.stable[pos] = factPair{previous, candidate}
+	}
+	if next != nil {
+		return next, expanded
+	}
+	return candidate, expanded
 }
 
 func joinFactPages(interner *FactInterner, pageIndex int, left, right *factPage) *factPage {
@@ -288,18 +573,18 @@ func joinFactPages(interner *FactInterner, pageIndex int, left, right *factPage)
 		return nil
 	}
 	out := &factPage{}
-	for slot := 0; slot < FactPageSize; slot++ {
+	for slot := range FactPageSize {
 		if present&(uint32(1)<<slot) == 0 {
 			continue
 		}
 		leftValue, rightValue := left.values[slot], right.values[slot]
 		id := FactID(pageIndex*FactPageSize + slot)
-		if interner.Name(id) == flowvalue.AbstractFactsKey &&
-			leftValue.Metadata != nil &&
-			leftValue.Metadata == rightValue.Metadata {
-			leftValue.Min = min(leftValue.Min, rightValue.Min)
-			out.values[slot] = leftValue
-			out.present |= uint32(1) << slot
+		if interner.Name(id) == flowvalue.AbstractFactsKey {
+			if leftValue.Metadata != nil && leftValue.Metadata == rightValue.Metadata {
+				leftValue.Min = min(leftValue.Min, rightValue.Min)
+				out.values[slot] = leftValue
+				out.present |= uint32(1) << slot
+			}
 			continue
 		}
 		value := flowvalue.JoinValue(leftValue, rightValue)
@@ -324,7 +609,7 @@ func equalFactPages(left, right *factPage) bool {
 	if left.present != right.present {
 		return false
 	}
-	for slot := 0; slot < FactPageSize; slot++ {
+	for slot := range FactPageSize {
 		if left.present&(uint32(1)<<slot) != 0 && left.values[slot] != right.values[slot] {
 			return false
 		}
@@ -336,22 +621,10 @@ func factPosition(id FactID) (int, uint) {
 	return int(id) / FactPageSize, uint(id) % FactPageSize
 }
 
-func (s *FactState) EnsurePage(page int) {
-	for len(s.pages) <= page {
-		s.pages = append(s.pages, nil)
-	}
-}
-
 func cloneFactPage(page *factPage) *factPage {
 	if page == nil {
 		return &factPage{}
 	}
 	next := *page
 	return &next
-}
-
-func popcount32(value uint32) int {
-	value -= (value >> 1) & 0x55555555
-	value = (value & 0x33333333) + ((value >> 2) & 0x33333333)
-	return int((((value + (value >> 4)) & 0x0F0F0F0F) * 0x01010101) >> 24)
 }

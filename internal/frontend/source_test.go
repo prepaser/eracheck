@@ -45,7 +45,7 @@ func TestDecodeRejectsMalformedUTF16(t *testing.T) {
 
 func TestDecodeRejectsMalformedCP932(t *testing.T) {
 	for _, source := range [][]byte{{0x81}, {0x81, 0x30}, {0x81, 0x7f}, {0x81, 0xfd}, {0xf0}, {0xf0, 0x7f}, {0xf9, 0xfd}} {
-		if _, _, err := Decode(source); err == nil {
+		if _, _, err := DecodeForEngineWithEncoding(source, "common", "cp932"); err == nil {
 			t.Fatalf("Decode(%x) succeeded", source)
 		}
 	}
@@ -100,7 +100,7 @@ func TestDecodeAcceptsLiteralReplacementRune(t *testing.T) {
 }
 
 func TestDecodeRejectsUndefinedCP932Pair(t *testing.T) {
-	if _, _, err := Decode([]byte{0x81, 0xc3}); err == nil {
+	if _, _, err := DecodeForEngineWithEncoding([]byte{0x81, 0xc3}, "common", "cp932"); err == nil {
 		t.Fatal("Decode() accepted an undefined CP932 pair")
 	}
 }

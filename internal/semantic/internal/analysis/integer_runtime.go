@@ -72,6 +72,9 @@ func (a *projectAnalyzer) userFunctionMayBind(name string) bool {
 			return true
 		}
 	}
+	if a.symbols != nil && a.symbols.IsAmbiguous(name) {
+		return true
+	}
 	_, declared := a.functionNames[a.names.Function(name)]
 	if !declared {
 		return false

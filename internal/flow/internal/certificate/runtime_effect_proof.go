@@ -61,6 +61,7 @@ type SourceAuthorities struct {
 	characterKeys           map[string]characterKeyTable
 	evaluationContexts      sync.Map
 	callAdmissions          sync.Map
+	dynamicCalls            sync.Map
 	CSVNames                model.NameTables `json:"-"`
 	arrays                  map[string]proofsource.ArrayDeclarationWitness
 	variableShapes          *lazyVariableShapes
@@ -810,6 +811,17 @@ func newRuntimeMutationEvidence(reader model.IRReader, semantic model.SemanticRe
 		evidence.globals[flowir.StateName(policy, pkpolicy.NameVariables, variable.Name)] = appendDeclarationEvidence(
 			nil, variable.Name, variable.Evidence,
 		)
+	}
+	for name := range semantic.ConditionalGlobals {
+		key := flowir.StateName(policy, pkpolicy.NameVariables, name)
+		evidence.globals[key] = append(evidence.globals[key], pklineage.MutationDeclaration{Name: name})
+	}
+	for owner, names := range semantic.ConditionalLocals {
+		for name := range names {
+			key := RuntimeLocalEvidenceKey(owner, name, policy)
+			evidence.Local[key] = true
+			evidence.Locals[key] = append(evidence.Locals[key], pklineage.MutationDeclaration{Name: name})
+		}
 	}
 	return evidence
 }

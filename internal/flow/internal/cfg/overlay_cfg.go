@@ -1,29 +1,18 @@
 package cfg
 
 import (
-	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
-	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 )
 
-func propagateAbstractCFGOverlayTableWithOptions(
-	nodes []Node,
-	edges []flowgraph.EdgeSet,
-	initial flowvalue.Env,
-	effects map[string]flowcall.Summary,
-	invocations map[flowir.Location][]flowcall.SummaryInvocation,
-	options AbstractCFGPropagationOptions,
-) States {
-	cfg := newAbstractCFGPropagation(nodes, edges, effects, invocations, options)
-	runner := overlayCFG{
+func newOverlayCFG(cfg abstractCFGPropagation) overlayCFG {
+	return overlayCFG{
 		propagation: cfg,
-		states:      make([]floweval.OverlayStateView, len(nodes)),
-		reached:     make([]bool, len(nodes)),
+		states:      make([]floweval.OverlayStateView, len(cfg.nodes)),
+		reached:     make([]bool, len(cfg.nodes)),
 	}
-	return runner.Run(initial)
 }
 
 type overlayCFG struct {
@@ -33,22 +22,26 @@ type overlayCFG struct {
 	widening    FactWideningTracker
 }
 
-func (c *overlayCFG) Run(initial flowvalue.Env) States {
+func (c *overlayCFG) Run(initial flowvalue.Env) (States, bool) {
 	if len(c.propagation.nodes) == 0 {
-		return overlayStateTable(nil, nil)
+		return overlayStateTable(nil, nil), false
 	}
 	initialState := floweval.NewOverlayStateWithAuthority(initial, c.propagation.authority, c.propagation.namePolicy)
 	pruneAbstractState(initialState, c.propagation.liveness, 0)
 	c.states[0], c.reached[0] = initialState, true
 	c.widening.journal = c.propagation.journal
-	c.Resume([]int{0})
-	return overlayStateTable(c.states, c.reached)
+	return c.Resume([]int{0})
 }
 
-func (c *overlayCFG) Resume(work []int) {
+func (c *overlayCFG) Resume(work []int) (States, bool) {
+	promote := false
 	runPropagationWorklist(work, c.propagation.journal, func(at int, work []int) []int {
 		if !c.reached[at] {
 			return work
+		}
+		if preferFacts(len(c.states), c.states[at].MutableLen()) {
+			promote = true
+			return nil
 		}
 		state := flowstate.State(c.states[at])
 		currentInvocations := c.propagation.InvocationsAt(at, state)
@@ -76,6 +69,7 @@ func (c *overlayCFG) Resume(work []int) {
 		preserveCFGFacts(c.propagation.hooks, at, c.propagation.nodes[at], flowstate.Reader(state), flowstate.Editor(transferred))
 		return c.PropagateEdges(at, transferred, work)
 	})
+	return overlayStateTable(c.states, c.reached), promote
 }
 
 func (c *overlayCFG) PropagateEdges(

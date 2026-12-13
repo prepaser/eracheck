@@ -503,11 +503,11 @@ ENDIF
 	}
 }
 
-func TestConservativeDiagnosticsSuppressDerivedFormTarget(t *testing.T) {
+func TestOpenWorldSuppressesMissingDerivedFormTarget(t *testing.T) {
 	d := t.TempDir()
 	s := "@MAIN\n#DIMS USER_TARGET\nUSER_TARGET '= \"MISSING\"\nCALLFORM %USER_TARGET%\n"
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
+	r, err := AnalyzeWithOptions(d, model.Config{World: "open"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -535,16 +535,24 @@ func TestConservativeDiagnosticsKeepDirectFacts(t *testing.T) {
 	}
 }
 
-func TestDefaultProfileSuppressesUnknownCommandFunction(t *testing.T) {
-	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte("@MAIN\nCALL PROJECT_METHOD\n"), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA100" {
-			t.Fatalf("default profile cannot exclude project engine methods: %+v", r.Diagnostics)
+func TestSymbolWorldDefaultsFollowTargetKind(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, testMainFile)
+	mustWriteFile(t, file, []byte("@MAIN\nCALL UserMissing\nTRYCALL USER_MISSING\nPRINTV USER_EXPR()\nRETURN\n"), 0644)
+	for _, tt := range []struct {
+		root, world string
+		closed      bool
+	}{
+		{dir, "", true}, {file, "", false}, {dir, "open", false}, {file, "closed", true},
+	} {
+		r, err := AnalyzeWithOptions(tt.root, model.Config{World: tt.world})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, code := range []string{"ERA100", "ERA202", "ERA177"} {
+			if hasDiagnostic(r, code, i+2) != tt.closed {
+				t.Fatalf("root=%q world=%q %s: %+v", tt.root, tt.world, code, r.Diagnostics)
+			}
 		}
 	}
 }

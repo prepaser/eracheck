@@ -141,7 +141,9 @@ func reprojectFiles(loaded Result, assumptions map[string]bool) (Result, bool) {
 		if selected[source.Path] {
 			var issues []model.DiagnosticCandidate
 			var issuesSuppressed []model.SuppressionAuditRecord
-			source.Lines, source.Functions, source.Targets, issues, issuesSuppressed, source.GuardRegions = preprocessSource(*source, source.Text, map[string]string{}, map[string]bool{}, builder, request, nil, map[string][]macroAtom{})
+			var counts preprocessCounts
+			source.Lines, source.Functions, source.Targets, issues, issuesSuppressed, source.GuardRegions = preprocessSource(*source, source.Text, map[string]string{}, map[string]bool{}, builder, request, nil, map[string][]macroAtom{}, &counts)
+			source.RuntimeSettingSites, source.PreprocessingSites = counts.runtime, counts.preprocessing
 			candidates = append(candidates, issues...)
 			suppressed = append(suppressed, issuesSuppressed...)
 		} else {

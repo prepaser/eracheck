@@ -217,13 +217,20 @@ type OverlayLayer struct {
 	values  map[string]flowvalue.Value
 	deleted map[string]struct{}
 	depth   uint8
-	entries uint16
+	delta   int
 }
 
 type OverlayStateStorage struct {
 	Base      flowvalue.Env `json:"-"`
 	Immutable flowvalue.Env `json:"-"`
 	Layer     *OverlayLayer `json:"-"`
+}
+
+func (s OverlayStateStorage) MutableLen() int {
+	if s.Layer == nil {
+		return len(s.Base)
+	}
+	return len(s.Base) + s.Layer.delta
 }
 
 func (s OverlayStateStorage) Lookup(name string) (flowvalue.Value, bool) {
@@ -311,10 +318,8 @@ func (s *OverlayStateStorage) Set(name string, value flowvalue.Value) {
 	if s.Layer.values == nil {
 		s.Layer.values = map[string]flowvalue.Value{}
 	}
-	if _, exists := s.Layer.values[name]; !exists {
-		if _, deleted := s.Layer.deleted[name]; !deleted {
-			s.Layer.entries++
-		}
+	if _, exists := s.Lookup(name); !exists {
+		s.Layer.delta++
 	}
 	delete(s.Layer.deleted, name)
 	s.Layer.values[name] = value
@@ -327,11 +332,7 @@ func (s *OverlayStateStorage) Delete(name string) {
 	if s.Layer.deleted == nil {
 		s.Layer.deleted = map[string]struct{}{}
 	}
-	if _, exists := s.Layer.deleted[name]; !exists {
-		if _, value := s.Layer.values[name]; !value {
-			s.Layer.entries++
-		}
-	}
+	s.Layer.delta--
 	delete(s.Layer.values, name)
 	s.Layer.deleted[name] = struct{}{}
 }
@@ -342,18 +343,16 @@ func (s OverlayStateStorage) Clone() OverlayStateStorage {
 		parent = parent.parent
 	}
 	if parent != nil &&
-		(int(parent.depth) >= overlayMaxDepth || int(parent.entries) >= overlayMaxEntries) {
+		(int(parent.depth) >= overlayMaxDepth || len(parent.values)+len(parent.deleted) >= overlayMaxEntries) {
 		mutable := s.MaterializeMutable()
 		return OverlayStateStorage{Base: mutable, Immutable: s.Immutable, Layer: &OverlayLayer{}}
 	}
-	depth := uint8(1)
+	layer := &OverlayLayer{parent: parent, depth: 1}
 	if parent != nil {
-		depth = parent.depth + 1
+		layer.depth = parent.depth + 1
+		layer.delta = parent.delta
 	}
-	return OverlayStateStorage{
-		Base: s.Base, Immutable: s.Immutable,
-		Layer: &OverlayLayer{parent: parent, depth: depth},
-	}
+	return OverlayStateStorage{Base: s.Base, Immutable: s.Immutable, Layer: layer}
 }
 
 func (s OverlayStateStorage) MaterializeMutable() flowvalue.Env {

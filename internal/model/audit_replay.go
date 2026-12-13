@@ -12,6 +12,7 @@ import (
 type AuditReplayContext struct {
 	AnalysisLevel string          `json:"analysisLevel,omitempty"`
 	World         string          `json:"world,omitempty"`
+	Encoding      string          `json:"encoding,omitempty"`
 	Debug         *bool           `json:"debug,omitempty"`
 	Defines       map[string]bool `json:"defines,omitzero"`
 	Builtins      map[string]bool `json:"builtins,omitempty"`
@@ -21,7 +22,7 @@ type AuditReplayContext struct {
 
 func NewAuditReplayContext(options, resolved Config) *AuditReplayContext {
 	context := &AuditReplayContext{
-		AnalysisLevel: options.AnalysisLevel, World: options.World,
+		AnalysisLevel: options.AnalysisLevel, World: options.World, Encoding: options.Encoding,
 		Defines: maps.Clone(options.Defines), Builtins: maps.Clone(options.Builtins), Exclude: slices.Clone(options.Exclude),
 		ConfigSHA256: auditReplayConfigDigest(resolved),
 	}
@@ -35,7 +36,7 @@ func (c *AuditReplayContext) Options(engine string) Config {
 	if c == nil {
 		return Config{Engine: engine, Proofs: true, AnalysisLevel: "full"}
 	}
-	options := Config{Engine: engine, Proofs: true, AnalysisLevel: c.AnalysisLevel, World: c.World,
+	options := Config{Engine: engine, Proofs: true, AnalysisLevel: c.AnalysisLevel, World: c.World, Encoding: c.Encoding,
 		Defines: c.Defines, Builtins: c.Builtins, Exclude: c.Exclude}
 	if c.Debug != nil {
 		options.Debug, options.DebugSet = *c.Debug, true

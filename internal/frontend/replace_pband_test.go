@@ -103,7 +103,7 @@ func TestReplacePBANDUsesCP932Fallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, engine := range []string{"emuera-em", "emuera-1824", "common"} {
-		config, err := LoadRuntimeConfig(root, engine)
+		config, err := LoadRuntimeConfig(root, engine, "cp932")
 		if err != nil {
 			t.Fatal(err)
 		}

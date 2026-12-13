@@ -22,6 +22,7 @@ type AbstractLiveness struct {
 	canonical map[string]int
 	live      [][]uint64
 	policy    pkpolicy.NamePolicy
+	arrayDead map[int][]string
 }
 
 func BuildAbstractLiveness(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.Env) *AbstractLiveness {
@@ -35,7 +36,7 @@ func BuildAbstractLiveness(nodes []Node, edges []flowgraph.EdgeSet, initial flow
 			canonical[name] = position
 		}
 	}
-	return &AbstractLiveness{index: index, canonical: canonical, live: live, policy: policy}
+	return &AbstractLiveness{index: index, canonical: canonical, live: live, policy: policy, arrayDead: lastArrayUses(nodes, edges, initial, policy)}
 }
 
 func (l *AbstractLiveness) factIndex(name string) (int, bool) {
@@ -54,6 +55,7 @@ func (l *AbstractLiveness) AddReads(reads map[int][]string, edges []flowgraph.Ed
 	if l == nil || len(reads) == 0 {
 		return
 	}
+	l.arrayDead = nil
 	for index, names := range reads {
 		if index < 0 || index >= len(l.live) {
 			continue

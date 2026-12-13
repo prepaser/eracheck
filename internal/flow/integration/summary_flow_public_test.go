@@ -983,11 +983,11 @@ func TestCFGMissingTryCallUsesFailurePath(t *testing.T) {
 	}
 }
 
-func TestCFGDefaultProfileKeepsUnknownTryCallPaths(t *testing.T) {
+func TestCFGOpenWorldKeepsUnknownTryCallPaths(t *testing.T) {
 	d := t.TempDir()
 	s := "@MAIN\nTRYCCALL PROJECT_METHOD\nPRINTL success\nCATCH\nPRINTL fallback\nENDCATCH\nPRINTL live\n"
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
+	r, err := AnalyzeWithOptions(d, model.Config{World: "open"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1060,7 +1060,7 @@ func TestCFGConditionallyDefinedTryTargetKeepsBothPaths(t *testing.T) {
 	d := t.TempDir()
 	s := "@MAIN\nTRYCCALL MAYBE\nPRINTL success\nCATCH\nPRINTL fallback\nENDCATCH\n[IF_DEBUG]\n@MAYBE\nRETURN\n[ENDIF]\n"
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
+	r, err := AnalyzeWithOptions(d, model.Config{World: "open"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,22 +1,28 @@
 package frontend
 
 import (
-	"bytes"
 	"fmt"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/model"
 )
 
 // DecodeForEngine selects the same decoded text used when loading source.
 func DecodeForEngine(source []byte, engine string) (string, Encoding, error) {
+	return DecodeForEngineWithEncoding(source, engine, "auto")
+}
+
+func DecodeForEngineWithEncoding(source []byte, engine, encoding string) (string, Encoding, error) {
 	engine = strings.ToLower(strings.TrimSpace(engine))
 	if engine == "" {
 		engine = "common"
 	}
 	switch engine {
 	case "common", "emuera-em", "emuera-1824":
-		decoded, err := decodeScript(source, engine)
+		decoded, err := decodeScript(source, engine, encoding)
 		return decoded.text, decoded.encoding, err
 	default:
 		return "", "", fmt.Errorf("unknown engine %q", engine)
@@ -25,14 +31,15 @@ func DecodeForEngine(source []byte, engine string) (string, Encoding, error) {
 
 type runtimeSourceDecode struct {
 	text         string
-	alternate    string
+	alternates   []string
+	encodings    []Encoding
 	encoding     Encoding
 	ambiguous    bool
 	commentIssue error
 }
 
-func decodeRuntimeSourceDetailed(source []byte, engine string) (runtimeSourceDecode, error) {
-	decoded, err := decodeRuntimeText(source, engine)
+func decodeRuntimeSourceDetailed(source []byte, engine string, options ...string) (runtimeSourceDecode, error) {
+	decoded, err := decodeRuntimeText(source, engine, options...)
 	if err == nil {
 		err = nulError(decoded.text, decoded.encoding)
 	}
@@ -42,8 +49,8 @@ func decodeRuntimeSourceDetailed(source []byte, engine string) (runtimeSourceDec
 	return decoded, nil
 }
 
-func decodeScript(source []byte, engine string) (runtimeSourceDecode, error) {
-	decoded, err := decodeRuntimeText(source, engine)
+func decodeScript(source []byte, engine string, options ...string) (runtimeSourceDecode, error) {
+	decoded, err := decodeRuntimeText(source, engine, options...)
 	if err != nil {
 		return runtimeSourceDecode{}, err
 	}
@@ -78,33 +85,55 @@ func nulOnlyInComments(text string) bool {
 	return true
 }
 
-// decodeRuntimeText accepts a source whenever at least one
-// supported decoder accepts it. For common analysis, differing valid text is
-// retained only as an uncertain source; deriving facts from either runtime's
-// interpretation would be unsound.
-func decodeRuntimeText(source []byte, engine string) (runtimeSourceDecode, error) {
-	engine = strings.ToLower(strings.TrimSpace(engine))
-	switch engine {
-	case "common":
-		modern, modernEncoding, modernErr := decodeText(source)
-		legacy, legacyEncoding, legacyErr := decodeRuntimeSource1824(source)
-		switch {
-		case modernErr != nil && legacyErr != nil:
-			return runtimeSourceDecode{}, modernErr
-		case modernErr == nil && legacyErr == nil:
-			return runtimeSourceDecode{text: modern, alternate: legacy, encoding: modernEncoding, ambiguous: modern != legacy}, nil
-		case modernErr == nil:
-			return runtimeSourceDecode{text: modern, encoding: modernEncoding, ambiguous: true}, nil
-		default:
-			return runtimeSourceDecode{text: legacy, encoding: legacyEncoding, ambiguous: true}, nil
+func decodeRuntimeText(source []byte, _ string, options ...string) (runtimeSourceDecode, error) {
+	mode := ""
+	if len(options) != 0 {
+		var err error
+		mode, err = model.NormalizeEncoding(options[0])
+		if err != nil {
+			return runtimeSourceDecode{}, err
 		}
-	case "emuera-1824":
-		text, encoding, err := decodeRuntimeSource1824(source)
-		return runtimeSourceDecode{text: text, encoding: encoding}, err
-	default:
-		text, encoding, err := decodeText(source)
-		return runtimeSourceDecode{text: text, encoding: encoding}, err
 	}
+	if text, enc, err := decodeUnicodeBOM(source); enc != "" || err != nil {
+		return runtimeSourceDecode{text: text, encoding: enc, encodings: []Encoding{enc}}, err
+	}
+	var result runtimeSourceDecode
+	auto := mode == "" || mode == "auto"
+	if auto || mode == string(UTF8) {
+		if utf8.Valid(source) {
+			text := string(source)
+			result = runtimeSourceDecode{text: text, encoding: UTF8, encodings: []Encoding{UTF8}}
+			if auto && !containsNonASCII(text) {
+				result.encodings = []Encoding{UTF8, CP932, CP949}
+				return result, nil
+			}
+		} else if !auto {
+			return runtimeSourceDecode{}, fmt.Errorf("invalid UTF-8 payload")
+		}
+	}
+	for _, enc := range [...]Encoding{CP932, CP949} {
+		if !auto && mode != string(enc) {
+			continue
+		}
+		text, err := decodeLegacy(source, enc)
+		if err != nil {
+			if !auto {
+				return runtimeSourceDecode{}, err
+			}
+			continue
+		}
+		result.encodings = append(result.encodings, enc)
+		if result.encoding == "" {
+			result.text, result.encoding = text, enc
+		} else if text != result.text && !slices.Contains(result.alternates, text) {
+			result.alternates = append(result.alternates, text)
+		}
+	}
+	if result.encoding == "" {
+		return runtimeSourceDecode{}, fmt.Errorf("cannot decode source as UTF-8, CP932 or CP949")
+	}
+	result.ambiguous = len(result.alternates) != 0
+	return result, nil
 }
 
 func equivalentDecodedSource(first, second string) bool {
@@ -154,7 +183,7 @@ func equivalentDecodedSource(first, second string) bool {
 	return true
 }
 
-func decodedOutputDifferences(first, second string) map[uint32]bool {
+func decodedLocalDifferences(first, second string) map[uint32]bool {
 	if strings.Contains(first, "[[") || strings.Contains(second, "[[") || strings.Contains(strings.ToUpper(first), "#DEFINE") || strings.Contains(strings.ToUpper(second), "#DEFINE") {
 		return nil
 	}
@@ -176,11 +205,23 @@ func decodedOutputDifferences(first, second string) map[uint32]bool {
 		if line == other || equivalentDecodedSource(line, other) {
 			continue
 		}
+		_, tail, leftHeader := simpleFunctionHeader(line)
+		_, otherTail, rightHeader := simpleFunctionHeader(other)
+		if leftHeader && rightHeader && tail == otherTail {
+			uncertain[uint32(i+1)] = true
+			continue
+		}
+		command := ""
 		for _, current := range []string{line, other} {
 			trimmed := strings.TrimLeft(current, " \t")
-			if !strings.HasPrefix(trimmed, "PRINTL ") && !strings.HasPrefix(trimmed, "PRINTL\t") {
+			word, _, found := strings.Cut(trimmed, " ")
+			if tab := strings.IndexByte(trimmed, '\t'); tab >= 0 && (!found || tab < len(word)) {
+				word, found = trimmed[:tab], true
+			}
+			if !found || (word != "PRINTL" && word != "PRINTV" && word != "PRINTS" && word != "PRINTSINGLEV") || command != "" && command != word {
 				return nil
 			}
+			command = word
 		}
 		uncertain[uint32(i+1)] = true
 	}
@@ -190,23 +231,41 @@ func decodedOutputDifferences(first, second string) map[uint32]bool {
 	return uncertain
 }
 
-func decodeRuntimeSource1824(source []byte) (string, Encoding, error) {
-	if hasUnicodeBOM(source) || asciiSource(source) {
-		return decodeText(source)
+func simpleFunctionHeader(line string) (string, string, bool) {
+	line = strings.TrimSpace(line)
+	if !strings.HasPrefix(line, "@") || len(line) == 1 {
+		return "", "", false
 	}
-	text, err := decodeCP932(source)
-	return text, CP932, err
-}
-
-func hasUnicodeBOM(source []byte) bool {
-	return bytes.HasPrefix(source, []byte{0xef, 0xbb, 0xbf}) || bytes.HasPrefix(source, []byte{0xff, 0xfe}) || bytes.HasPrefix(source, []byte{0xfe, 0xff})
-}
-
-func asciiSource(source []byte) bool {
-	for _, value := range source {
-		if value >= 128 {
-			return false
+	name, tail := line[1:], ""
+	if i := strings.IndexByte(name, '('); i >= 0 {
+		name, tail = name[:i], name[i:]
+	}
+	if name == "" {
+		return "", "", false
+	}
+	for _, r := range name {
+		if r != '_' && !unicode.IsLetter(r) && !unicode.IsNumber(r) {
+			return "", "", false
 		}
 	}
-	return true
+	if tail != "" {
+		if !strings.HasSuffix(tail, ")") {
+			return "", "", false
+		}
+		args := strings.TrimSpace(tail[1 : len(tail)-1])
+		if args != "" {
+			for arg := range strings.SplitSeq(args, ",") {
+				arg = strings.TrimSpace(arg)
+				if arg == "" {
+					return "", "", false
+				}
+				for i, r := range arg {
+					if r != '_' && !(r >= 'A' && r <= 'Z') && !(r >= 'a' && r <= 'z') && !(i > 0 && r >= '0' && r <= '9') {
+						return "", "", false
+					}
+				}
+			}
+		}
+	}
+	return name, tail, true
 }

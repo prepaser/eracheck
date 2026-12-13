@@ -269,3 +269,18 @@ func TestDecodedOutputUncertaintyKeepsDeclarationScope(t *testing.T) {
 		t.Fatal("unverified declaration-free claim accepted")
 	}
 }
+
+func TestUncertainExpressionOutputKeepsDeclarationScope(t *testing.T) {
+	for _, text := range []string{"PRINTV 1　/ 0", "PRINTS X　+ Y", "PRINTSINGLEV X　+ Y"} {
+		line := Line{Text: text, Active: true, Ambiguous: true, DeclarationFree: true}
+		if !declarationFreeOutput(line) {
+			t.Fatalf("safe command not recognized: %q", text)
+		}
+	}
+	for _, text := range []string{"PRINTV　1/0", "PRINTV 1 + [[ALIAS]]", "#DIM GLOBAL X", "@FUNC", "printv 1"} {
+		line := Line{Text: text, Active: true, Ambiguous: true, DeclarationFree: true}
+		if declarationFreeOutput(line) {
+			t.Fatalf("unsafe declaration-free claim accepted: %q", text)
+		}
+	}
+}

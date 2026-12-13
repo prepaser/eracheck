@@ -13,7 +13,7 @@ func analyzeProject(root string, options Options) (*projectIR, error) {
 		return nil, err
 	}
 	loaded, err := frontend.Analyze(frontend.Request{
-		Root: root, Excludes: config.Exclude, Defines: config.Defines, Engine: config.Engine, Debug: config.Debug,
+		Root: root, Excludes: config.Exclude, Defines: config.Defines, Engine: config.Engine, Encoding: config.Encoding, Debug: config.Debug,
 		TypedOperands: contracts.TypedOperandCommands(), FlowTypedOperands: contracts.FlowTypedOperandCommands(), ExpressionPolicies: contracts.ExpressionPolicies(),
 	})
 	if err != nil {

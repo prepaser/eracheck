@@ -31,6 +31,19 @@ func choiceSetAuthority(t *testing.T, declarations, statement, functions []strin
 	return engine.NewCFGAuthority(context, nil)
 }
 
+func TestFormChoiceConcatenationRejectsOversizedSets(t *testing.T) {
+	expression := `"USER_"`
+	for i := range 7 {
+		expression += ` + (USER_C` + string(rune('0'+i)) + ` ? "A" # "B")`
+	}
+	statement := "CALLFORM %(" + expression + ")%"
+	authority := choiceSetAuthority(t, nil, []string{statement}, nil)
+	names, _ := FormCandidates(statement, authority.Context().NamePolicy(), authority.SyntaxPolicy())
+	if len(names) != 0 {
+		t.Fatalf("accepted %d candidates", len(names))
+	}
+}
+
 func TestVerifyFormChoiceSet(t *testing.T) {
 	const statement = `CALLFORM %(USER_C ? "USER_A" # "USER_B")%`
 	const nested = `CALLFORM %(USER_C ? "USER_A" # (USER_D ? "USER_B" # "USER_H"))%`
@@ -41,6 +54,10 @@ func TestVerifyFormChoiceSet(t *testing.T) {
 		want                []string
 	}{
 		{"nested", []string{"#DIM USER_C", "#DIM USER_D"}, []string{nested}, []string{"@USER_A", "RETURN", "@USER_B", "RETURN", "@USER_H", "RETURN"}, "MAIN", nested, []string{"USER_A", "USER_B", "USER_H"}},
+		{"prefix", []string{"#DIM USER_C"}, []string{`CALLFORM %("USER_" + (USER_C ? "A" # "B"))%`}, []string{"@USER_A", "RETURN", "@USER_B", "RETURN"}, "MAIN", `CALLFORM %("USER_" + (USER_C ? "A" # "B"))%`, []string{"USER_A", "USER_B"}},
+		{"product", []string{"#DIM USER_C", "#DIM USER_D"}, []string{`CALLFORM %("USER_" + (USER_C ? "A" # "B") + (USER_D ? "1" # "2"))%`}, []string{"@USER_A1", "RETURN", "@USER_A2", "RETURN", "@USER_B1", "RETURN", "@USER_B2", "RETURN"}, "MAIN", `CALLFORM %("USER_" + (USER_C ? "A" # "B") + (USER_D ? "1" # "2"))%`, []string{"USER_A1", "USER_A2", "USER_B1", "USER_B2"}},
+		{"unknown suffix", []string{"#DIM USER_C", "#DIMS USER_S"}, []string{`CALLFORM %("USER_" + (USER_C ? "A" # USER_S))%`}, []string{"@USER_A", "RETURN"}, "MAIN", `CALLFORM %("USER_" + (USER_C ? "A" # USER_S))%`, nil},
+		{"mutating condition", []string{"#DIM USER_C"}, []string{`CALLFORM %("USER_" + (USER_C++ ? "A" # "B"))%`}, []string{"@USER_A", "RETURN", "@USER_B", "RETURN"}, "MAIN", `CALLFORM %("USER_" + (USER_C++ ? "A" # "B"))%`, nil},
 		{"valid", []string{"#DIM USER_C"}, []string{statement}, []string{"@USER_A", "RETURN", "@USER_B", "RETURN"}, "MAIN", statement, []string{"USER_A", "USER_B"}},
 		{"wrong owner", []string{"#DIM USER_C"}, []string{statement}, []string{"@USER_A", "RETURN", "@USER_B", "RETURN"}, "USER_A", statement, nil},
 		{"forged source", []string{"#DIM USER_C"}, []string{statement}, []string{"@USER_A", "RETURN", "@USER_B", "RETURN"}, "MAIN", `CALLFORM %(USER_C ? "USER_A" # "USER_A")%`, nil},

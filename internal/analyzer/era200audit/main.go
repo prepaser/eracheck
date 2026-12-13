@@ -35,6 +35,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	proofOutcomeEvidence := flags.String("proof-outcome-evidence", "", "write terminal proof outcome evidence as JSONL")
 	proofOutcomeSummary := flags.String("proof-outcome-summary", "", "write proof outcome metric reconciliation as JSONL")
 	verifySource := flags.Bool("verify-source", false, "independently verify proof identities and decoded source digests")
+	engine := flags.String("engine", "", "override the configured runtime engine")
+	world := flags.String("world", "", "override the configured world mode")
+	encoding := flags.String("encoding", "", "override the configured source encoding")
 	verifyOutcomes := flags.String("verify-outcomes", "", "verify source identities and reanalyze existing proof outcomes against TARGET")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -43,6 +46,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *verifyOutcomes != "" {
+		if *engine != "" || *world != "" || *encoding != "" {
+			fmt.Fprintln(stderr, "verification uses the options recorded in each outcome")
+			return 2
+		}
 		if flags.NArg() != 1 {
 			fmt.Fprintln(stderr, "usage: era200audit -verify-outcomes OUTCOMES.jsonl TARGET")
 			return 2
@@ -75,7 +82,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ProofOutcomes:       *proofOutcomeEvidence != "" || *verifySource,
 		ProofOutcomeSummary: *proofOutcomeSummary != "",
 	}
-	result, audits, err := analyzer.AnalyzeWithOptionsSelectedAudits(target, analyzer.Options{Proofs: true, AnalysisLevel: "full"}, selection)
+	result, audits, err := analyzer.AnalyzeWithOptionsSelectedAudits(target, analyzer.Options{Proofs: true, AnalysisLevel: "full", Engine: *engine, World: *world, Encoding: *encoding}, selection)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2

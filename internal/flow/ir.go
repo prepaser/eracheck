@@ -63,7 +63,7 @@ type projectIR struct {
 	functionLocalDecls          map[string]map[string]flowir.LocalDecl
 	aliases                     map[string]map[string]int
 	globalDecls                 map[string]flowir.GlobalDecl
-	encodings                   map[flowir.SourceEncoding]int
+	encodings                   encodingSummary
 	lazy                        lazyManifest
 	activeBuiltins              map[string]bool
 	functionSummaries           map[string]flowcall.Summary

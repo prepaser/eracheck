@@ -25,6 +25,14 @@ func DeclaredFunctionNames(project model.Project, policy Policy) map[string]stru
 			if statement.Kind != model.StatementFunction {
 				continue
 			}
+			for _, possible := range source.DecodingFunctionNames[line.Line] {
+				name, known := policy.FunctionDefinition(possible)
+				declared[name] = struct{}{}
+				declared[policy.Function(possible)] = struct{}{}
+				if !known {
+					declared[strings.ToUpper(name)] = struct{}{}
+				}
+			}
 			name, known := policy.FunctionDefinition(statement.Name)
 			declared[name] = struct{}{}
 			if !known {
@@ -113,6 +121,10 @@ func FinalFunctionAmbiguity(project model.Project, policy Policy, verified map[s
 			if !policy.FunctionDefinitionKnown(statement.Name) {
 				ambiguous[name] = true
 				ambiguous[strings.ToUpper(name)] = true
+				keys, _ := policy.NameVariants(model.NameVariables, statement.Name)
+				for _, key := range keys {
+					ambiguous[key] = true
+				}
 			}
 			if !policy.EventFunctionKnown(statement.Name) || policy.EventFunction(statement.Name) {
 				continue

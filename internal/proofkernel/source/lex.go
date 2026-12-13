@@ -29,7 +29,15 @@ func declarationFreeOutput(line Line) bool {
 		return false
 	}
 	text := strings.TrimLeft(line.Text, " \t")
-	return (strings.HasPrefix(text, "PRINTL ") || strings.HasPrefix(text, "PRINTL\t")) && !strings.Contains(text, "[[")
+	if strings.Contains(text, "[[") {
+		return false
+	}
+	for _, command := range []string{"PRINTL", "PRINTV", "PRINTS", "PRINTSINGLEV"} {
+		if strings.HasPrefix(text, command+" ") || strings.HasPrefix(text, command+"\t") {
+			return true
+		}
+	}
+	return false
 }
 
 func sourceSharpAmbiguous(text string) bool {

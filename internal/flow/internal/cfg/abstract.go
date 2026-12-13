@@ -35,69 +35,59 @@ type abstractCFGBackendPlan struct {
 	fallback flowreport.FactNativeFallback
 }
 
+func sharedBackend(nodes []Node) abstractCFGBackendPlan {
+	if reason := factNativeFallbacks(nodes); reason != flowreport.FactFallbackNone {
+		return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendFactMaterialized, fallback: reason}
+	}
+	return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendFact}
+}
+
 func scheduleAbstractCFGBackend(nodes []Node, edges []flowgraph.EdgeSet, liveness *AbstractLiveness) abstractCFGBackendPlan {
 	if len(nodes) < 128 {
 		return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendMap}
 	}
 	branches := cfgBranchCount(edges)
 	small := branches >= 8 && liveness != nil && len(liveness.index) <= smallStateMaxFacts
-	large := len(nodes) >= 2048 || len(nodes) >= 1024 && branches >= 64
 	overlay := overlayStateCFGSize(len(nodes), branches, liveness)
-	fact := (large || overlay) && wideFactWrites(nodes)
-	if !small && !fact && !overlay {
-		return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendMap}
+	if wideFactWrites(nodes) {
+		return sharedBackend(nodes)
 	}
-	fallback := factNativeFallbacks(nodes)
-	switch {
-	case small && fallback == flowreport.FactFallbackNone:
-		return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendSmall}
-	case fact && fallback == flowreport.FactFallbackNone:
-		return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendFact}
-	case fact && large:
-		return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendFactMaterialized, fallback: fallback}
-	case overlay && fallback == flowreport.FactFallbackNone:
+	if (small || overlay) && factNativeFallbacks(nodes) == flowreport.FactFallbackNone {
+		if small {
+			return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendSmall}
+		}
 		return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendOverlay}
-	default:
-		return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendMap}
 	}
+	return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendMap}
 }
 
 func PropagateAbstractCFGStateTableMeasuredWithOptions(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.Env, effects map[string]flowcall.Summary, invocations map[flowir.Location][]flowcall.SummaryInvocation, options AbstractCFGPropagationOptions) States {
-	metrics := options.Metrics
-	backendOptions := options
-	authority := options.Authority
-	var table States
-	namePolicy := options.NamePolicy
 	backend := scheduleAbstractCFGBackend(nodes, edges, options.Liveness)
-	metrics.RecordBackend(backend.backend, len(nodes), backend.fallback)
+	var table States
+	var promote bool
 	switch backend.backend {
 	case flowreport.AnalysisBackendSmall:
-		table = propagateAbstractCFGSmallTableWithOptions(
-			nodes, edges, initial, effects, invocations,
-			backendOptions,
-		)
+		runner := newSmallCFG(newAbstractCFGPropagation(nodes, edges, effects, invocations, options))
+		table, promote = runner.Run(initial)
 	case flowreport.AnalysisBackendOverlay:
-		table = propagateAbstractCFGOverlayTableWithOptions(
-			nodes, edges, initial, effects, invocations,
-			backendOptions,
-		)
-	case flowreport.AnalysisBackendFact:
-		table = propagateAbstractCFGFactNativeTableWithOptions(
-			nodes, edges, initial, effects, invocations,
-			backendOptions,
-		)
-	case flowreport.AnalysisBackendFactMaterialized:
-		table = mapStateTable(propagateAbstractCFGFactWithOptions(
-			nodes, edges, initial, effects, invocations,
-			backendOptions,
-		))
+		runner := newOverlayCFG(newAbstractCFGPropagation(nodes, edges, effects, invocations, options))
+		table, promote = runner.Run(initial)
+	case flowreport.AnalysisBackendFact, flowreport.AnalysisBackendFactMaterialized:
+		table = propagateAbstractCFGFactNativeTableWithOptions(nodes, edges, initial, effects, invocations, options)
 	default:
-		table = mapStateTable(propagateAbstractCFGMapWithOptions(
-			nodes, edges, initial, effects, invocations,
-			backendOptions,
-		))
+		context := newAbstractCFGMapContext(nodes, edges, effects, invocations, options)
+		in := context.initialState(initial)
+		if len(in) != 0 {
+			table, promote = context.propagate(in, &FactWideningTracker{}, []int{0})
+		}
 	}
-	return bindAbstractCFGStateTable(table, authority, namePolicy)
+	if promote {
+		options.Scratch.ResetMapStateLeases()
+		backend = sharedBackend(nodes)
+		table = propagateAbstractCFGFactNativeTableWithOptions(nodes, edges, initial, effects, invocations, options)
+	}
+	options.Metrics.RecordBackend(backend.backend, len(nodes), backend.fallback)
+	return bindAbstractCFGStateTable(table, options.Authority, options.NamePolicy)
 }
 
 func bindAbstractCFGStateTable(table States, authority *flowcall.Lookup, namePolicy pkpolicy.NamePolicy) States {
@@ -119,16 +109,22 @@ func bindAbstractCFGStateTable(table States, authority *flowcall.Lookup, namePol
 	return table
 }
 
+// A base name can cover thousands of independently tracked array elements.
+// Count distinct destinations up to the point where retaining maps is costly.
 func wideFactWrites(nodes []Node) bool {
-	writes := map[string]bool{}
+	writes := map[string]struct{}{}
 	for _, node := range nodes {
 		assignment, ok := CfgNodeIR(node).CachedAssignment()
 		if !ok {
 			continue
 		}
-		if name := assignment.Target.Name(); name != "" {
-			writes[name] = true
-			if len(writes) >= flowstate.FactPageSize {
+		key := assignment.Target.Name()
+		if assignment.Target.Array {
+			key = assignment.Target.Source()
+		}
+		if key != "" {
+			writes[key] = struct{}{}
+			if preferFacts(len(nodes), len(writes)) {
 				return true
 			}
 		}
@@ -136,14 +132,8 @@ func wideFactWrites(nodes []Node) bool {
 	return false
 }
 
-func propagateAbstractCFGMapWithOptions(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.Env, effects map[string]flowcall.Summary, invocations map[flowir.Location][]flowcall.SummaryInvocation, options AbstractCFGPropagationOptions) []flowvalue.Env {
-	context := newAbstractCFGMapContext(nodes, edges, effects, invocations, options)
-	in := context.initialState(initial)
-	if len(in) != 0 {
-		widening := FactWideningTracker{journal: context.journal}
-		context.propagate(in, &widening, []int{0})
-	}
-	return in
+func preferFacts(nodes, width int) bool {
+	return nodes >= 128 && width >= flowstate.FactPageSize && int64(nodes)*int64(width) >= 32768
 }
 
 func newAbstractCFGMapContext(nodes []Node, edges []flowgraph.EdgeSet, effects map[string]flowcall.Summary, invocations map[flowir.Location][]flowcall.SummaryInvocation, options AbstractCFGPropagationOptions) abstractCFGMapContext {
@@ -172,23 +162,21 @@ func (c abstractCFGMapContext) initialState(initial flowvalue.Env) []flowvalue.E
 	return in
 }
 
-func (c abstractCFGMapContext) propagate(in []flowvalue.Env, widening *FactWideningTracker, work []int) {
-	if c.journal == nil {
-		for len(work) != 0 {
-			i := work[len(work)-1]
-			work = work[:len(work)-1]
-			if in[i] != nil {
-				work = propagateAbstractCFGMapNode(c, widening, in, work, i)
-			}
-		}
-		return
-	}
+// Dynamic selectors can write far more locations than their syntax suggests.
+// Stop before the remaining per-node snapshots become expensive.
+func (c abstractCFGMapContext) propagate(in []flowvalue.Env, widening *FactWideningTracker, work []int) (States, bool) {
+	promote := false
 	runPropagationWorklist(work, c.journal, func(i int, work []int) []int {
 		if in[i] == nil {
 			return work
 		}
+		if preferFacts(len(in), len(in[i])) {
+			promote = true
+			return nil
+		}
 		return propagateAbstractCFGMapNode(c, widening, in, work, i)
 	})
+	return mapStateTable(in), promote
 }
 
 type abstractCFGMapContext struct {

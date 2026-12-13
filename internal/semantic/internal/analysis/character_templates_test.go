@@ -161,3 +161,13 @@ func writeTemplateFile(t *testing.T, path, source string) {
 		t.Fatal(err)
 	}
 }
+
+func TestAmbiguousCharacterDecodingsReportOnlyAbsentIDs(t *testing.T) {
+	root := t.TempDir()
+	writeTemplateFile(t, filepath.Join(root, "CSV", "Chara.csv"), "NO,1\n; \xb0\xa1\n")
+	writeTemplateFile(t, filepath.Join(root, semanticTestFile), "@MAIN\nADDCHARA 1\nADDCHARA 2\n")
+	got := analyzeTemplateCandidates(t, root)
+	if len(got) != 1 || got[3] != "ERA156" {
+		t.Fatalf("template diagnostics = %#v", got)
+	}
+}

@@ -32,7 +32,9 @@ Replace `/path/to/project` with a project directory or a single `.ERB` / `.ERH` 
 ./eracheck -format json ./game
 ./eracheck -print-level error ./game
 ./eracheck -exclude 'ERB/patches/**' -define DEBUG ./game
-./eracheck -world closed -builtin PROJECT_HOOK ./game
+./eracheck -builtin PROJECT_HOOK ./game
+./eracheck -world open ./game
+./eracheck -encoding cp949 ./game
 ./eracheck -debug ./game
 ```
 
@@ -44,13 +46,13 @@ Replace `/path/to/project` with a project directory or a single `.ERB` / `.ERH` 
 | `warn` | A conclusively established problem that may still be intentional. | Allowed; fails with `-fail-level warn` |
 | `info` | A conclusively established source or project fact worth noting. | Allowed |
 
-Uncertain results are suppressed rather than downgraded. Severity describes impact, not confidence.
+The analyzer only reports claims it can establish. The effect of an unknown command depends on the selected world. In a closed project it is an error. In an open project it is a warning because an extension may supply it.
 
-Every emitted level is therefore a factual claim:
+Severity describes the impact of each finding.
 
 - `error` means the established fact invalidates source structure or a static relationship.
 - `warn` means the established fact is hazardous but may be deliberate.
-- `info` means the established fact is non-fatal; it is not a lower-confidence warning.
+- `info` describes a non-fatal fact.
 
 A wrong `info` is still a false positive. Checks that cannot meet the same confidence threshold stay disabled or are limited to `-world closed`, where the project symbol set is explicit.
 
@@ -58,7 +60,9 @@ See [checks and known limits](docs/checks.md) for the complete diagnostic refere
 
 ## Source selection and configuration
 
-Pass a project directory or a single `.ERB` / `.ERH` file as the target. `-engine` selects `common` (default), `emuera-em`, or `emuera-1824` runtime contracts.
+Directories default to `-world closed`. Missing required functions are errors. Single files default to `-world open` because a definition can live in another file. Use `-world open` to keep the previous directory behavior for external calls. Register a known extension with `-builtin NAME`.
+
+`-engine` selects `common` (default), `emuera-em`, or `emuera-1824`. For files without a BOM, `-encoding auto` considers UTF-8, CP932 and CP949. If several decodings are valid, only their shared conclusions are reliable. Use `-encoding utf-8`, `-encoding cp932` or `-encoding cp949` when the encoding is known.
 
 Store reusable project options in `.eracheckrc`; command-line values override scalar settings. See [Source selection and configuration](docs/configuration.md) for discovery rules, runtime configuration, filters, and encoding.
 
@@ -111,7 +115,7 @@ CLI migration:
 
 Lower levels actually skip stages; they do not run full analysis and filter its results. `minimal/light` do not build flow state, `medium` does not compute user function summaries, and `heavy` does not iterate FORM discovery. Basic shallow block checking stays silent within functions with conditional or unsupported recovery contexts; deeper structural and expression-context checks run from `medium` onward. Literal `EXISTCSV` precision is available from `medium`. A `heavy` CFG can use an already-certified callee after resolving a FORM locally, but it does not feed newly discovered edges back into the summary solver.
 
-All levels keep the same proof requirements for checks that use flow claims. Unknown calls invalidate affected facts rather than acquiring guessed summaries. More analysis can suppress a candidate as well as reveal one, so diagnostic sets need not strictly nest. Direct syntax, loading, declaration, and contract diagnostics are owned by their stage; only candidates that carry a source-certified flow claim go through the independent proof boundary described in the architecture documents. When stages are omitted, text identifies them, JSON includes `analysis` with `level` and `skipped`, and SARIF places it in `runs[].properties.analysis`. This also applies to `full` when ambiguous runtime settings prevent analysis; normal full output is unchanged. Depth is independent of Error/Warn/Info, `-print-level` and `-fail-level`; failure status uses diagnostics actually produced at the selected depth.
+All levels keep the same proof requirements for checks that use flow claims. Unknown calls invalidate affected facts rather than acquiring guessed summaries. More analysis can suppress a candidate as well as reveal one, so diagnostic sets need not strictly nest. Direct syntax, loading, declaration, and contract diagnostics are owned by their stage; only candidates that carry a source-certified flow claim go through the independent proof boundary described in the architecture documents. When stages are omitted, text identifies them, JSON includes `analysis` with `level` and `skipped`, and SARIF places it in `runs[].properties.analysis`. If interpretation is uncertain, `analysis.withheld` reports affected files or sites, including at full depth. These counts do not affect the exit status. Depth is independent of Error/Warn/Info, `-print-level` and `-fail-level`; failure status uses diagnostics actually produced at the selected depth.
 
 ## License
 

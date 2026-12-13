@@ -743,8 +743,6 @@ type summaryFlowExecution struct {
 	trackState   bool
 	initial      flowvalue.Env
 	reached      []bool
-	states       []flowvalue.Env
-	terminal     map[int]flowvalue.Env
 	work         []int
 	result       summaryFlowResult
 	widening     flowcfg.FactWideningTracker
@@ -754,27 +752,7 @@ func (e *summaryFlowExecution) Run() summaryFlowResult {
 	if !e.trackState {
 		return e.RunControlOnly()
 	}
-	e.states = make([]flowvalue.Env, len(e.flow.Nodes))
-	e.terminal = make(map[int]flowvalue.Env)
-	if len(e.states) == 0 {
-		e.result.mayReturn = true
-		e.AddFlowReturnValue(functionDefaultReturn(e.function))
-		e.CollectFunctionReturnTransfer()
-		return e.result
-	}
-	e.states[0] = flowvalue.CloneEnv(e.initial)
-	e.work = append(e.work, 0)
-	for len(e.work) > 0 {
-		at := e.work[len(e.work)-1]
-		e.work = e.work[:len(e.work)-1]
-		e.Process(at)
-	}
-	if e.semanticPlan.returnStateRequired {
-		e.CollectStableFlowReturnValues()
-	}
-	e.CollectPostValues()
-	e.CollectFunctionReturnTransfer()
-	return e.result
+	return e.runFacts()
 }
 
 func (e *summaryFlowExecution) CollectFunctionReturnTransfer() {
@@ -825,47 +803,6 @@ func (e *summaryFlowExecution) RunControlOnly() summaryFlowResult {
 		}
 	}
 	return e.result
-}
-
-func (e *summaryFlowExecution) Process(at int) {
-	if e.states[at] == nil {
-		return
-	}
-	node := e.flow.Nodes[at]
-	out, outcome := e.ExecuteAt(at, node, e.states[at])
-	if outcome.Control == execution.Return {
-		e.result.mayReturn = true
-		if node.Returns {
-			e.terminal[at] = out
-		}
-	}
-	if outcome.Control != execution.Continue {
-		return
-	}
-	if at == len(e.flow.Nodes)-1 {
-		e.result.mayReturn = true
-		return
-	}
-	e.Propagate(at, out)
-}
-
-func (e *summaryFlowExecution) CollectStableFlowReturnValues() {
-	values := &e.result.returnValues
-	values.flow, values.flowFound, values.flowValid = flowvalue.Value{}, false, false
-	last := len(e.flow.Nodes) - 1
-	for at, state := range e.states {
-		if state == nil {
-			continue
-		}
-		if at == last {
-			e.AddFlowReturnValue(functionDefaultReturn(e.function))
-			continue
-		}
-		node := e.flow.Nodes[at]
-		if e.SourceCompletion(at, node).Control == execution.Return {
-			e.CollectFlowReturn(at, node, state)
-		}
-	}
 }
 
 func (e *summaryFlowExecution) CollectFlowReturn(at int, node flowcall.SummaryControlFlowNode, state flowvalue.Env) {
@@ -979,40 +916,6 @@ func functionRefLocal(f flowir.Function, name string, policies ...pkpolicy.NameP
 		}
 	}
 	return false
-}
-
-func (e *summaryFlowExecution) CollectPostValues() {
-	var accumulator summaryPostAccumulator
-	exit := len(e.flow.Nodes) - 1
-	for index, node := range e.flow.Nodes {
-		state := e.states[index]
-		if state == nil {
-			continue
-		}
-		isExit := index == exit
-		if node.Returns {
-			if terminal := e.terminal[index]; terminal != nil {
-				state = terminal
-			}
-		}
-		if isExit || node.Returns {
-			accumulator.Add(state, e.targets)
-		}
-	}
-	if accumulator.paths == 0 {
-		return
-	}
-	e.result.post = functionPostValues{
-		globals:     accumulator.Globals(e.targets.globals),
-		resources:   accumulator.Globals(e.targets.resources),
-		refs:        accumulator.Refs(e.targets.refs),
-		refElements: accumulator.RefElements(e.targets.refElements),
-	}
-	if e.targets.character {
-		if value, ok := accumulator.Value("CHARANUM"); ok {
-			e.result.characterCount = value
-		}
-	}
 }
 
 func neutralStructuredReturnValue(plan flowcall.StructuredReturnPlan, f flowir.Function, env flowvalue.Env) (flowvalue.Value, bool) {
@@ -1164,40 +1067,6 @@ func (a summaryPostAccumulator) RefElements(targets map[string]refElementTarget)
 	return values
 }
 
-func (e *summaryFlowExecution) Transfer(node flowcall.SummaryControlFlowNode, in flowvalue.Env) flowvalue.Env {
-	return e.TransferAt(-1, node, in)
-}
-
-func (e *summaryFlowExecution) TransferAt(at int, node flowcall.SummaryControlFlowNode, in flowvalue.Env) flowvalue.Env {
-	out, _ := e.ExecuteAt(at, node, in)
-	return out
-}
-
-func (e *summaryFlowExecution) ExecuteAt(at int, node flowcall.SummaryControlFlowNode, in flowvalue.Env) (flowvalue.Env, execution.Outcome) {
-	control := e.SourceCompletion(at, node)
-	if node.Source < 0 || int(node.Source) >= e.source.LineCount() {
-		return in, control
-	}
-	ir := e.source.Line(int(node.Source))
-	if in != nil && summaryTransferIsInert(ir, e.invocations[ir.Location()], in) {
-		// Published summary states are immutable; refinements and joins allocate before edits.
-		return in, control
-	}
-	view := e.InvocationView(at, node)
-	var selected *int
-	if ir.Statement().Command == "CASE" && floweval.StatementHasStateMutation(ir) {
-		if value, known := floweval.LiteralCaseSelection(e.source, int(node.Source)); known {
-			selected = &value
-		}
-	}
-	out, outcome := floweval.TransferPrepared(execution.Compile(ir), ir, in, e.effects, view.evaluated, view.hadInvocations, ir.MetadataEvaluatedCallNames(), true, selected, e.semanticPlan.source.NamePolicy)
-	outcome.Control = control.Control
-	if outcome.Completion == pkexpr.CompletionNormal && control.Completion == pkexpr.CompletionNoReturn {
-		outcome.Completion = control.Completion
-	}
-	return out, outcome
-}
-
 func (e *summaryFlowExecution) SourceCompletion(at int, node flowcall.SummaryControlFlowNode) execution.Outcome {
 	all := e.NodeInvocations(at, node)
 	if node.Source < 0 || int(node.Source) >= e.source.LineCount() {
@@ -1230,30 +1099,6 @@ func (e *summaryFlowExecution) InvocationView(at int, node flowcall.SummaryContr
 	view.evaluated = floweval.EvaluatedSummaryInvocations(ir, all)
 	view.hadInvocations = view.hadInvocations || floweval.SummaryInvocationsAllDead(ir, e.invocations[ir.Location()])
 	return view
-}
-
-func (e *summaryFlowExecution) Propagate(at int, out flowvalue.Env) {
-	for edge := 0; edge < e.flow.Edges[at].Len(); edge++ {
-		next := e.flow.Edges[at].At(edge)
-		candidate, feasible := refineSummaryEdge(e.flow, e.source, at, next, out)
-		if !feasible {
-			continue
-		}
-		if e.states[next] != nil {
-			if !flowvalue.JoinEnvChanges(e.states[next], candidate) {
-				continue
-			}
-			candidate = flowvalue.JoinEnv(e.states[next], candidate)
-			if flowvalue.EqualEnv(e.states[next], candidate) {
-				continue
-			}
-		}
-		if e.states[next] != nil {
-			candidate = e.widening.Env(next, e.states[next], candidate)
-		}
-		e.states[next] = candidate
-		e.work = append(e.work, next)
-	}
 }
 
 func summaryFlowCompletion(

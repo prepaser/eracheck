@@ -525,6 +525,7 @@ func preprocessProjectWithSuppressions(project model.Project, request Request, c
 		if len(source.DecodingUncertainLines) != 0 && (len(macros) != 0 || len(unknownMacros) != 0) {
 			source.DecodingAmbiguous = true
 			source.DecodingUncertainLines = nil
+			source.DecodingFunctionNames = nil
 		}
 		request.definedMacros = nil
 		if ambiguousFileOrder && strings.EqualFold(filepath.Ext(source.Path), ".erh") {
@@ -550,7 +551,9 @@ func preprocessProjectWithSuppressions(project model.Project, request Request, c
 			preprocessSourceFile.LoaderEffectsOpaque = true
 		}
 		var issues []model.DiagnosticCandidate
-		source.Lines, source.Functions, source.Targets, issues, suppressed, source.GuardRegions = preprocessSource(preprocessSourceFile, text, macros, unknownMacros, builder, request, suppressed, macroTokens)
+		var counts preprocessCounts
+		source.Lines, source.Functions, source.Targets, issues, suppressed, source.GuardRegions = preprocessSource(preprocessSourceFile, text, macros, unknownMacros, builder, request, suppressed, macroTokens, &counts)
+		source.RuntimeSettingSites, source.PreprocessingSites = counts.runtime, counts.preprocessing
 		candidates = append(candidates, issues...)
 	}
 	reader := builder.Reader()

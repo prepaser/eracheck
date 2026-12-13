@@ -223,7 +223,7 @@ func TestERDNameTablesReportEmptyIndices(t *testing.T) {
 }
 
 func TestRuntimeCSVLinePrefixHonorsFullSpacePolicy(t *testing.T) {
-	root := csvFixture(t, map[string]string{"Flag.csv": "　0,NAME\n"})
+	root := csvFixture(t, map[string]string{"Flag.csv": "\ufeff　0,NAME\n"})
 	for _, test := range []struct {
 		name       string
 		fullSpace  model.TriState
@@ -1070,8 +1070,8 @@ func TestCommonRuntimeCSVDecodeAmbiguityDoesNotPublishVariableSize(t *testing.T)
 	}
 }
 
-func TestAnalyzeRetainsUnknownVariableSizeNamesAfterAmbiguousDecode(t *testing.T) {
-	root := csvFixture(t, map[string]string{"VariableSize.csv": "FLAG,5000 ; α\n"})
+func TestAnalyzeRetainsCommonVariableSizeAfterAmbiguousDecode(t *testing.T) {
+	root := csvFixture(t, map[string]string{"VariableSize.csv": "FLAG,5000\n; α\n"})
 	if err := os.WriteFile(filepath.Join(root, "main.erb"), []byte("\ufeff@MAIN\nPRINTV FLAG:2000\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1080,11 +1080,8 @@ func TestAnalyzeRetainsUnknownVariableSizeNamesAfterAmbiguousDecode(t *testing.T
 		t.Fatal(err)
 	}
 	facts := result.Project.LoaderFacts().VariableSizeFacts
-	if !facts.Unknown["FLAG"] {
-		t.Fatalf("ambiguous VariableSize name was omitted instead of marked unknown: %#v", facts)
-	}
-	if _, ok := facts.Bounds["FLAG"]; ok {
-		t.Fatalf("ambiguous VariableSize bound remained definite: %#v", facts)
+	if facts.Unknown["FLAG"] || len(facts.Bounds["FLAG"]) != 1 || facts.Bounds["FLAG"][0] != 5000 {
+		t.Fatalf("common VariableSize bound was not retained: %#v", facts)
 	}
 }
 

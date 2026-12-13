@@ -34,7 +34,7 @@ func ProfileInputs(root string) (ProfileInputSet, error) {
 		return ProfileInputSet{}, err
 	}
 	result, err := Analyze(Request{
-		Root: root, Engine: config.Engine, Excludes: config.Exclude,
+		Root: root, Engine: config.Engine, Encoding: config.Encoding, Excludes: config.Exclude,
 		Defines: config.Defines, Debug: config.Debug, CollectInputs: true, inventoryOnly: true,
 	})
 	if err != nil {

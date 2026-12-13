@@ -80,7 +80,7 @@ func TestInvalidSourceCannotSupplyRuntimeFacts(t *testing.T) {
 			if test.config != "" {
 				files["emuera.config"] = test.config
 			}
-			result := analyzeFixture(t, files, Options{Engine: "emuera-em"})
+			result := analyzeFixture(t, files, Options{Engine: "emuera-em", Encoding: "utf-8"})
 			invalid := false
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == test.code && diagnostic.Line == test.line && filepath.Base(diagnostic.File) == test.file {

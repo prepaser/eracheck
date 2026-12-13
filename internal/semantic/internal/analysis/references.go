@@ -307,7 +307,7 @@ func (a *projectAnalyzer) resolveCallReference(call *model.CallReference) {
 	a.resolveCallOwner(call)
 	index, ok := a.functionIndex(call.Target)
 	if !ok {
-		call.TargetAmbiguous = a.functionNameAmbiguous(call.Target)
+		call.TargetAmbiguous = a.unresolvedTargetMayExist(call.Target)
 		return
 	}
 	function := a.result.Functions[index]
@@ -317,6 +317,25 @@ func (a *projectAnalyzer) resolveCallReference(call *model.CallReference) {
 		a.checkResolvedCall(call, functionSignature(function.Header))
 	}
 }
+
+// Uncertain case folding prevents binding, but absence still follows if
+// none of the possible keys occurs in the project or runtime.
+func (a *projectAnalyzer) unresolvedTargetMayExist(target string) bool {
+	if !a.names.LegacyCultureAmbiguous(target) {
+		return a.functionNameAmbiguous(target)
+	}
+	keys, _ := a.names.NameVariants(model.NameFunctions, target)
+	if len(keys) == 0 {
+		return true
+	}
+	for _, key := range keys {
+		if _, declared := a.functionNames[key]; declared || a.symbols.IsAmbiguous(key) || a.config.Builtins[key] || availableCallableBuiltin(key, a.config.Engine) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *projectAnalyzer) resolveCallOwner(call *model.CallReference) {
 	call.OwnerResolved = false
 	if call.Owner == "" {
@@ -333,6 +352,9 @@ func (a *projectAnalyzer) functionIndex(name string) (int, bool) {
 		return 0, false
 	}
 	if a.names.FunctionKnown() {
+		if a.symbols.IsAmbiguous(name) {
+			return 0, false
+		}
 		return a.symbols.FunctionIndex(name)
 	}
 	name = model.TrimSyntaxSpace(name, model.DefaultSyntaxPolicy())
@@ -373,7 +395,7 @@ func (a *projectAnalyzer) literalFunctionIndex(name string) (int, bool) {
 }
 
 func (a *projectAnalyzer) normalizedFunctionIndex(name string) (int, bool) {
-	if !a.names.FunctionKnown() && a.functionNameAmbiguous(name) {
+	if a.functionNameAmbiguous(name) {
 		return 0, false
 	}
 	return a.symbols.FunctionIndex(name)

@@ -25,11 +25,30 @@ type AnalysisPolicy struct {
 
 // AnalysisInfo describes omitted stages and input completeness.
 type AnalysisInfo struct {
-	Level                   string   `json:"level"`
-	Skipped                 []string `json:"skipped"`
-	IncompleteSources       bool     `json:"incompleteSources,omitempty"`
-	IncompleteAuxiliaryData bool     `json:"incompleteAuxiliaryData,omitempty"`
-	AnalyzedFiles           *int     `json:"analyzedFiles,omitempty"`
+	Level                   string          `json:"level"`
+	Skipped                 []string        `json:"skipped"`
+	IncompleteSources       bool            `json:"incompleteSources,omitempty"`
+	IncompleteAuxiliaryData bool            `json:"incompleteAuxiliaryData,omitempty"`
+	AnalyzedFiles           *int            `json:"analyzedFiles,omitempty"`
+	Withheld                *WithheldCounts `json:"withheld,omitempty"`
+}
+
+// WithheldCounts identifies uncertain inputs and sites, not inferred missing diagnostics.
+type WithheldCounts struct {
+	Encoding        int `json:"encoding,omitempty"`
+	RuntimeSettings int `json:"runtimeSettings,omitempty"`
+	Preprocessing   int `json:"preprocessing,omitempty"`
+	DynamicCalls    int `json:"dynamicCalls,omitempty"`
+}
+
+func EnsureWithheld(info **AnalysisInfo, level string) *WithheldCounts {
+	if *info == nil {
+		*info = &AnalysisInfo{Level: AnalysisPolicyFor(level).Level}
+	}
+	if (*info).Withheld == nil {
+		(*info).Withheld = &WithheldCounts{}
+	}
+	return (*info).Withheld
 }
 
 // Info returns stable output metadata for the selected policy. Full analysis

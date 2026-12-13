@@ -42,7 +42,7 @@ func TestModernOrdinalCaseKeepsUnicodeOrdinaryArrayDistinct(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, testMainFile), []byte("@MAIN\n#DIM cſtr,2\n#DIM USER_N\ncſtr:0 = 0\nUSER_N = 1 / cſtr:0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
+	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, Encoding: "utf-8"})
 	if err != nil {
 		t.Fatal(err)
 	}

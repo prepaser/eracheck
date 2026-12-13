@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 const templateFactsFormat = "template facts = %#v"
@@ -539,5 +540,33 @@ func TestCharacterTemplateNumericCFLAGSelectors(t *testing.T) {
 				t.Fatalf("kind=%v want=%v", record.kind, test.kind)
 			}
 		})
+	}
+}
+
+func TestAmbiguousCharacterDecodingsKeepCatalogFacts(t *testing.T) {
+	root := t.TempDir()
+	writeFrontendFile(t, filepath.Join(root, "CSV", "Chara.csv"), "NO,1\n; \xb0\xa1\n")
+	facts, catalog := loadCharacterTemplateCatalog(root, model.TriDisabled, "emuera-em")
+	if !facts.Complete || !facts.DefiniteAll.Contains(1) || !facts.PossibleAll.Contains(1) || facts.PossibleAll.Contains(2) {
+		t.Fatalf("facts=%+v", facts)
+	}
+	if catalog.Complete || len(catalog.Sources) != 0 {
+		t.Fatalf("ambiguous source must not be authenticated as one decoding: %+v", catalog)
+	}
+}
+
+func TestAmbiguousCharacterDecodingsKeepPossibleID(t *testing.T) {
+	root := t.TempDir()
+	writeFrontendFile(t, filepath.Join(root, "CSV", "Chara.csv"), "　NO,2\n")
+	facts, _ := loadCharacterTemplateCatalog(root, model.TriDisabled, "emuera-em")
+	if !facts.Complete || facts.DefiniteAll.Contains(2) || !facts.PossibleAll.Contains(2) {
+		t.Fatalf("facts=%+v", facts)
+	}
+}
+
+func TestCharacterTemplatesKeepPossibleIDWhenCasePolicyUnknown(t *testing.T) {
+	records, _, definite := parseCharacterTemplatesWithAliasesAndPolicies("no,2\n", characterTemplateCaseUnknown, characterTemplateFullSpaceEnabled, " ", model.TriEnabled, runtimelex.MarkersModern, false, nil, false)
+	if definite || len(records) != 1 || records[0].id != 2 {
+		t.Fatalf("records=%v definite=%v", records, definite)
 	}
 }

@@ -20,18 +20,17 @@ const (
 	UTF16LE           Encoding = "utf-16le"
 	UTF16BE           Encoding = "utf-16be"
 	CP932             Encoding = "cp932"
+	CP949             Encoding = "cp949"
+	invalidCP949Error          = "invalid CP949 byte sequence at offset %d"
 	invalidCP932Error          = "invalid CP932 byte sequence at offset %d"
 )
 
 func Decode(source []byte) (string, Encoding, error) {
-	text, encoding, err := decodeText(source)
-	if err == nil {
-		err = nulError(text, encoding)
-	}
+	decoded, err := decodeRuntimeSourceDetailed(source, "common")
 	if err != nil {
 		return "", "", err
 	}
-	return text, encoding, nil
+	return decoded.text, decoded.encoding, nil
 }
 
 func nulError(text string, encoding Encoding) error {
@@ -48,7 +47,7 @@ func nulError(text string, encoding Encoding) error {
 	}
 }
 
-func decodeText(source []byte) (string, Encoding, error) {
+func decodeUnicodeBOM(source []byte) (string, Encoding, error) {
 	switch {
 	case bytes.HasPrefix(source, []byte{0xef, 0xbb, 0xbf}):
 		payload := source[3:]
@@ -62,14 +61,8 @@ func decodeText(source []byte) (string, Encoding, error) {
 	case bytes.HasPrefix(source, []byte{0xfe, 0xff}):
 		text, err := decodeUTF16(source[2:], true)
 		return text, UTF16BE, err
-	case utf8.Valid(source):
-		return string(source), UTF8, nil
 	}
-	text, err := decodeCP932(source)
-	if err != nil {
-		return "", "", fmt.Errorf("cannot decode source: %w", err)
-	}
-	return text, CP932, nil
+	return "", "", nil
 }
 
 func decodeUTF16(source []byte, bigEndian bool) (string, error) {
@@ -95,16 +88,33 @@ func decodeUTF16(source []byte, bigEndian bool) (string, error) {
 //go:embed cp932.bin
 var cp932Pairs []byte
 
-func decodeCP932(source []byte) (string, error) {
-	const trails = 188
+//go:embed cp949.bin
+var cp949Pairs []byte
+
+func decodeLegacy(source []byte, enc Encoding) (string, error) {
 	var text strings.Builder
 	text.Grow(len(source))
 	undefined := false
 	for i := 0; i < len(source); i++ {
 		b := source[i]
-		switch {
-		case b < 0x80:
+		if b < 0x80 {
 			text.WriteByte(b)
+			continue
+		}
+		if enc == CP949 {
+			if b < 0x81 || b > 0xfe || i+1 == len(source) || source[i+1] < 0x41 || source[i+1] > 0xfe {
+				return "", fmt.Errorf(invalidCP949Error, i)
+			}
+			index := int(b-0x81)*190 + int(source[i+1]-0x41)
+			code := binary.LittleEndian.Uint16(cp949Pairs[2*index:])
+			if code == 0 {
+				return "", fmt.Errorf(invalidCP949Error, i)
+			}
+			text.WriteRune(rune(code))
+			i++
+			continue
+		}
+		switch {
 		case b == 0x80:
 			text.WriteRune(0x80)
 		case b == 0xa0:
@@ -131,8 +141,7 @@ func decodeCP932(source []byte) (string, error) {
 			if t > 0x7f {
 				col--
 			}
-			offset := 2 * (row*trails + col)
-			code := binary.LittleEndian.Uint16(cp932Pairs[offset:])
+			code := binary.LittleEndian.Uint16(cp932Pairs[2*(row*188+col):])
 			if code == 0 {
 				// A malformed sequence later in the input takes precedence.
 				undefined = true

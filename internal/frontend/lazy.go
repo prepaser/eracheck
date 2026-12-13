@@ -3,6 +3,7 @@ package frontend
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -28,7 +29,11 @@ func loadLazyManifestWithEngine(root, engine string, functionMatches ...model.Na
 	return loadLazyManifestWithPolicy(root, engine, policy, functionMatch, functionMatchKnown)
 }
 
-func loadLazyManifestWithPolicy(root, engine string, policy model.NamePolicy, functionMatch model.NameMatch, functionMatchKnown bool) model.LazyManifest {
+func loadLazyManifestWithPolicy(root, engine string, policy model.NamePolicy, functionMatch model.NameMatch, functionMatchKnown bool, encodings ...string) model.LazyManifest {
+	return loadLazyManifestWithTracker(root, engine, policy, functionMatch, functionMatchKnown, firstEncoding(encodings), nil)
+}
+
+func loadLazyManifestWithTracker(root, engine string, policy model.NamePolicy, functionMatch model.NameMatch, functionMatchKnown bool, encoding string, tracker map[string]bool) model.LazyManifest {
 	root = projectDir(root)
 	if absolute, err := filepath.Abs(root); err == nil {
 		root = absolute
@@ -60,8 +65,8 @@ func loadLazyManifestWithPolicy(root, engine string, policy model.NamePolicy, fu
 	if cfgPath == "" {
 		return manifest
 	}
-	cfg, cfgAmbiguous, err := readDecodedFileDetailed(cfgPath, engine)
-	if err != nil || cfgAmbiguous {
+	cfg, err := readLazyDecoded(cfgPath, engine, encoding, tracker)
+	if err != nil {
 		if err != nil && !pathMissing(cfgPath, err) {
 			manifest.Problems = []model.LazyProblem{{
 				At:      model.Location{File: cfgPath, Line: 1, Column: 1},
@@ -88,8 +93,8 @@ func loadLazyManifestWithPolicy(root, engine string, policy model.NamePolicy, fu
 	if datPath == "" {
 		return manifest
 	}
-	dat, datAmbiguous, err := readDecodedFileDetailed(datPath, engine)
-	if err != nil || datAmbiguous {
+	dat, err := readLazyDecoded(datPath, engine, encoding, tracker)
+	if err != nil {
 		if err != nil {
 			manifest.Problems = append(manifest.Problems, model.LazyProblem{
 				At:      model.Location{File: datPath, Line: 1, Column: 1},
@@ -116,26 +121,51 @@ func loadLazyManifestWithPolicy(root, engine string, policy model.NamePolicy, fu
 	if erbRoot == "" {
 		erbRoot = filepath.Join(root, "ERB")
 	}
-	roots := lazyRoots(erbRoot, cfg)
-	providers := map[string]model.LazyProvider{}
-	ambiguous := map[string]bool{}
-	problems := manifest.Problems
-	paths := map[string]lazyProviderPath{}
-	directories := map[string]map[string][]string{}
-	for n, line := range runtimeSourceLines(dat) {
-		at := model.Location{File: datPath, Line: n + 1, Column: 1}
-		problems = append(problems, consumeLazyRow(line, at, erbRoot, roots, providers, ambiguous, paths, directories, policy)...)
+
+	first := true
+	for _, cfgText := range append([]string{cfg.text}, cfg.alternates...) {
+		roots := lazyRoots(erbRoot, cfgText)
+		for _, datText := range append([]string{dat.text}, dat.alternates...) {
+			providers := map[string]model.LazyProvider{}
+			ambiguous := map[string]bool{}
+			var problems []model.LazyProblem
+			paths := map[string]lazyProviderPath{}
+			directories := map[string]map[string][]string{}
+			for n, line := range runtimeSourceLines(datText) {
+				at := model.Location{File: datPath, Line: n + 1, Column: 1}
+				problems = append(problems, consumeLazyRow(line, at, erbRoot, roots, providers, ambiguous, paths, directories, policy)...)
+			}
+			for name := range ambiguous {
+				delete(providers, name)
+			}
+			if first {
+				manifest.Roots, manifest.Providers, manifest.Problems = roots, providers, problems
+				first = false
+				continue
+			}
+			for name, provider := range manifest.Providers {
+				if other, ok := providers[name]; !ok || provider != other {
+					delete(manifest.Providers, name)
+				}
+			}
+			kept := manifest.Roots[:0]
+			for _, root := range manifest.Roots {
+				if slices.Contains(roots, root) {
+					kept = append(kept, root)
+				}
+			}
+			manifest.Roots = kept
+			keptProblems := manifest.Problems[:0]
+			for _, problem := range manifest.Problems {
+				if slices.Contains(problems, problem) {
+					keptProblems = append(keptProblems, problem)
+				}
+			}
+			manifest.Problems = keptProblems
+		}
 	}
-	for name := range ambiguous {
-		delete(providers, name)
-	}
-	return model.LazyManifest{
-		Providers: providers, Roots: roots, Problems: problems,
-		FunctionMatch: functionMatch, FunctionMatchKnown: functionMatchKnown,
-		FunctionOrdinalIgnoreCase: policy.OrdinalIgnoreCase,
-		FunctionCommonFold:        policy.CommonFold,
-		FunctionCultureSensitive:  policy.CultureSensitive,
-	}
+	return manifest
+
 }
 
 func lazyManifestPath(root, relative string) (string, bool, error) {
@@ -225,6 +255,18 @@ func readDecodedFileDetailed(path string, engines ...string) (string, bool, erro
 	if err != nil {
 		return "", false, err
 	}
-	decoded, err := decodeRuntimeSourceDetailed(contents, runtimeEngine(engines))
+	decoded, err := decodeRuntimeSourceDetailed(contents, runtimeEngine(engines), encodingOption(engines))
 	return decoded.text, decoded.ambiguous, err
+}
+
+func readLazyDecoded(path, engine, encoding string, tracker map[string]bool) (runtimeSourceDecode, error) {
+	data, err := readRegularFile(path)
+	if err != nil {
+		return runtimeSourceDecode{}, err
+	}
+	decoded, err := decodeRuntimeSourceDetailed(data, engine, encoding)
+	if decoded.ambiguous && tracker != nil {
+		tracker[filepath.Clean(path)] = true
+	}
+	return decoded, err
 }

@@ -51,6 +51,21 @@ func (a *projectAnalyzer) fileLine(source model.SourceFile, line model.SourceLin
 		a.scopeUnknown = false
 	}
 	record, _ := source.IR.Statement(line.Statement)
+	if line.Ambiguous && record.Detail == 0 && statement.Kind == model.StatementDirective &&
+		(statement.Command == "#DIM" || statement.Command == "#DIMS") {
+		for _, allowFullSpace := range []bool{false, true} {
+			declaration := model.ParseDeclarationWithPolicy(statement.Text, model.SyntaxPolicy{AllowFullWidthSpace: allowFullSpace})
+			if !declaration.Recognized || declaration.Name == "" {
+				continue
+			}
+			if strings.EqualFold(filepath.Ext(source.Path), ".erh") || declaration.Has(model.DeclarationGlobal) || declaration.Has(model.DeclarationCharaData) {
+				a.uncertainLoaderGlobals = append(a.uncertainLoaderGlobals, declaration.Name)
+				a.markPossibleUserTables(declaration.Name)
+			} else if a.function != "" {
+				a.uncertainLoaderLocals = append(a.uncertainLoaderLocals, uncertainLoaderLocal{owner: a.function, name: declaration.Name})
+			}
+		}
+	}
 	invalid := record.Flags&(model.StatementSyntaxInvalid|model.StatementFlowInvalid) != 0
 	if invalid {
 		if a.deferGlobals && line.Ambiguous && strings.EqualFold(filepath.Ext(source.Path), ".erh") {
@@ -137,6 +152,7 @@ func (a *projectAnalyzer) ignoredFileDirective(path string, statement model.Stat
 
 func (a *projectAnalyzer) commandStatement(source model.SourceFile, statementID model.StatementID, record model.StatementRecord, statement model.Statement, at model.Location) {
 	candidateStart := len(a.result.Candidates)
+	a.checkUnknownCommand(source.IR, record, statement, at)
 	if a.current == nil && semanticExecutableCommand(statement) {
 		a.result.Candidates = append(a.result.Candidates, model.DiagnosticCandidate{
 			At: at, Code: "ERA037", Message: "executable statement outside a function",

@@ -32,4 +32,9 @@ func TestOverlayCloneSkipsEmptyLayerWithoutSharingWrites(t *testing.T) {
 	if _, ok := afterDelete.Lookup("A"); ok {
 		t.Fatal("clone recovered a deleted value")
 	}
+	afterDelete.Set("A", flowvalue.Constant(4))
+	afterDelete.Set("B", flowvalue.Constant(5))
+	if original.MutableLen() != 1 || before.MutableLen() != 1 || afterDelete.MutableLen() != 2 {
+		t.Fatalf("mutable widths = %d, %d, %d", original.MutableLen(), before.MutableLen(), afterDelete.MutableLen())
+	}
 }

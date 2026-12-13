@@ -199,7 +199,7 @@ func TestModernUnicodeForCounterReportsRangeIndexRisk(t *testing.T) {
 			mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("Ignore case:YES\n"), 0o644)
 			source := "@MAIN\n#DIM " + counter + "\n#DIM USER_A,3\nFOR " + counter + ",0,4\nUSER_A:" + counter + " = 0\nNEXT\n"
 			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
+			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, Encoding: "utf-8"})
 			if err != nil {
 				t.Fatal(err)
 			}

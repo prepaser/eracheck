@@ -872,7 +872,7 @@ func TestNestedCallsDimensionsAndConditionalElseIf(t *testing.T) {
 	mustWriteFile(t, filepath.Join(d, "CSV", testVariableSizeFile), []byte("DE,2,3\n"), 0644)
 	s := "[IF_A]\nCALL MISSING\n[ELSEIF_B]\nCALL OK\n[ENDIF]\n@MAIN\nCALL INPUTINT(0, 1, 2)\nCALL F(1, 2)\nDE:1:3 = 0\nIF 0\nPRINTL dead\nENDIF\n@F(ARG)\n@OK\n"
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{Defines: map[string]bool{"B": true}})
+	r, err := AnalyzeWithOptions(d, model.Config{World: "open", Defines: map[string]bool{"B": true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1001,7 +1001,7 @@ func TestDimInitializerTypeAndOmission(t *testing.T) {
 	d := t.TempDir()
 	s := "@MAIN\n#DIM NUMERIC = \"wrong\"\n#DIMS STRING = 1\n#DIM OMITTED,3 = 1,,3\n#DIM UNKNOWN = PROJECT_VALUE\n#DIMS VALID = \"x\", \"y\",\n"
 	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
+	r, err := AnalyzeWithOptions(d, model.Config{World: "open"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1129,7 +1129,7 @@ func TestOutputTargetAndArrayCopyContracts(t *testing.T) {
 			lines = append(lines, diagnostic.Line)
 		}
 	}
-	if want := []int{6, 7, 8, 10, 11, 12, 13, 14}; r.Errors != len(want) || !slices.Equal(lines, want) {
+	if want := []int{6, 7, 8, 10, 11, 12, 13, 14, 15}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
 }

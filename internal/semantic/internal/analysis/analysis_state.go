@@ -23,8 +23,23 @@ func newProjectAnalyzer(project model.Project, config model.Config) *projectAnal
 	sourcesComplete := project.SourcesComplete() && !project.SourceSetAmbiguous()
 	functionNamesUnknown := false
 	for _, source := range project.SourceView() {
+		if source.DecodingAmbiguous {
+			sourcesComplete = false
+			functionNamesUnknown = true
+		}
 		for _, line := range source.Lines {
-			if line.Analyze && line.Statement != 0 && symbols.UncertainFunctionName(line, source.StatementAt(line.Statement)) {
+			if !line.Analyze || line.Statement == 0 || !symbols.UncertainFunctionName(line, source.StatementAt(line.Statement)) {
+				continue
+			}
+			possible := source.DecodingFunctionNames[line.Line]
+			finite := len(possible) != 0 && !source.DecodingAmbiguous && !source.SourceSetAmbiguous && !source.LoaderEffectsOpaque
+			for _, name := range possible {
+				if !names.FunctionDefinitionKnown(name) {
+					finite = false
+					break
+				}
+			}
+			if !finite {
 				sourcesComplete = false
 				functionNamesUnknown = true
 			}
@@ -62,6 +77,13 @@ func newProjectAnalyzer(project model.Project, config model.Config) *projectAnal
 		}
 	}
 	analyzer.symbols = symbols.New(names)
+	for _, source := range project.SourceView() {
+		for _, possible := range source.DecodingFunctionNames {
+			for _, name := range possible {
+				analyzer.symbols.MarkAmbiguous(name)
+			}
+		}
+	}
 	for name := range symbols.FinalFunctionAmbiguity(project, names, verifiedLazy) {
 		analyzer.symbols.MarkAmbiguous(name)
 	}

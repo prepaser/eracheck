@@ -19,6 +19,9 @@ import (
 
 func (p *projectIR) CheckCFGs(globalConstants map[string]int, summaries, symbolFacts flowvalue.Env, available map[string]bool, closedWorld bool, invocations map[flowir.Location][]flowcall.SummaryInvocation, authorities *flowcall.Lookup, cycleSites flowproof.CycleCallSites) map[flowir.Location]bool {
 	p.BindCFGAuthority(authorities)
+	if p.runtimeProof != nil {
+		p.runtimeProof.ResetDynamicCalls()
+	}
 	dead := map[flowir.Location]bool{}
 	if len(p.result.RuntimeChecks) > 0 && p.result.RuntimeExcluded == nil {
 		p.result.RuntimeExcluded = map[model.StatementID]bool{}

@@ -176,17 +176,18 @@ func TestFactStatePruningTracksNewInternedFacts(t *testing.T) {
 	liveness := &AbstractLiveness{index: map[string]int{"A": 0, "B": 1}, live: [][]uint64{{1}, {2}}}
 	interner := flowstate.NewFactInterner()
 	state := flowstate.FactStateFromEnv(interner, flowvalue.Env{"A": flowvalue.Constant(1), "B": flowvalue.Constant(2)}, flowstate.FactState{})
-	var indexes []int
-	pruneFactState(&state, interner, liveness, 0, &indexes)
+	var pruner factPruner
+	pruner.prune(&state, flowstate.FactState{}, interner, liveness, -1, 0)
 	if _, ok := state.Get(interner.Ids["A"]); !ok {
 		t.Fatal("pruning removed live A")
 	}
 	if _, ok := state.Get(interner.Ids["B"]); ok {
 		t.Fatal("pruning retained dead B")
 	}
+	previous := state.Clone()
 	alias := interner.Intern("$ARRAY:B:0")
 	state.Set(alias, flowvalue.Constant(3))
-	pruneFactState(&state, interner, liveness, 1, &indexes)
+	pruner.prune(&state, previous, interner, liveness, 0, 1)
 	if _, ok := state.Get(interner.Ids["A"]); ok {
 		t.Fatal("pruning retained dead A")
 	}

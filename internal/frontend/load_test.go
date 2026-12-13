@@ -3,6 +3,7 @@ package frontend
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -508,5 +509,107 @@ func TestAmbiguousDecodedMacroDoesNotSeedLaterFacts(t *testing.T) {
 	lines := project.SourceView()[1].Lines
 	if len(lines) == 0 || !lines[0].Ambiguous {
 		t.Fatalf("ambiguous macro was used as an exact fact: %#v", lines)
+	}
+}
+
+func TestLoadLocalizesCompetingFunctionNames(t *testing.T) {
+	root := t.TempDir()
+	writeFrontendFile(t, filepath.Join(root, "names.erb"), "@USER_α\nRETURN\n@MAIN\nRETURN\n")
+	writeFrontendFile(t, filepath.Join(root, "call.erb"), "\ufeff@CALLER\nCALL USER_慣\n")
+	result, err := Load(Request{Root: root, Engine: "emuera-em"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundSource := false
+	for _, source := range result.Project.Sources() {
+		if filepath.Base(source.Path) != "names.erb" {
+			continue
+		}
+		foundSource = true
+		if source.DecodingAmbiguous || len(source.Lines) != 4 || !source.Lines[0].FunctionNameAmbiguous || source.Lines[2].Ambiguous {
+			t.Fatalf("function uncertainty not localized: %#v", source)
+		}
+	}
+	if !foundSource {
+		t.Fatal("missing source")
+	}
+	semantics := semantic.Analyze(result.Project, model.Config{Engine: "emuera-em", World: "closed"})
+	for _, candidate := range semantics.Candidates {
+		if candidate.At.File == filepath.Join(root, "call.erb") && strings.Contains(strings.ToLower(candidate.Message), "undefined") {
+			t.Fatalf("competing function name treated as absent: %#v", candidate)
+		}
+	}
+}
+
+func TestLegacyDiagnosticUsesAllValidEncodings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "main.erb")
+	if err := os.WriteFile(path, append([]byte("; "), []byte{0x82, 0xa0, '\n', '@', 'M', 'A', 'I', 'N', '\n'}...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Load(Request{Root: path, Engine: "emuera-em"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, candidate := range result.Candidates {
+		if candidate.Code == "ERA002" {
+			found = true
+			if !strings.Contains(candidate.Message, "cp932 or cp949") {
+				t.Fatalf("message = %q", candidate.Message)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("missing legacy diagnostic")
+	}
+}
+
+func TestCompetingFunctionNamesDoNotHideUnrelatedMissingCalls(t *testing.T) {
+	root := t.TempDir()
+	writeFrontendFile(t, filepath.Join(root, "names.erb"), "@USER_α(ARG, ARG2)\nRETURN\n")
+	path := filepath.Join(root, "caller.erb")
+	writeFrontendFile(t, path, "\ufeff@MAIN\nCALL USER_慣\nCALL USER_ﾎｱ\nCALL MISSING\nIF MISSING_EXPR()\nENDIF\nIF USER_慣()\nENDIF\nIF USER_ﾎｱ()\nENDIF\n")
+	loaded, err := Load(Request{Root: root, Engine: "emuera-em"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := semantic.Analyze(loaded.Project, model.Config{Engine: "emuera-em", World: "closed"})
+	foundCall, foundExpr := false, false
+	for _, issue := range result.Candidates {
+		if issue.At.File != path {
+			continue
+		}
+		if issue.Code == "ERA100" && (issue.At.Line == 2 || issue.At.Line == 3) {
+			t.Fatalf("possible name reported missing: %#v", issue)
+		}
+		if issue.Code == "ERA100" && issue.At.Line == 4 {
+			foundCall = true
+		}
+		if issue.Code == "ERA177" && issue.At.Line == 5 {
+			foundExpr = true
+		}
+		if issue.Code == "ERA177" && (issue.At.Line == 7 || issue.At.Line == 9) {
+			t.Fatalf("possible expression name reported missing: %#v", issue)
+		}
+	}
+	if !foundCall || !foundExpr {
+		t.Fatalf("unrelated missing calls lost: candidates=%#v expressions=%#v", result.Candidates, result.Expressions)
+	}
+}
+
+func TestUnenumerableEncodingFunctionNamesKeepLookupIncomplete(t *testing.T) {
+	root := t.TempDir()
+	writeFrontendFile(t, filepath.Join(root, "names.erb"), "@USER_α[1]\nRETURN\n")
+	path := filepath.Join(root, "caller.erb")
+	writeFrontendFile(t, path, "\ufeff@MAIN\nCALL USER_慣\nCALL MISSING\nIF MISSING_EXPR()\nENDIF\n")
+	loaded, err := Load(Request{Root: root, Engine: "emuera-em"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := semantic.Analyze(loaded.Project, model.Config{Engine: "emuera-em", World: "closed"})
+	for _, issue := range result.Candidates {
+		if issue.At.File == path && (issue.Code == "ERA100" || issue.Code == "ERA177") {
+			t.Fatalf("incomplete lookup reported missing function: %#v", issue)
+		}
 	}
 }

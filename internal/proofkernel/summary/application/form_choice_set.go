@@ -63,11 +63,8 @@ func VerifyFormChoiceSet(authority *graph.CFGAuthority, owner, statement string)
 	if found != 1 {
 		return nil, nil, false
 	}
-	for _, condition := range conditions {
-		kind, ok := engine.TerminalActualKind(authority, owner, condition)
-		if !ok || kind != value.IntegerValue || !formVariableSimpleScalar(function, condition.Symbol(), "#DIM") {
-			return nil, nil, false
-		}
+	if !formChoiceConditions(authority, function, owner, conditions) {
+		return nil, nil, false
 	}
 	args, ok := formChoiceArguments(authority, function, statement, targets)
 	if !ok {
@@ -80,6 +77,16 @@ func VerifyFormChoiceSet(authority *graph.CFGAuthority, owner, statement string)
 		authority.Context().StorePrivateCache(key, formBinding{slices.Clone(targets), slices.Clone(args)})
 	}
 	return targets, args, true
+}
+
+func formChoiceConditions(authority *graph.CFGAuthority, function engine.SummaryFunction, owner string, conditions []syntax.Ref) bool {
+	for _, condition := range conditions {
+		kind, ok := engine.TerminalActualKind(authority, owner, condition)
+		if !ok || kind != value.IntegerValue || !formVariableSimpleScalar(function, condition.Symbol(), "#DIM") {
+			return false
+		}
+	}
+	return true
 }
 
 // FormCandidates discovers possible callees. Each use of their effects still
@@ -98,35 +105,119 @@ func FormCandidates(statement string, names policy.NamePolicy, tokens policy.Syn
 		return nil, nil
 	}
 	ref, ok := syntax.Parse(syntax.NewArena(), parts[0].Source, names, tokens)
-	if !ok || ref.Kind() != syntax.Conditional {
+	if !ok {
 		return nil, nil
 	}
-	var targets []string
+	targets, conditions, ok := formLiteralChoices(ref, names)
+	if !ok || len(conditions) == 0 {
+		return nil, nil
+	}
+	return targets, conditions
+}
+
+// FormAssignedCandidates discovers literal strings written by a local assignment.
+// Source authority and complete reaching definitions are checked separately.
+func FormAssignedCandidates(statement string, names policy.NamePolicy, tokens policy.SyntaxPolicy) (string, []string) {
+	left, right, op, ok := syntax.AssignmentParts(statement, tokens)
+	if !ok || op != "'=" {
+		return "", nil
+	}
+	target, ok := syntax.Parse(syntax.NewArena(), left, names, tokens)
+	if !ok || target.Kind() != syntax.Identifier {
+		return "", nil
+	}
+	variable, known := names.Normalize(policy.NameVariables, target.Symbol())
+	if !known || variable == "" {
+		return "", nil
+	}
+	value, ok := syntax.Parse(syntax.NewArena(), right, names, tokens)
+	if !ok {
+		return "", nil
+	}
+	values, _, ok := formLiteralChoices(value, names)
+	if !ok {
+		return "", nil
+	}
+	return variable, values
+}
+
+func formLiteralChoices(ref syntax.Ref, names policy.NamePolicy) ([]string, []syntax.Ref, bool) {
 	var conditions []syntax.Ref
-	stack := []syntax.Ref{ref}
-	for len(stack) > 0 {
-		r := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
+	var values func(syntax.Ref, int) ([]string, bool)
+	values = func(r syntax.Ref, depth int) ([]string, bool) {
+		if depth >= 64 {
+			return nil, false
+		}
 		switch r.Kind() {
 		case syntax.Conditional:
 			n := r.Node()
 			test := r.Child(n.Left)
 			if test.Kind() != syntax.Identifier {
-				return nil, nil
+				return nil, false
 			}
 			conditions = append(conditions, test)
-			stack = append(stack, r.Child(n.Third), r.Child(n.Right))
+			left, ok := values(r.Child(n.Right), depth+1)
+			if !ok {
+				return nil, false
+			}
+			right, ok := values(r.Child(n.Third), depth+1)
+			if !ok {
+				return nil, false
+			}
+			for _, name := range right {
+				if !slices.Contains(left, name) {
+					if len(left) >= 64 {
+						return nil, false
+					}
+					left = append(left, name)
+				}
+			}
+			return left, true
 		case syntax.String:
-			name, ok := names.Normalize(policy.NameFunctions, r.Symbol())
-			if !ok || name == "" {
-				return nil, nil
+			return []string{r.Symbol()}, true
+		case syntax.Binary:
+			if r.Symbol() != "+" {
+				return nil, false
 			}
-			if !slices.Contains(targets, name) {
-				targets = append(targets, name)
+			n := r.Node()
+			left, ok := values(r.Child(n.Left), depth+1)
+			if !ok {
+				return nil, false
 			}
+			right, ok := values(r.Child(n.Right), depth+1)
+			if !ok {
+				return nil, false
+			}
+			var out []string
+			for _, prefix := range left {
+				for _, suffix := range right {
+					name := prefix + suffix
+					if !slices.Contains(out, name) {
+						if len(out) >= 64 {
+							return nil, false
+						}
+						out = append(out, name)
+					}
+				}
+			}
+			return out, true
 		default:
-			return nil, nil
+			return nil, false
 		}
 	}
-	return targets, conditions
+	rawTargets, ok := values(ref, 0)
+	if !ok {
+		return nil, nil, false
+	}
+	var targets []string
+	for _, raw := range rawTargets {
+		name, ok := names.Normalize(policy.NameFunctions, raw)
+		if !ok || name == "" {
+			return nil, nil, false
+		}
+		if !slices.Contains(targets, name) {
+			targets = append(targets, name)
+		}
+	}
+	return targets, conditions, true
 }

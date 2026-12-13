@@ -34,15 +34,16 @@ func formVariableCandidateNames(source ir.Source, tokens policy.SyntaxPolicy) []
 		if !ok || assignment.Operator != "'=" || !assignment.Target.Parsed || !assignment.Value.Parsed {
 			continue
 		}
-		target, targetOK := assignment.Target.Node()
-		value, valueOK := assignment.Value.Node()
-		if !targetOK || !valueOK || target.Kind != model.ExprName || value.Kind != model.ExprString || value.Formatted() {
+		target, ok := assignment.Target.Node()
+		if !ok || target.Kind != model.ExprName {
 			continue
 		}
 		variable := ir.StateName(line.NamePolicy(), policy.NameVariables, assignment.Target.Arena.SymbolValue(target.Symbol()))
-		if wanted[formVariableCandidateKey{ir.StatementFunctionOwner(line), variable}] {
-			result = append(result, assignment.Value.Arena.SymbolValue(value.Symbol()))
+		if !wanted[formVariableCandidateKey{ir.StatementFunctionOwner(line), variable}] {
+			continue
 		}
+		_, choices := application.FormAssignedCandidates(line.Statement().Text, line.NamePolicy(), tokens)
+		result = append(result, choices...)
 	}
 	return result
 }

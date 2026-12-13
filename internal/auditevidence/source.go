@@ -3,6 +3,7 @@ package auditevidence
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,7 +43,7 @@ type OutcomeVerifier struct {
 	seen       map[string]string
 	sources    map[string]map[string]string
 	configRoot string
-	engine     string
+	configs    map[string]model.Config
 }
 
 func NewOutcomeVerifier(root string) (*OutcomeVerifier, error) {
@@ -58,7 +59,7 @@ func NewOutcomeVerifier(root string) (*OutcomeVerifier, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open source verification root: %w", err)
 	}
-	return &OutcomeVerifier{scope: scope, configRoot: root, directory: directory, seen: make(map[string]string), sources: make(map[string]map[string]string)}, nil
+	return &OutcomeVerifier{scope: scope, configRoot: root, directory: directory, seen: make(map[string]string), sources: make(map[string]map[string]string), configs: make(map[string]model.Config)}, nil
 }
 
 func (v *OutcomeVerifier) Close() error {
@@ -87,25 +88,30 @@ func (v *OutcomeVerifier) Verify(outcome OutcomeRecord) error {
 	}) {
 		return fmt.Errorf("audit identity mismatch for %s:%d:%d", rel, outcome.Line, outcome.Column)
 	}
-	engine := outcome.Engine
-	if engine == "" {
-		if v.engine == "" {
-			config, err := frontend.ResolveConfig(v.configRoot, model.Config{})
-			if err != nil {
-				return fmt.Errorf("resolve audit source engine: %w", err)
-			}
-			v.engine = config.Engine
-		}
-		engine = v.engine
+	encoded, err := json.Marshal(outcome.Replay)
+	if err != nil {
+		return fmt.Errorf("encode audit replay configuration: %w", err)
 	}
-	key := engine + "\x00" + rel
+	configKey := outcome.Engine + "\x00" + string(encoded)
+	config, ok := v.configs[configKey]
+	if !ok {
+		config, err = frontend.ResolveConfig(v.configRoot, outcome.Replay.Options(outcome.Engine))
+		if err != nil {
+			return fmt.Errorf("resolve audit source configuration: %w", err)
+		}
+		if !outcome.Replay.Matches(config) {
+			return fmt.Errorf("audit analysis configuration changed")
+		}
+		v.configs[configKey] = config
+	}
+	key := configKey + "\x00" + rel
 	digest, ok := v.seen[key]
 	if !ok {
-		path, err := v.sourcePath(engine, rel)
+		path, err := v.sourcePath(configKey, config, rel)
 		if err != nil {
 			return err
 		}
-		digest, err = decodeDigest(v.directory, path, rel, engine)
+		digest, err = decodeDigest(v.directory, path, rel, config.Engine, config.Encoding)
 		if err != nil {
 			return err
 		}
@@ -117,7 +123,7 @@ func (v *OutcomeVerifier) Verify(outcome OutcomeRecord) error {
 	return nil
 }
 
-func (v *OutcomeVerifier) sourcePath(engine, rel string) (string, error) {
+func (v *OutcomeVerifier) sourcePath(configKey string, config model.Config, rel string) (string, error) {
 	path, err := filepath.EvalSymlinks(filepath.Join(v.directory.Name(), filepath.FromSlash(rel)))
 	if err != nil {
 		return "", fmt.Errorf("resolve audit source %s: %w", rel, err)
@@ -125,12 +131,8 @@ func (v *OutcomeVerifier) sourcePath(engine, rel string) (string, error) {
 	if _, within := relativeSourcePath(v.directory.Name(), path); within {
 		return path, nil
 	}
-	sources, ok := v.sources[engine]
+	sources, ok := v.sources[configKey]
 	if !ok {
-		config, err := frontend.ResolveConfig(v.configRoot, model.Config{Engine: engine})
-		if err != nil {
-			return "", fmt.Errorf("resolve audit source config: %w", err)
-		}
 		files, err := frontend.DiscoverSources(v.configRoot, config.Exclude, config.Engine)
 		if err != nil && files == nil {
 			return "", fmt.Errorf("discover audit sources: %w", err)
@@ -146,7 +148,7 @@ func (v *OutcomeVerifier) sourcePath(engine, rel string) (string, error) {
 				sources[name] = actual
 			}
 		}
-		v.sources[engine] = sources
+		v.sources[configKey] = sources
 	}
 	actual, ok := sources[rel]
 	if !ok || path != actual {
@@ -177,7 +179,7 @@ func VerifyOutcomes(root string, outcomes []OutcomeRecord) error {
 	return nil
 }
 
-func decodeDigest(root *os.Root, path, rel, engine string) (string, error) {
+func decodeDigest(root *os.Root, path, rel, engine, encoding string) (string, error) {
 	var raw []byte
 	var err error
 	if name, within := relativeSourcePath(root.Name(), path); within {
@@ -188,7 +190,7 @@ func decodeDigest(root *os.Root, path, rel, engine string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read audit source %s: %w", rel, err)
 	}
-	decoded, _, err := frontend.DecodeForEngine(raw, engine)
+	decoded, _, err := frontend.DecodeForEngineWithEncoding(raw, engine, encoding)
 	if err != nil {
 		return "", fmt.Errorf("decode audit source %s: %w", rel, err)
 	}

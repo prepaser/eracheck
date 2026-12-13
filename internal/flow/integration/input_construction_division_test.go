@@ -99,7 +99,7 @@ func TestFormattedInputConstructionUsesConfiguredWhitespace(t *testing.T) {
 			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Whitespace includes full-width space:"+test.value+"\n"), 0600)
 			source := "@MAIN\nSKIPDISP 1\nNOSKIP\nSKIPDISP 0\nENDNOSKIP\nINPUTS {1/\u30000},0\nRETURN\n"
 			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
+			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Encoding: "utf-8", Proofs: true})
 			if err != nil {
 				t.Fatal(err)
 			}

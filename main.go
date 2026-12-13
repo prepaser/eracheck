@@ -24,7 +24,7 @@ const writeOutputError = "eracheck: write output:"
 type cliOptions struct {
 	format, failLevel, printLevel string
 	analysisLevel                 string
-	engine, world                 string
+	engine, world, encoding       string
 	debug, proofs                 bool
 	debugSet                      bool
 	listRules                     bool
@@ -58,7 +58,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		Exclude: []string(options.excludes),
 		Defines: options.defines.mapValues(true), Builtins: options.builtins.mapValues(false),
 		Engine: options.engine, World: options.world, Debug: options.debug, DebugSet: options.debugSet, Proofs: options.proofs,
-		AnalysisLevel: options.analysisLevel,
+		AnalysisLevel: options.analysisLevel, Encoding: options.encoding,
 	})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "eracheck:", err)
@@ -83,14 +83,15 @@ func parseOptions(args []string, stderr io.Writer) (cliOptions, int) {
 	flags.StringVar(&options.printLevel, "print-level", "info", "lowest printed severity: error, warn, info, or none")
 	flags.StringVar(&options.analysisLevel, "analysis-level", "", "analysis depth: minimal, light, medium, heavy, or full (default full; project config may override)")
 	flags.StringVar(&options.engine, "engine", "", "runtime contract: common, emuera-em, or emuera-1824")
-	flags.StringVar(&options.world, "world", "", "project symbol world: open or closed")
+	flags.StringVar(&options.world, "world", "", "project symbol world: closed (directory default) or open (single file default)")
+	flags.StringVar(&options.encoding, "encoding", "", "BOM-less input encoding: auto (default), utf-8, cp932, or cp949")
 	flags.BoolVar(&options.debug, "debug", false, "analyze debug-only command arguments")
 	flags.BoolVar(&options.proofs, "proofs", false, "include diagnostic proof metadata in structured output")
 	flags.BoolVar(&options.listRules, "list-rules", false, "list diagnostic rules without analyzing a target")
 	flags.StringVar(&options.explain, "explain", "", "explain one diagnostic rule without analyzing a target")
 	flags.Var(&options.excludes, "exclude", "exclude a relative path glob (repeatable)")
 	flags.Var(&options.defines, "define", "enable a conditional-compile symbol (repeatable)")
-	flags.Var(&options.builtins, "builtin", "treat a function name as an engine/project builtin (repeatable)")
+	flags.Var(&options.builtins, "builtin", "register an external function or command name (repeatable)")
 	flags.Usage = func() {
 		_, _ = fmt.Fprintln(stderr, "usage: eracheck [options] <project-or-source-path>")
 		_, _ = fmt.Fprintln(stderr, "       eracheck [-format text|json] -list-rules|-explain CODE")
@@ -145,10 +146,13 @@ func parseOptions(args []string, stderr io.Writer) (cliOptions, int) {
 		_, _ = fmt.Fprintf(stderr, "eracheck: unknown engine %q\n", rawEngine)
 		return options, 2
 	}
-	rawWorld := options.world
-	options.world = strings.ToLower(strings.TrimSpace(rawWorld))
-	if options.world != "" && options.world != "open" && options.world != "closed" {
-		_, _ = fmt.Fprintf(stderr, "eracheck: unknown world %q\n", rawWorld)
+	var err error
+	options.world, err = model.NormalizeWorld(options.world)
+	if err == nil {
+		options.encoding, err = model.NormalizeEncoding(options.encoding)
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "eracheck:", err)
 		return options, 2
 	}
 	if options.explainSet && strings.TrimSpace(options.explain) == "" {
@@ -210,6 +214,24 @@ func writeResult(stdout, stderr io.Writer, format string, output analyzer.Result
 		}
 		if outputErr == nil && output.Analysis != nil && output.Analysis.IncompleteAuxiliaryData {
 			_, outputErr = fmt.Fprintln(stdout, "analysis: incomplete auxiliary data; results are partial")
+		}
+		if outputErr == nil && output.Analysis != nil && output.Analysis.Withheld != nil {
+			counts := output.Analysis.Withheld
+			var reasons []string
+			for _, reason := range []struct {
+				name  string
+				count int
+			}{
+				{"ambiguous encodings (files)", counts.Encoding},
+				{"runtime settings (lines)", counts.RuntimeSettings},
+				{"preprocessing (lines)", counts.Preprocessing},
+				{"unresolved dynamic calls", counts.DynamicCalls},
+			} {
+				if reason.count != 0 {
+					reasons = append(reasons, fmt.Sprintf("%s=%d", reason.name, reason.count))
+				}
+			}
+			_, outputErr = fmt.Fprintln(stdout, "analysis limited by", strings.Join(reasons, ", "))
 		}
 	}
 	if outputErr != nil {
@@ -403,7 +425,7 @@ func sarif(r analyzer.Result) map[string]any {
 		"tool":    map[string]any{"driver": map[string]any{"name": "eracheck", "rules": ordered}},
 		"results": results,
 	}
-	if r.Analysis != nil && (r.Analysis.Level != model.AnalysisLevelFull || len(r.Analysis.Skipped) != 0 || r.Analysis.IncompleteSources || r.Analysis.IncompleteAuxiliaryData || r.Analysis.AnalyzedFiles != nil) {
+	if r.Analysis != nil && (r.Analysis.Level != model.AnalysisLevelFull || len(r.Analysis.Skipped) != 0 || r.Analysis.IncompleteSources || r.Analysis.IncompleteAuxiliaryData || r.Analysis.AnalyzedFiles != nil || r.Analysis.Withheld != nil) {
 		run["properties"] = map[string]any{"analysis": r.Analysis}
 	}
 	return map[string]any{"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "runs": []map[string]any{run}}

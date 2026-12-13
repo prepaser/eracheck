@@ -41,6 +41,7 @@ func loadCharacterTemplateCatalog(root string, search model.TriState, engines ..
 func loadCharacterTemplateCatalogWithReaderAndPolicyAndRuntimePolicyAndAliases(root string, search model.TriState, reader *csvSourceReader, add func(string, int, string, string), ignoreCase, fullSpace model.TriState, aliases map[string]map[string]int, engines ...string) (model.CharacterTemplateFacts, model.CharacterCatalogEvidence) {
 	root = projectDir(root)
 	paths, complete := characterTemplatePathsWithReader(root, search, reader, add)
+	proofComplete := complete
 	definite := templateFactBuilder{}
 	possible := templateFactBuilder{}
 	evidence := make([]model.CharacterTemplateEvidence, 0, len(paths))
@@ -50,7 +51,8 @@ func loadCharacterTemplateCatalogWithReaderAndPolicyAndRuntimePolicyAndAliases(r
 		if candidate.conditional {
 			// Optional candidates cannot publish errors into the shared reader.
 			if conditionalReader == nil {
-				conditionalReader = newCSVSourceReader(reader.engine)
+				conditionalReader = newCSVSourceReader(reader.engine, reader.encoding)
+				conditionalReader.ambiguousSources = reader.ambiguousSources
 				conditionalReader.debug = reader.debug
 				conditionalReader.replacement = reader.replacement
 				conditionalReader.replacementAmbiguous = reader.replacementAmbiguous
@@ -61,9 +63,46 @@ func loadCharacterTemplateCatalogWithReaderAndPolicyAndRuntimePolicyAndAliases(r
 			}
 			candidateReader, candidateAdd = conditionalReader, nil
 		}
+		decoded := candidateReader.source(candidate.path)
+		if decoded.ambiguous && len(decoded.alternates) > 0 && decoded.readErr == nil && decoded.decodeErr == nil {
+			proofComplete = false
+			var records []characterTemplateRecord
+			var common characterTemplateRecord
+			commonOK, commonKind := true, true
+			for i, text := range append([]string{decoded.source}, decoded.alternates...) {
+				if _, valid := candidateReader.variantReader(candidate.path, text); !valid {
+					commonOK = false
+					complete = false
+					break
+				}
+				parsed, runtime, runtimeOK := parseCharacterTemplatesWithAliasesAndPolicies(text, characterTemplateCaseMode(ignoreCase), characterTemplateFullSpaceMode(fullSpace), reader.replacement, reader.fullSpace, reader.markerMode(), reader.debug, aliases["CFLAG"], aliases != nil && characterCFLAGAliasesKnown(root, reader))
+				records = append(records, parsed...)
+				if !runtimeOK {
+					commonOK = false
+				} else if i == 0 {
+					common = runtime
+				} else if common.id != runtime.id {
+					commonOK = false
+				}
+				if !runtimeOK || !characterTemplateKindMatches(parsed, runtime) || i > 0 && common.kind != runtime.kind {
+					commonKind = false
+				}
+			}
+			for _, record := range records {
+				possible.add(record)
+			}
+			if !candidate.conditional && commonOK {
+				definite.addAll(common.id)
+				if commonKind {
+					definite.addKind(common)
+				}
+			}
+			continue
+		}
 		source, ok := characterTemplateSourceWithReader(candidate.path, candidateReader, candidateAdd, engines...)
 		if !ok {
 			complete = false
+			proofComplete = false
 			continue
 		}
 		digest := sha256.Sum256([]byte(source))
@@ -90,7 +129,7 @@ func loadCharacterTemplateCatalogWithReaderAndPolicyAndRuntimePolicyAndAliases(r
 		DefiniteSP: definite.sp.ids(), PossibleSP: possible.sp.ids(), Complete: complete,
 	}
 	aliasEvidence, aliasKnown, aliasComplete := characterAliasEvidenceWithReader(root, reader)
-	return facts, model.CharacterCatalogEvidence{Sources: evidence, Complete: complete, CFLAGAliases: aliasEvidence, CFLAGAliasesKnown: aliasKnown, CFLAGAliasesComplete: aliasComplete, IgnoreCase: ignoreCase, IgnoreCaseKnown: true, SystemAllowFullSpace: fullSpace}
+	return facts, model.CharacterCatalogEvidence{Sources: evidence, Complete: proofComplete && complete, CFLAGAliases: aliasEvidence, CFLAGAliasesKnown: aliasKnown, CFLAGAliasesComplete: aliasComplete, IgnoreCase: ignoreCase, IgnoreCaseKnown: true, SystemAllowFullSpace: fullSpace}
 }
 
 func characterAliasEvidenceWithReader(root string, reader *csvSourceReader) ([]model.CharacterAliasEvidence, bool, bool) {
@@ -184,6 +223,34 @@ func characterCFLAGAliasesKnown(root string, reader *csvSourceReader) bool {
 }
 
 func parseCharacterTemplatesWithAliasesAndPolicies(source string, policy characterTemplateCasePolicy, fullSpace characterTemplateFullSpacePolicy, replacement string, lexicalFullSpace model.TriState, markers runtimelex.MarkerMode, debug bool, aliases map[string]int, aliasesKnown bool) ([]characterTemplateRecord, characterTemplateRecord, bool) {
+	caseModes := []characterTemplateCasePolicy{policy}
+	if policy == characterTemplateCaseUnknown {
+		caseModes = []characterTemplateCasePolicy{characterTemplateCaseInsensitive, characterTemplateCaseSensitive}
+	}
+	spaceModes := []characterTemplateFullSpacePolicy{fullSpace}
+	if fullSpace == characterTemplateFullSpaceUnknown {
+		spaceModes = []characterTemplateFullSpacePolicy{characterTemplateFullSpaceEnabled, characterTemplateFullSpaceDisabled}
+	}
+	var records []characterTemplateRecord
+	var runtime characterTemplateRecord
+	runtimeOK, haveRuntime := true, false
+	for _, caseMode := range caseModes {
+		for _, spaceMode := range spaceModes {
+			parsed, current, ok := parseCharacterTemplatesSingleWithAliases(source, caseMode, spaceMode, replacement, lexicalFullSpace, markers, debug, aliases, aliasesKnown)
+			records = append(records, parsed...)
+			if !ok {
+				runtimeOK = false
+			} else if !haveRuntime {
+				runtime, haveRuntime = current, true
+			} else if runtime != current {
+				runtimeOK = false
+			}
+		}
+	}
+	return records, runtime, runtimeOK && haveRuntime
+}
+
+func parseCharacterTemplatesSingleWithAliases(source string, policy characterTemplateCasePolicy, fullSpace characterTemplateFullSpacePolicy, replacement string, lexicalFullSpace model.TriState, markers runtimelex.MarkerMode, debug bool, aliases map[string]int, aliasesKnown bool) ([]characterTemplateRecord, characterTemplateRecord, bool) {
 	parser := characterTemplateParser{aliases: aliases, aliasesKnown: aliasesKnown}
 	for _, row := range runtimeSourceRowsWithReplacementPolicyAndMarkers(source, replacement, lexicalFullSpace, markers, debug) {
 		line := trimCharacterTemplatePrefix(row.Text, fullSpace)

@@ -9,8 +9,8 @@ import (
 
 func TestLazyOrdinalPaths(t *testing.T) {
 	root := t.TempDir()
-	writeFrontendFile(t, filepath.Join(root, "lazyloading.cfg"), "hidden/ς\n")
-	writeFrontendFile(t, filepath.Join(root, "lazyloading.dat"), "TARGET\thidden/Σ/K.erb\n")
+	writeFrontendFile(t, filepath.Join(root, "lazyloading.cfg"), "\ufeffhidden/ς\n")
+	writeFrontendFile(t, filepath.Join(root, "lazyloading.dat"), "\ufeffTARGET\thidden/Σ/K.erb\n")
 	writeFrontendFile(t, filepath.Join(root, "ERB", "hidden", "Σ", "K.erb"), "@TARGET\nRETURN\n")
 	writeFrontendFile(t, filepath.Join(root, "ERB", "hidden", "Σ", "K.erb"), "@OTHER\nRETURN\n")
 	manifest := loadLazyManifestWithEngine(root, "emuera-em", model.NameMatchFold)

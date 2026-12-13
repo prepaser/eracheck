@@ -20,23 +20,36 @@ func ResolveConfig(root string, options model.Config) (model.Config, error) {
 		}
 		options.AnalysisLevel = level
 	}
-	configPath := ProjectConfigPath(root)
+	directory, file := projectLocation(root)
+	configPath := filepath.Join(directory, ".eracheckrc")
+	config := model.Config{Builtins: map[string]bool{}, Proofs: options.Proofs}
 	contents, err := readRegularFile(configPath)
-	if pathMissing(configPath, err) {
-		config := model.Config{Builtins: map[string]bool{}, Proofs: options.Proofs}
-		mergeConfigOptions(&config, options)
-		return normalizeConfigEngine(config)
-	}
-	if err != nil {
+	if err != nil && !pathMissing(configPath, err) {
 		return options, err
 	}
-	config := model.Config{Builtins: map[string]bool{}, Proofs: options.Proofs}
 	for n, raw := range strings.Split(string(contents), "\n") {
 		if err := applyConfigLine(&config, raw, n+1); err != nil {
 			return options, err
 		}
 	}
 	mergeConfigOptions(&config, options)
+	config.World, err = model.NormalizeWorld(config.World)
+	if err != nil {
+		return config, err
+	}
+	if config.World == "" {
+		config.World = "closed"
+		if file {
+			config.World = "open"
+		}
+	}
+	config.Encoding, err = model.NormalizeEncoding(config.Encoding)
+	if err != nil {
+		return config, err
+	}
+	if config.Encoding == "" {
+		config.Encoding = "auto"
+	}
 	return normalizeConfigEngine(config)
 }
 
@@ -74,6 +87,8 @@ func applyConfigLine(config *model.Config, raw string, line int) error {
 		config.Engine = value
 	case "world":
 		config.World = value
+	case "encoding":
+		config.Encoding = value
 	case "analysis-level":
 		level, err := model.NormalizeAnalysisLevel(value)
 		if err != nil {
@@ -113,6 +128,9 @@ func mergeConfigOptions(config *model.Config, options model.Config) {
 	}
 	if options.World != "" {
 		config.World = options.World
+	}
+	if options.Encoding != "" {
+		config.Encoding = options.Encoding
 	}
 	if options.AnalysisLevel != "" {
 		config.AnalysisLevel = options.AnalysisLevel
@@ -169,7 +187,11 @@ type runtimeConfigCertainty struct {
 }
 
 func loadRuntimeConfigFacts(root string, engines ...string) (runtimeConfigFacts, error) {
-	config, certainty, err := loadRuntimeConfigWithCertainty(root, engines...)
+	return loadRuntimeConfigFactsTracked(root, runtimeEngine(engines), encodingOption(engines), nil)
+}
+
+func loadRuntimeConfigFactsTracked(root, engine, encoding string, tracker map[string]bool) (runtimeConfigFacts, error) {
+	config, certainty, err := loadRuntimeConfigWithTracker(root, engine, encoding, tracker)
 	if err != nil {
 		return runtimeConfigFacts{}, err
 	}
@@ -184,10 +206,15 @@ func loadRuntimeConfigFacts(root string, engines ...string) (runtimeConfigFacts,
 }
 
 func projectDir(root string) string {
+	path, _ := projectLocation(root)
+	return path
+}
+
+func projectLocation(root string) (directory string, file bool) {
 	if info, err := os.Stat(root); err == nil && !info.IsDir() {
-		return filepath.Dir(root)
+		return filepath.Dir(root), true
 	}
-	return root
+	return root, false
 }
 
 func loadRuntimeConfig(root string, engines ...string) (RuntimeConfig, error) {
@@ -201,24 +228,32 @@ func loadRuntimeConfig(root string, engines ...string) (RuntimeConfig, error) {
 }
 
 func loadRuntimeConfigWithCertainty(root string, engines ...string) (RuntimeConfig, runtimeConfigCertainty, error) {
-	engine := runtimeEngine(engines)
+	return loadRuntimeConfigWithTracker(root, runtimeEngine(engines), encodingOption(engines), nil)
+}
+
+func loadRuntimeConfigWithTracker(root, engine, encoding string, tracker map[string]bool) (RuntimeConfig, runtimeConfigCertainty, error) {
 	if engine == "common" {
-		modern, modernCertainty, err := loadRuntimeConfigProfile(root, "common", "emuera-em")
+		modern, modernCertainty, err := loadRuntimeConfigProfileTracked(root, "common", "emuera-em", encoding, tracker)
 		if err != nil {
 			return RuntimeConfig{}, runtimeConfigCertainty{}, err
 		}
-		legacy, legacyCertainty, err := loadRuntimeConfigProfile(root, "common", "emuera-1824")
+		legacy, legacyCertainty, err := loadRuntimeConfigProfileTracked(root, "common", "emuera-1824", encoding, tracker)
 		if err != nil {
 			return RuntimeConfig{}, runtimeConfigCertainty{}, err
 		}
 		return mergeCommonRuntimeConfig(modern, modernCertainty, legacy, legacyCertainty)
 	}
-	return loadRuntimeConfigProfile(root, engine, engine)
+	return loadRuntimeConfigProfileTracked(root, engine, engine, encoding, tracker)
 }
 
-func loadRuntimeConfigProfile(root, decodeEngine, matchEngine string) (RuntimeConfig, runtimeConfigCertainty, error) {
+func loadRuntimeConfigProfile(root, decodeEngine, matchEngine string, encodings ...string) (RuntimeConfig, runtimeConfigCertainty, error) {
+	return loadRuntimeConfigProfileTracked(root, decodeEngine, matchEngine, firstEncoding(encodings), nil)
+}
+
+func loadRuntimeConfigProfileTracked(root, decodeEngine, matchEngine, encoding string, tracker map[string]bool) (RuntimeConfig, runtimeConfigCertainty, error) {
 	dir := projectDir(root)
-	reader := newRuntimeConfigReaderForMatch(dir, decodeEngine, matchEngine)
+	reader := newRuntimeConfigReaderForMatch(dir, decodeEngine, matchEngine, encoding)
+	reader.ambiguousSources = tracker
 	config := RuntimeConfig{
 		Engine:       matchEngine,
 		Loaded:       true,
@@ -306,7 +341,7 @@ func loadRuntimeConfigProfile(root, decodeEngine, matchEngine string) (RuntimeCo
 	} else if found && !reader.stringAmbiguous(fontNames...) {
 		config.FontSize = maxInt(value, 8)
 	}
-	config.DefaultPBAND, config.DefaultPBANDKnown = loadReplacePBAND(dir, decodeEngine, matchEngine, config.UseReplaceFile)
+	config.DefaultPBAND, config.DefaultPBANDKnown = loadReplacePBANDTracked(dir, decodeEngine, matchEngine, config.UseReplaceFile, encoding, tracker)
 	if value, found, err := reader.reduceArgument(); err != nil {
 		return RuntimeConfig{}, runtimeConfigCertainty{}, err
 	} else if found {
@@ -321,7 +356,11 @@ func loadRuntimeConfigProfile(root, decodeEngine, matchEngine string) (RuntimeCo
 	}, nil
 }
 
-func loadReplacePBAND(root, decodeEngine, matchEngine string, enabled model.TriState) (int, bool) {
+func loadReplacePBAND(root, decodeEngine, matchEngine string, enabled model.TriState, encodings ...string) (int, bool) {
+	return loadReplacePBANDTracked(root, decodeEngine, matchEngine, enabled, firstEncoding(encodings), nil)
+}
+
+func loadReplacePBANDTracked(root, decodeEngine, matchEngine string, enabled model.TriState, encoding string, tracker map[string]bool) (int, bool) {
 	const defaultValue = 4
 	if enabled == model.TriDisabled {
 		return defaultValue, true
@@ -337,10 +376,25 @@ func loadReplacePBAND(root, decodeEngine, matchEngine string, enabled model.TriS
 	if err != nil {
 		return defaultValue, false
 	}
-	decoded, err := decodeRuntimeSourceDetailed(data, decodeEngine)
-	if err != nil || decoded.ambiguous {
+	decoded, err := decodeRuntimeSourceDetailed(data, decodeEngine, encoding)
+	if err != nil {
 		return defaultValue, false
 	}
+	if decoded.ambiguous && tracker != nil {
+		tracker[filepath.Clean(paths[0])] = true
+	}
+	value, known := parseReplacePBAND(decoded.text, matchEngine, enabled)
+	for _, alt := range decoded.alternates {
+		other, otherKnown := parseReplacePBAND(alt, matchEngine, enabled)
+		if !known || !otherKnown || other != value {
+			return defaultValue, false
+		}
+	}
+	return value, known
+}
+
+func parseReplacePBAND(text, matchEngine string, enabled model.TriState) (int, bool) {
+	const defaultValue = 4
 	value, known := defaultValue, true
 	var alternatives map[int]bool
 	unknownAlternative := false
@@ -354,7 +408,7 @@ func loadReplacePBAND(root, decodeEngine, matchEngine string, enabled model.TriS
 		}
 		alternatives[value] = true
 	}
-	for raw := range strings.SplitSeq(decoded.text, "\n") {
+	for raw := range strings.SplitSeq(text, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" || strings.HasPrefix(line, ";") {
 			continue
@@ -540,13 +594,15 @@ func runtimeEngine(engines []string) string {
 }
 
 type runtimeConfigReader struct {
-	root        string
-	engine      string
-	matchEngine string
-	specs       []runtimeConfigKeySpec
-	paths       map[string]configPathResult
-	sources     map[string]configSourceResult
-	ambiguous   map[string]bool
+	encoding         string
+	root             string
+	engine           string
+	matchEngine      string
+	specs            []runtimeConfigKeySpec
+	paths            map[string]configPathResult
+	sources          map[string]configSourceResult
+	ambiguous        map[string]bool
+	ambiguousSources map[string]bool
 }
 
 type configPathResult struct {
@@ -556,11 +612,10 @@ type configPathResult struct {
 }
 
 type configSourceResult struct {
-	source    string
-	lines     []string
-	found     bool
-	ambiguous bool
-	err       error
+	source string
+	lines  [][]string
+	found  bool
+	err    error
 }
 
 type runtimeConfigValueKind uint8
@@ -594,9 +649,9 @@ type runtimeConfigKeySpec struct {
 	modernOnly, legacyOnly      bool
 }
 
-func newRuntimeConfigReaderForMatch(root, engine, matchEngine string) *runtimeConfigReader {
+func newRuntimeConfigReaderForMatch(root, engine, matchEngine string, encodings ...string) *runtimeConfigReader {
 	return &runtimeConfigReader{
-		root: root, engine: engine, matchEngine: matchEngine,
+		root: root, engine: engine, matchEngine: matchEngine, encoding: firstEncoding(encodings),
 		specs: runtimeConfigKeySpecs(),
 		paths: make(map[string]configPathResult), sources: make(map[string]configSourceResult), ambiguous: make(map[string]bool),
 	}
@@ -634,13 +689,18 @@ func (r *runtimeConfigReader) triStateAtAny(relatives, names []string) (model.Tr
 		if err != nil {
 			return model.TriUnknown, false, err
 		}
-		if result := r.sources[path]; result.ambiguous {
-			return model.TriUnknown, true, nil
-		}
 		if !ok {
 			continue
 		}
-		current, found := r.parseConfigTriState(path, names)
+		var current model.TriState
+		var found bool
+		for i, lines := range r.sourceVariants(path) {
+			candidate, present := r.parseConfigTriState(lines, names)
+			if i > 0 && (candidate != current || present != found) {
+				return model.TriUnknown, true, nil
+			}
+			current, found = candidate, present
+		}
 		if !found {
 			continue
 		}
@@ -655,10 +715,10 @@ func (r *runtimeConfigReader) triStateAtAny(relatives, names []string) (model.Tr
 	return value, true, nil
 }
 
-func (r *runtimeConfigReader) parseConfigTriState(path string, names []string) (model.TriState, bool) {
+func (r *runtimeConfigReader) parseConfigTriState(lines []string, names []string) (model.TriState, bool) {
 	value := model.TriUnknown
 	found := false
-	for _, line := range r.sourceLines(path) {
+	for _, line := range lines {
 		name, raw, ok := runtimeConfigFields(line)
 		if !ok || !r.matchesConfigName(strings.TrimSpace(name), names) {
 			continue
@@ -723,24 +783,28 @@ func (r *runtimeConfigReader) stringAtAnyWith(relatives, names []string) (string
 		if err != nil {
 			return "", false, err
 		}
-		if result := r.sources[path]; result.ambiguous {
-			for _, name := range names {
-				r.ambiguous[configKey(name)] = true
-			}
-			return "", true, nil
-		}
 		if !ok {
 			continue
 		}
-		for _, line := range r.sourceLines(path) {
-			key, raw, ok := runtimeConfigFields(line)
-			if !ok || !r.matchesConfigName(strings.TrimSpace(key), names) {
-				continue
+		var current string
+		var present bool
+		for i, lines := range r.sourceVariants(path) {
+			var candidate string
+			var candidatePresent bool
+			for _, line := range lines {
+				key, raw, ok := runtimeConfigFields(line)
+				if ok && raw != "" && r.matchesConfigName(strings.TrimSpace(key), names) {
+					candidate, candidatePresent = raw, true
+				}
 			}
-			if raw == "" {
-				continue
+			if i > 0 && (candidate != current || candidatePresent != present) {
+				r.markAmbiguous(names)
+				return "", true, nil
 			}
-			value, found = raw, true
+			current, present = candidate, candidatePresent
+		}
+		if present {
+			value, found = current, true
 		}
 	}
 	return value, found, nil
@@ -781,25 +845,31 @@ func (r *runtimeConfigReader) intAtAny(relatives []string, bits int, names []str
 		if err != nil {
 			return 0, false, err
 		}
-		if result := r.sources[path]; result.ambiguous {
-			for _, name := range names {
-				r.ambiguous[configKey(name)] = true
-			}
-			return 0, true, nil
-		}
 		if !ok {
 			continue
 		}
-		for _, line := range r.sourceLines(path) {
-			key, raw, ok := runtimeConfigFields(line)
-			if !ok || !r.matchesConfigName(strings.TrimSpace(key), names) {
-				continue
+		var current int
+		var present bool
+		for i, lines := range r.sourceVariants(path) {
+			var candidate int
+			var candidatePresent bool
+			for _, line := range lines {
+				key, raw, ok := runtimeConfigFields(line)
+				if !ok || !r.matchesConfigName(strings.TrimSpace(key), names) {
+					continue
+				}
+				parsed, err := strconv.ParseInt(strings.TrimSpace(raw), 10, bits)
+				if err == nil {
+					candidate, candidatePresent = int(parsed), true
+				}
 			}
-			parsed, err := strconv.ParseInt(strings.TrimSpace(raw), 10, bits)
-			if err != nil {
-				continue
+			if i > 0 && (candidate != current || candidatePresent != present) {
+				r.markAmbiguous(names)
+				return 0, true, nil
 			}
-			current := int(parsed)
+			current, present = candidate, candidatePresent
+		}
+		if present {
 			value, found = current, true
 		}
 	}
@@ -901,20 +971,50 @@ func (r *runtimeConfigReader) pathsFor(relatives []string) ([]string, bool, erro
 	return result.paths, false, result.err
 }
 
+func (r *runtimeConfigReader) markAmbiguous(names []string) {
+	for _, name := range names {
+		r.ambiguous[configKey(name)] = true
+	}
+}
+
 func (r *runtimeConfigReader) source(path string) (string, bool, error) {
 	if result, ok := r.sources[path]; ok {
 		return result.source, result.found, result.err
 	}
 	result := configSourceResult{}
-	result.source, result.found, result.ambiguous, result.err = readFunctionArgumentConfigEngine(path, r.engine)
-	if result.err == nil && result.found && !result.ambiguous {
-		result.lines = runtimeConfigLinesUntilAbort(result.source, r, runtimeConfigFileFixed(path))
+	contents, err := readRegularFile(path)
+	switch {
+	case pathMissing(path, err):
+	case err != nil:
+		result.err = fmt.Errorf("read %s: %w", path, err)
+	default:
+		decoded, decodeErr := decodeRuntimeSourceDetailed(contents, r.engine, r.encoding)
+		if decodeErr != nil {
+			result.err = fmt.Errorf("decode %s: %w", path, decodeErr)
+		} else {
+			result.source, result.found = decoded.text, true
+			if decoded.ambiguous && r.ambiguousSources != nil {
+				r.ambiguousSources[filepath.Clean(path)] = true
+			}
+			texts := append([]string{decoded.text}, decoded.alternates...)
+			for _, text := range texts {
+				result.lines = append(result.lines, runtimeConfigLinesUntilAbort(text, r, runtimeConfigFileFixed(path)))
+			}
+		}
 	}
 	r.sources[path] = result
 	return result.source, result.found, result.err
 }
 
 func (r *runtimeConfigReader) sourceLines(path string) []string {
+	variants := r.sourceVariants(path)
+	if len(variants) == 0 {
+		return nil
+	}
+	return variants[0]
+}
+
+func (r *runtimeConfigReader) sourceVariants(path string) [][]string {
 	result, ok := r.sources[path]
 	if !ok {
 		_, _, _ = r.source(path)
@@ -1340,25 +1440,23 @@ func caseInsensitivePathPartCached(paths []string, part string, directories map[
 	return next, len(next) > 1, nil
 }
 
-func readFunctionArgumentConfigEngine(path, engine string) (string, bool, bool, error) {
-	contents, err := readRegularFile(path)
-	if pathMissing(path, err) {
-		return "", false, false, nil
-	}
-	if err != nil {
-		return "", false, false, fmt.Errorf("read %s: %w", path, err)
-	}
-	decoded, err := decodeRuntimeSourceDetailed(contents, engine)
-	if err != nil {
-		return "", false, false, fmt.Errorf("decode %s: %w", path, err)
-	}
-	return decoded.text, true, decoded.ambiguous, nil
-}
-
 func pathMissing(path string, err error) bool {
 	if err == nil || !os.IsNotExist(err) {
 		return false
 	}
 	_, statErr := os.Lstat(path)
 	return os.IsNotExist(statErr)
+}
+
+func firstEncoding(encodings []string) string {
+	if len(encodings) > 0 {
+		return encodings[0]
+	}
+	return "auto"
+}
+func encodingOption(engines []string) string {
+	if len(engines) > 1 {
+		return engines[1]
+	}
+	return "auto"
 }

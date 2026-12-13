@@ -89,7 +89,7 @@ func TestExactGlobalNamesDoNotFoldIntoReservedNames(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "emuera.config"), []byte("Ignore case:NO\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "main.erh"), []byte("#DIM rand\n#DIM a\n#DIM XS\n#DIM Xſ\n#DIM A\n#DIM SHOW_STATUS\n#DIM EVENTFIRST\n#DIM _\n#DIM STATIC\n#DIM static\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "main.erh"), []byte("\ufeff#DIM rand\n#DIM a\n#DIM XS\n#DIM Xſ\n#DIM A\n#DIM SHOW_STATUS\n#DIM EVENTFIRST\n#DIM _\n#DIM STATIC\n#DIM static\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := frontend.Analyze(frontend.Request{Root: root, Engine: "emuera-em"})

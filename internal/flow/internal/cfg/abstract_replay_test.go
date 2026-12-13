@@ -107,7 +107,7 @@ func TestAbstractCFGSessionMatchesFullPropagation(t *testing.T) {
 			for i := range nodes {
 				source := fmt.Sprintf("USER_X_%d = %d", i%tc.names, i%3)
 				if tc.name == "overlay" {
-					source = fmt.Sprintf("USER_X_0 = USER_X_%d", i%tc.names)
+					source = fmt.Sprintf("USER_X_0 = USER_X_%d", i%(tc.names/2))
 				}
 				if i == tc.size/2 {
 					source = "PRINTV ++USER_X_0"
@@ -217,5 +217,54 @@ func TestAbstractCFGSessionRandomGraphs(t *testing.T) {
 				skip[at] = SkipDisplayOn
 			}
 		}
+	}
+}
+
+func TestDynamicArrayStatePromotion(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		branches, extraNames int
+		backend              flowreport.AnalysisBackend
+	}{
+		{"map", 7, 0, flowreport.AnalysisBackendMap},
+		{"small", 8, 0, flowreport.AnalysisBackendSmall},
+		{"overlay", 8, 150, flowreport.AnalysisBackendOverlay},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var lines []string
+			for i := range 140 {
+				lines = append(lines, fmt.Sprintf("USER_I=%d", i), "USER_A:USER_I=1")
+			}
+			for range tc.branches {
+				lines = append(lines, "IF ARG", "PRINTL done", "ENDIF")
+			}
+			initial := flowvalue.Env{}
+			for i := range tc.extraNames {
+				initial[fmt.Sprintf("USER_X_%d", i)] = flowvalue.Constant(0)
+			}
+			lines = append(lines, "PRINTV USER_A:ARG", "RETURN")
+			nodes, edges, _ := stateBackendCompile(lines)
+			live := BuildAbstractLiveness(nodes, edges, initial)
+			if got := scheduleAbstractCFGBackend(nodes, edges, live).backend; got != tc.backend {
+				t.Fatalf("initial backend = %v, want %v", got, tc.backend)
+			}
+			metrics := &flowreport.Metrics{}
+			options := AbstractCFGPropagationOptions{Liveness: live, Hooks: EmptyCFGHooks{}, Metrics: metrics, Scratch: &Frame{}}
+			fresh := PropagateAbstractCFGStateTableMeasuredWithOptions(nodes, edges, initial, nil, nil, options)
+			if fresh.facts == nil || metrics.CfgFunctions != 1 || metrics.CfgNodes != uint64(len(nodes)) {
+				t.Fatalf("fact states=%d functions=%d nodes=%d", len(fresh.facts), metrics.CfgFunctions, metrics.CfgNodes)
+			}
+			edges[1].Clear()
+			session := NewAbstractCFGSession(nodes, edges, initial, nil, nil, options)
+			if session.Propagate(nil).facts != nil {
+				t.Fatal("promoted before reaching the array writes")
+			}
+			edges[1].Add(2)
+			got := session.Propagate(nil)
+			if got.facts == nil || metrics.CfgFunctions != 3 || metrics.CfgNodes != 3*uint64(len(nodes)) {
+				t.Fatalf("replayed fact states=%d functions=%d nodes=%d", len(got.facts), metrics.CfgFunctions, metrics.CfgNodes)
+			}
+			stateBackendEqualEnvs(t, got.Borrowed(), fresh.Borrowed())
+		})
 	}
 }

@@ -9,7 +9,11 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-func preprocessSource(source model.SourceFile, text string, macros map[string]string, unknownMacros map[string]bool, builder *model.IRBuilder, request Request, suppressed []model.SuppressionAuditRecord, macroTokens map[string][]macroAtom) ([]model.SourceLine, []model.FunctionRange, map[string]map[string]bool, []model.DiagnosticCandidate, []model.SuppressionAuditRecord, []model.GuardRegion) {
+type preprocessCounts struct {
+	runtime, preprocessing int
+}
+
+func preprocessSource(source model.SourceFile, text string, macros map[string]string, unknownMacros map[string]bool, builder *model.IRBuilder, request Request, suppressed []model.SuppressionAuditRecord, macroTokens map[string][]macroAtom, counts ...*preprocessCounts) ([]model.SourceLine, []model.FunctionRange, map[string]map[string]bool, []model.DiagnosticCandidate, []model.SuppressionAuditRecord, []model.GuardRegion) {
 	p := sourcePreprocessor{
 		source: source, macros: macros, unknownMacros: unknownMacros, builder: builder, request: request,
 		definedMacros:   request.definedMacros,
@@ -20,8 +24,12 @@ func preprocessSource(source model.SourceFile, text string, macros map[string]st
 		lines:           make([]model.SourceLine, 0, strings.Count(text, "\n")+1), structure: newStructureBuilder(builder),
 		markerAmbiguous: model.SourceHasAmbiguousMarkers(text, requestSyntaxPolicy(request)),
 	}
-	if source.Encoding == string(CP932) {
-		p.add(model.Location{File: source.Path, Line: 1, Column: 1}, "ERA002", "source has no Unicode BOM; decoded as CP932 fallback")
+	if source.Encoding == string(CP932) || source.Encoding == string(CP949) {
+		message := "source decoded as " + source.Encoding
+		if len(source.PossibleEncodings) > 1 {
+			message = "legacy encoding is ambiguous (" + strings.Join(source.PossibleEncodings, " or ") + ")"
+		}
+		p.add(model.Location{File: source.Path, Line: 1, Column: 1}, "ERA002", message)
 	}
 	cursor := NewLineCursor(text)
 	policy := requestSyntaxPolicy(request)
@@ -34,6 +42,7 @@ func preprocessSource(source model.SourceFile, text string, macros map[string]st
 			break
 		}
 		src := model.LogicalLine{Text: raw, Line: uint32(line), EndLine: uint32(line)}
+		p.syntaxLineAmbiguous = syntaxLinePolicyUncertain(request, raw, false)
 		if text == source.Text {
 			src.TextRef = model.TextRef{Store: uint32(source.ID), Offset: offset, Length: length}
 		}
@@ -65,7 +74,7 @@ func preprocessSource(source model.SourceFile, text string, macros map[string]st
 		}
 		p.consume(src)
 	}
-	if !p.sourceAmbiguous() && !syntaxPolicyUncertain(p.request) {
+	if !p.sourceAmbiguous() && !p.syntaxFileAmbiguous {
 		p.candidates = append(p.candidates, p.conditions.Finish(source.Path)...)
 		p.candidates = append(p.candidates, p.skips.Finish()...)
 	}
@@ -73,6 +82,9 @@ func preprocessSource(source model.SourceFile, text string, macros map[string]st
 	view.IR = builder.Reader()
 	view.Targets = collectSourceGotoTargets(view, p.lines, policy)
 	p.candidates = append(p.candidates, checkSIFStructure(view, p.lines, view.IR)...)
+	if len(counts) != 0 && counts[0] != nil {
+		*counts[0] = p.counts
+	}
 	return p.lines, p.structure.finish(), view.Targets, p.candidates, append(suppressed, p.suppressed...), p.guardRegions
 }
 
@@ -110,6 +122,9 @@ type sourcePreprocessor struct {
 	guardRowsHeader          uint32
 	guardGroups              map[model.SourceGuard]uint32
 	caseAmbiguous            bool
+	syntaxLineAmbiguous      bool
+	syntaxFileAmbiguous      bool
+	counts                   preprocessCounts
 	renameLineAmbiguous      bool
 	renameScopeAmbiguous     bool
 	renameBlockAmbiguous     bool
@@ -120,7 +135,7 @@ func (p *sourcePreprocessor) sourceAmbiguous() bool {
 }
 
 func (p *sourcePreprocessor) add(at model.Location, code, message string) {
-	if p.sourceAmbiguous() || p.caseAmbiguous || p.renameLineAmbiguous || p.conditions.Current() == model.TriUnknown || syntaxPolicyUncertain(p.request) {
+	if p.sourceAmbiguous() || p.caseAmbiguous || p.renameLineAmbiguous || p.conditions.Current() == model.TriUnknown || p.syntaxLineAmbiguous {
 		return
 	}
 	p.candidates = append(p.candidates, model.DiagnosticCandidate{At: at, Code: code, Message: message})
@@ -132,12 +147,14 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	at := model.Location{File: p.source.Path, Line: int(src.Line), Column: 1}
 	policy := requestSyntaxPolicy(p.request)
 	statement := model.ParseStatementWithPolicy(src.Text, policy)
+	p.syntaxLineAmbiguous = p.syntaxUncertainForStatement(src, src.Text, statement)
+	p.syntaxFileAmbiguous = p.syntaxFileAmbiguous || p.syntaxLineAmbiguous
 	if statement.Kind == model.StatementFunction && p.conditions.AmbiguousDepth() == 0 {
 		p.conditionalFlowUncertain = false
 		p.barrierOpen = 0
 	}
 	p.ambiguousMacro = p.sourceAmbiguous()
-	uncertainFunctionName := false
+	uncertainFunctionName := p.decodeLineAmbiguous && statement.Kind == model.StatementFunction || p.syntaxUncertainFunctionName(src, src.Text, statement)
 	line := statement.Text
 	renameDirect := p.request.renameAmbiguous && sourceHasRenameTokens(src.Text)
 	if renameDirect {
@@ -154,9 +171,18 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	}
 	p.renameLineAmbiguous = renameUncertain
 	p.caseAmbiguous = syntaxCasePolicyUncertain(p.request) && sourceCasePolicyUncertain(line, statement) || renameUncertain
+	preprocessingBefore := p.markerAmbiguous || p.renameLineAmbiguous || p.conditionalFlowUncertain || p.conditions.AmbiguousDepth() != 0
 	defer func() {
 		p.caseAmbiguous = false
 		p.renameLineAmbiguous = false
+	}()
+	defer func() {
+		if p.syntaxLineAmbiguous || syntaxCasePolicyUncertain(p.request) && sourceCasePolicyUncertain(line, statement) {
+			p.counts.runtime++
+		}
+		if preprocessingBefore || p.markerAmbiguous || p.renameLineAmbiguous || p.conditionalFlowUncertain || p.conditions.AmbiguousDepth() != 0 || p.ambiguousMacro && !p.sourceAmbiguous() {
+			p.counts.preprocessing++
+		}
 	}()
 	if line == "" {
 		return
@@ -197,7 +223,7 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	if p.erb && preprocessorApplied && p.skips.Active() && conditionalSourceBoundary(line, conditionalDirective) && p.skips.AllowsConditional(conditionalDirective, p.conditions.Depth()) {
 		p.updateConditional(line, conditionalDirective, at)
 	}
-	skipAmbiguous := p.sourceAmbiguous() || caseAmbiguous || p.conditions.Current() == model.TriUnknown
+	skipAmbiguous := p.sourceAmbiguous() || p.syntaxLineAmbiguous || caseAmbiguous || p.conditions.Current() == model.TriUnknown
 	skipDirective := directive
 	if preprocessorApplied && conditionalSourceBoundary(line, conditionalDirective) {
 		skipDirective = conditionalDirective
@@ -290,7 +316,7 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 		Statement:  statement, Policy: expressionPolicy, PolicyKnown: policyKnown,
 		Debug: p.request.Debug, OrdinalIgnoreCase: requestUsesOrdinalIgnoreCase(p.request), CommonFold: requestUsesCommonFold(p.request),
 		ExpandDeclarationNames: p.erb,
-		SyntaxPolicy:           policy, SyntaxPolicyKnown: !syntaxPolicyUncertain(p.request) && !syntaxCasePolicyUncertain(p.request),
+		SyntaxPolicy:           policy, SyntaxPolicyKnown: !p.syntaxLineAmbiguous && !caseAmbiguous,
 	}
 	if !p.erh && !p.ambiguousMacro && len(p.unknownMacros) != 0 {
 		markers := p.uncertainMacroMarkers(policy)
@@ -308,7 +334,7 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 			uncertainLine, _, _ := ExpandStatementMacros(knownLine, markers, macroContext)
 			if statement.Kind == model.StatementFunction {
 				knownName := model.ParseStatementWithPolicy(knownLine, policy).Name
-				uncertainFunctionName = model.ParseStatementWithPolicy(uncertainLine, policy).Name != knownName
+				uncertainFunctionName = uncertainFunctionName || model.ParseStatementWithPolicy(uncertainLine, policy).Name != knownName
 			}
 			line = uncertainLine
 		}
@@ -331,6 +357,9 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	if expanded {
 		statement = model.ParseStatementWithPolicy(line, policy)
 	}
+	p.syntaxLineAmbiguous = p.syntaxLineAmbiguous || p.syntaxUncertainForStatement(src, line, statement)
+	p.syntaxFileAmbiguous = p.syntaxFileAmbiguous || p.syntaxLineAmbiguous
+	uncertainFunctionName = uncertainFunctionName || p.syntaxUncertainFunctionName(src, line, statement)
 	syntaxInvalid := p.checkSyntax(statement, at) || cyclic
 	if code, message := PreprocessorErrorWithPolicy(line, statement, policy); code != "" {
 		p.add(at, code, message)
@@ -343,10 +372,45 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	}
 	if statement.Kind == model.StatementFunction {
 		invalid := model.ParseFunctionHeaderWithNamePolicy(statement.Text, model.NamePolicyForRuntime(p.request.Runtime)).Error != ""
-		if (p.ambiguousMacro || syntaxInvalid || invalid) && !uncertainFunctionName && !p.sourceAmbiguous() && !p.renameLineAmbiguous && p.conditions.Current() != model.TriUnknown {
+		if (p.ambiguousMacro || syntaxInvalid || invalid) && !uncertainFunctionName && !p.sourceAmbiguous() && !p.syntaxLineAmbiguous && !p.renameLineAmbiguous && p.conditions.Current() != model.TriUnknown {
 			p.lines[len(p.lines)-1].FunctionScopeCertain = true
 		}
 	}
+}
+
+func (p *sourcePreprocessor) syntaxUncertainForStatement(src model.LogicalLine, text string, statement model.Statement) bool {
+	if !p.request.Runtime.Loaded {
+		return false
+	}
+	if p.request.syntaxPolicyAmbiguous && strings.ContainsRune(text, '\u3000') {
+		policy := requestSyntaxPolicy(p.request)
+		policy.AllowFullWidthSpace = false
+		alternate := model.ParseStatementWithPolicy(text, policy)
+		if alternate.Kind != statement.Kind || alternate.Command != statement.Command || alternate.Name != statement.Name ||
+			alternate.Target != statement.Target || alternate.Operands != statement.Operands {
+			return true
+		}
+	}
+	if p.request.syntaxPolicyAmbiguous && expressionSyntaxCommand(statement.Command) {
+		if _, known := p.request.ExpressionPolicies[statement.Command]; !known && containsUnallowedFullWidthSpace(statement.Text) {
+			return true
+		}
+	}
+	return p.request.continuationReplacementAmbiguous && src.EndLine > src.Line ||
+		p.request.syntaxPolicyAmbiguous && p.unallowedFullWidthSpace(statement, requestSyntaxPolicy(p.request))
+}
+
+func (p *sourcePreprocessor) syntaxUncertainFunctionName(src model.LogicalLine, text string, statement model.Statement) bool {
+	if !p.syntaxLineAmbiguous || statement.Kind != model.StatementFunction {
+		return false
+	}
+	if p.request.continuationReplacementAmbiguous && src.EndLine > src.Line {
+		return true
+	}
+	policy := requestSyntaxPolicy(p.request)
+	policy.AllowFullWidthSpace = false
+	alternate := model.ParseStatementWithPolicy(text, policy)
+	return alternate.Kind != model.StatementFunction || alternate.Name != statement.Name
 }
 
 func (p *sourcePreprocessor) recordSuppressedSharp(line, directive string, at model.Location) {
@@ -440,7 +504,7 @@ func (p *sourcePreprocessor) checkSyntax(statement model.Statement, at model.Loc
 		return invalid
 	}
 	quoteBroken, delimiterError := syntaxIssues(line, printValue)
-	if !quoteBroken && delimiterError == "" && !fullWidthInvalid && expressionSyntaxCommand(statement.Command) && !syntaxPolicyUncertain(p.request) && evaluatedExpressionSyntaxInvalid(statement, p.request, policy) {
+	if !quoteBroken && delimiterError == "" && !fullWidthInvalid && expressionSyntaxCommand(statement.Command) && !p.syntaxLineAmbiguous && evaluatedExpressionSyntaxInvalid(statement, p.request, policy) {
 		p.add(at, "ERA159", "invalid token in evaluated expression")
 		invalid = true
 	}
@@ -642,18 +706,33 @@ func (p *sourcePreprocessor) define(line string, at model.Location) {
 	if !requestSyntaxPolicy(p.request).CaseSensitive {
 		name = macroNameKey(name, requestUsesOrdinalIgnoreCase(p.request), requestUsesCommonFold(p.request))
 	}
-	if p.sourceAmbiguous() && !decodedAgreement {
-		p.prepareMacroMutation(name)
+	if p.sourceAmbiguous() && !decodedAgreement || p.syntaxLineAmbiguous {
+		names := []string{name}
+		if p.syntaxLineAmbiguous && p.request.syntaxPolicyAmbiguous {
+			policy := requestSyntaxPolicy(p.request)
+			policy.AllowFullWidthSpace = false
+			if alternate, _, valid := MacroDeclarationWithPolicy(line, policy); valid {
+				if !policy.CaseSensitive {
+					alternate = macroNameKey(alternate, requestUsesOrdinalIgnoreCase(p.request), requestUsesCommonFold(p.request))
+				}
+				if alternate != name {
+					names = append(names, alternate)
+				}
+			}
+		}
+		for _, uncertain := range names {
+			p.prepareMacroMutation(uncertain)
+			if p.unknownMacros != nil {
+				p.unknownMacros[uncertain] = true
+			}
+			if p.definedMacros != nil {
+				p.definedMacros[uncertain] = true
+			}
+			if p.ambiguousDefines != nil {
+				p.ambiguousDefines[uncertain] = true
+			}
+		}
 		p.invalidateMacroUncertainty()
-		if p.unknownMacros != nil {
-			p.unknownMacros[name] = true
-		}
-		if p.definedMacros != nil {
-			p.definedMacros[name] = true
-		}
-		if p.ambiguousDefines != nil {
-			p.ambiguousDefines[name] = true
-		}
 		return
 	}
 	caseUncertain := macroCasePolicyUncertain(p.request)
@@ -752,7 +831,7 @@ func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Stateme
 	p.caseAmbiguous = caseUncertain
 	cfgCommand := p.updateConditional(line, directive, at)
 	inactive := p.conditions.Inactive(p.request.Defines)
-	skipAmbiguous := p.sourceAmbiguous() || caseUncertain || p.conditions.Current() == model.TriUnknown
+	skipAmbiguous := p.sourceAmbiguous() || p.syntaxLineAmbiguous || caseUncertain || p.conditions.Current() == model.TriUnknown
 	skip, issues := p.skips.ConsumeWithSyntax(line, directive, at, skipAmbiguous, p.conditions.Depth())
 	p.caseAmbiguous = false
 	if !skipAmbiguous {
@@ -773,7 +852,7 @@ func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Stateme
 		typedOperands: p.request.TypedOperands[directive], flowTypedOperands: p.request.FlowTypedOperands[directive],
 		expressionPolicy: p.request.ExpressionPolicies[directive], debug: p.request.Debug,
 		syntaxInvalid: syntaxInvalid,
-		formCommand:   formCommand, formAmbiguous: formAmbiguous || syntaxPolicyUncertain(p.request) || caseUncertain,
+		formCommand:   formCommand, formAmbiguous: formAmbiguous || p.syntaxLineAmbiguous || caseUncertain,
 		callExpressions:           &p.callExpressions,
 		caseSensitive:             requestSyntaxPolicy(p.request).CaseSensitive,
 		functionCaseSensitive:     requestSyntaxPolicy(p.request).CaseSensitive || requestSyntaxPolicy(p.request).CommandCaseSensitive,
@@ -783,7 +862,7 @@ func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Stateme
 		syntaxPolicy:              requestSyntaxPolicy(p.request),
 	}
 	_, context.policyKnown = p.request.ExpressionPolicies[directive]
-	context.syntaxUncertain = syntaxPolicyUncertain(p.request) || caseUncertain
+	context.syntaxUncertain = p.syntaxLineAmbiguous || caseUncertain
 	record := compactStatement(statement, context)
 	if syntaxInvalid {
 		record.Flags |= model.StatementSyntaxInvalid
@@ -812,8 +891,9 @@ func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Stateme
 	p.lines = append(p.lines, model.SourceLine{
 		Line: src.Line, EndLine: src.EndLine, Statement: statementID, CFGCommand: cfgCommand,
 		ConditionalDepth: uint32(p.conditions.AmbiguousDepth()), Analyze: analyze,
-		Ambiguous:       p.sourceAmbiguous() || p.ambiguousMacro || context.syntaxUncertain || p.conditionalFlowUncertain,
-		DeclarationFree: p.decodeLineAmbiguous && !p.source.DecodingAmbiguous && !p.source.SourceSetAmbiguous && !p.markerAmbiguous && !context.syntaxUncertain && !p.renameLineAmbiguous,
+		Ambiguous: p.sourceAmbiguous() || p.ambiguousMacro || context.syntaxUncertain || p.conditionalFlowUncertain,
+		DeclarationFree: (p.decodeLineAmbiguous && !p.source.DecodingAmbiguous && !p.source.SourceSetAmbiguous && !p.markerAmbiguous && !context.syntaxUncertain ||
+			p.syntaxLineAmbiguous && src.Line == src.EndLine && !p.sourceAmbiguous() && !p.ambiguousMacro) && !p.renameLineAmbiguous,
 	})
 	if emptyNested >= 0 {
 		for i := emptyNested; i < len(p.lines); i++ {

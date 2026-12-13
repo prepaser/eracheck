@@ -1,5 +1,10 @@
 package model
 
+import (
+	"fmt"
+	"strings"
+)
+
 type ExpressionEvaluation uint8
 
 const (
@@ -27,7 +32,26 @@ type Config struct {
 	AnalysisLevel string
 	Engine        string
 	World         string
+	Encoding      string
 	Debug         bool
 	DebugSet      bool
 	Proofs        bool
+}
+
+func NormalizeEncoding(value string) (string, error) {
+	switch name := strings.ToLower(strings.TrimSpace(value)); name {
+	case "", "auto", "utf-8", "cp932", "cp949":
+		return name, nil
+	default:
+		return "", fmt.Errorf("unknown encoding %q", value)
+	}
+}
+
+func NormalizeWorld(value string) (string, error) {
+	switch name := strings.ToLower(strings.TrimSpace(value)); name {
+	case "", "open", "closed":
+		return name, nil
+	default:
+		return "", fmt.Errorf("unknown world %q", value)
+	}
 }

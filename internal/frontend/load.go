@@ -12,6 +12,7 @@ import (
 type Request struct {
 	Root                             string
 	Engine                           string
+	Encoding                         string
 	Runtime                          RuntimeConfig
 	Rename                           model.RenameTable
 	ReservedMacroNames               map[string]bool
@@ -41,6 +42,7 @@ type Request struct {
 }
 
 type Result struct {
+	EncodingAmbiguities     int
 	projection              *projectionContext
 	Project                 model.Project
 	Candidates              []model.DiagnosticCandidate
@@ -59,7 +61,8 @@ func Load(request Request) (Result, error) { return Analyze(request) }
 
 func Analyze(request Request) (Result, error) {
 	request.Engine = runtimeEngine([]string{request.Engine})
-	runtimeFacts, err := loadRuntimeConfigFacts(request.Root, request.Engine)
+	encodingAmbiguities := make(map[string]bool)
+	runtimeFacts, err := loadRuntimeConfigFactsTracked(request.Root, request.Engine, request.Encoding, encodingAmbiguities)
 	if err != nil {
 		return Result{}, err
 	}
@@ -80,7 +83,8 @@ func Analyze(request Request) (Result, error) {
 		}
 		result.Candidates = append(result.Candidates, candidate(issue.path, "ERA000", message))
 	}
-	csvReader := newCSVSourceReader(request.Engine)
+	csvReader := newCSVSourceReader(request.Engine, request.Encoding)
+	csvReader.ambiguousSources = encodingAmbiguities
 	csvReader.debug = request.Debug
 	csvReader.variableSizeNameMatch = variableSizeNameMatch(request.Engine, request.Runtime)
 	csvReader.fullSpace = request.Runtime.SystemAllowFullSpace
@@ -125,7 +129,7 @@ func Analyze(request Request) (Result, error) {
 		} else {
 			if request.Runtime.UseRenameFile == model.TriUnknown {
 				request.renameAmbiguous = true
-				rename = loadRenameTableWithReader(request.Root, nil, newCSVSourceReader(request.Engine))
+				rename = loadRenameTableWithReader(request.Root, nil, newCSVSourceReader(request.Engine, request.Encoding))
 			} else {
 				rename = loadRenameTableWithReader(request.Root, add, csvReader)
 			}
@@ -135,7 +139,7 @@ func Analyze(request Request) (Result, error) {
 		}
 	}
 	if request.renameAmbiguous {
-		if alternatives, ok := renameAlternatives(request.Root, request.Engine, request.Runtime.UseRenameFile); ok {
+		if alternatives, ok := renameAlternatives(request.Root, request.Engine, request.Runtime.UseRenameFile, request.Encoding); ok {
 			request.renameAlternatives = alternatives
 			request.renamePartialSafe = true
 			rename = commonRenameTable(alternatives)
@@ -185,7 +189,7 @@ func Analyze(request Request) (Result, error) {
 			result.Candidates = append(result.Candidates, candidate(path, "ERA000", readErr.Error()))
 			continue
 		}
-		decoded, decodeErr := decodeScript(contents, request.Engine)
+		decoded, decodeErr := decodeScript(contents, request.Engine, request.Encoding)
 		if decodeErr != nil {
 			if collisions[path] {
 				failedCollisionKeys[preloadPathFold(filepath.Clean(path))] = true
@@ -196,32 +200,83 @@ func Analyze(request Request) (Result, error) {
 			result.Candidates = append(result.Candidates, candidate(path, "ERA001", decodeErr.Error()))
 			continue
 		}
+		if decoded.ambiguous {
+			encodingAmbiguities[filepath.Clean(path)] = true
+		}
 		if decoded.commentIssue != nil {
 			result.Candidates = append(result.Candidates, candidate(path, "ERA001", decoded.commentIssue.Error()))
 		}
 		var uncertainLines map[uint32]bool
-		if decoded.ambiguous && decoded.alternate != "" {
-			if equivalentDecodedSource(decoded.text, decoded.alternate) {
-				decoded.ambiguous = false
-			} else if strings.EqualFold(filepath.Ext(path), ".erb") {
-				uncertainLines = decodedOutputDifferences(decoded.text, decoded.alternate)
-				if uncertainLines != nil {
-					decoded.ambiguous = false
+		if decoded.ambiguous {
+			allSafe := true
+			for _, alt := range decoded.alternates {
+				if equivalentDecodedSource(decoded.text, alt) {
+					continue
 				}
+				if strings.EqualFold(filepath.Ext(path), ".erb") {
+					diff := decodedLocalDifferences(decoded.text, alt)
+					if diff != nil {
+						if uncertainLines == nil {
+							uncertainLines = make(map[uint32]bool)
+						}
+						for line := range diff {
+							uncertainLines[line] = true
+						}
+						continue
+					}
+				}
+				allSafe = false
+			}
+			if allSafe {
+				decoded.ambiguous = false
 			}
 		}
-		if decoded.ambiguous && decoded.alternate != "" && strings.EqualFold(filepath.Ext(path), ".erh") {
-			if defines := agreedDecodedDefines(decoded.text, decoded.alternate); len(defines) != 0 {
+		if decoded.ambiguous && strings.EqualFold(filepath.Ext(path), ".erh") {
+			defines := agreedDecodedDefines(decoded.text, decoded.alternates[0])
+			for _, alt := range decoded.alternates[1:] {
+				common := agreedDecodedDefines(decoded.text, alt)
+				for name, value := range defines {
+					if v, ok := common[name]; !ok || v != value {
+						delete(defines, name)
+					}
+				}
+			}
+			if len(defines) != 0 {
 				if request.agreedDecodedDefines == nil {
 					request.agreedDecodedDefines = make(map[string]map[string]string)
 				}
 				request.agreedDecodedDefines[path] = defines
 			}
 		}
+
+		var uncertainNames map[uint32][]string
+		if !decoded.ambiguous && len(uncertainLines) != 0 {
+			for i, text := range append([]string{decoded.text}, decoded.alternates...) {
+				var line uint32
+				for row := range strings.SplitSeq(text, "\n") {
+					line++
+					if !uncertainLines[line] {
+						continue
+					}
+					if name, _, ok := simpleFunctionHeader(row); ok && (i == 0 || len(uncertainNames[line]) == i) {
+						if uncertainNames == nil {
+							uncertainNames = make(map[uint32][]string)
+						}
+						uncertainNames[line] = append(uncertainNames[line], name)
+					} else {
+						delete(uncertainNames, line)
+					}
+				}
+			}
+		}
+		encodings := make([]string, len(decoded.encodings))
+		for i, encoding := range decoded.encodings {
+			encodings[i] = string(encoding)
+		}
 		id := model.FileID(len(sources) + 1)
 		sources = append(sources, model.SourceFile{
-			ID: id, Path: path, Text: decoded.text, Encoding: string(decoded.encoding),
-			DecodingAmbiguous: decoded.ambiguous, DecodingUncertainLines: uncertainLines, SourceSetAmbiguous: discovery.optionalSources[path] || discovery.incomplete || collisions[path], LoaderEffectsOpaque: opaque[path],
+			ID: id, Path: path, Text: decoded.text, Encoding: string(decoded.encoding), PossibleEncodings: encodings,
+			DecodingAmbiguous: decoded.ambiguous, DecodingUncertainLines: uncertainLines, DecodingFunctionNames: uncertainNames, SourceSetAmbiguous: discovery.optionalSources[path] || discovery.incomplete || collisions[path], LoaderEffectsOpaque: opaque[path],
 		})
 	}
 	if len(failedCollisionKeys) != 0 {
@@ -337,7 +392,8 @@ func Analyze(request Request) (Result, error) {
 			add(path, line, code, message)
 		}
 	}
-	erdReader := newCSVSourceReader(request.Engine)
+	erdReader := newCSVSourceReader(request.Engine, request.Encoding)
+	erdReader.ambiguousSources = encodingAmbiguities
 	erdReader.collectDirectories = request.inventoryOnly
 	erdReader.debug, erdReader.fullSpace = request.Debug, request.Runtime.SystemAllowFullSpace
 	erdReader.replacement, erdReader.replacementAmbiguous = request.Runtime.ReplaceContinuationBR, request.continuationReplacementAmbiguous
@@ -366,7 +422,7 @@ func Analyze(request Request) (Result, error) {
 	csvReader.reportPendingReadErrors(add)
 	result.Project = result.Project.WithLoaderFacts(model.LoaderFacts{
 		Runtime: request.Runtime, SourceOrderAmbiguous: discovery.orderAmbiguous, RepeatedSources: discovery.repeatedSources, Debug: request.Debug, RenameTable: rename, CSVNameTables: csvNames, ERDNameTables: erdNames,
-		Lazy: loadLazyManifestWithPolicy(request.Root, request.Engine, model.NamePolicyForRuntime(request.Runtime), model.NamePolicyForRuntime(request.Runtime).Match(model.NameFunctions), true), AutoConvertArguments: autoConvert,
+		Lazy: loadLazyManifestWithTracker(request.Root, request.Engine, model.NamePolicyForRuntime(request.Runtime), model.NamePolicyForRuntime(request.Runtime).Match(model.NameFunctions), true, request.Encoding, encodingAmbiguities), AutoConvertArguments: autoConvert,
 		AllowOmittedArguments: allowOmitted, VariableSizes: variableSizes, Aliases: aliases, UserTableSources: erdReader.userTableSources, UserTableSourcesUnknown: erdReader.userTableUnknown,
 		VariableSizeFacts: model.VariableSizeFacts{Bounds: bounds, Forbidden: forbidden, Unknown: unknownVariableSizes},
 		SPCharacters:      runtimeFacts.spCharacters, SearchSubdirectories: runtimeFacts.searchSubdirectories,
@@ -374,7 +430,10 @@ func Analyze(request Request) (Result, error) {
 	})
 	result.Candidates = deduplicateReadErrors(result.Candidates)
 	for _, reader := range []*csvSourceReader{csvReader, erdReader} {
-		for _, source := range reader.sources {
+		for path, source := range reader.sources {
+			if len(source.alternates) != 0 {
+				encodingAmbiguities[filepath.Clean(path)] = true
+			}
 			if source.decodeErr != nil {
 				result.IncompleteAuxiliaryData = true
 			}
@@ -383,6 +442,7 @@ func Analyze(request Request) (Result, error) {
 			result.IncompleteAuxiliaryData = true
 		}
 	}
+	result.EncodingAmbiguities = len(encodingAmbiguities)
 	if request.CollectInputs {
 		result.Inputs = auditInputFiles(request.Root, files, csvReader, erdReader)
 		if request.inventoryOnly {
@@ -450,7 +510,7 @@ func deduplicateReadErrors(candidates []model.DiagnosticCandidate) []model.Diagn
 	return out
 }
 
-func renameAlternatives(root, engine string, enabled model.TriState) ([]model.RenameTable, bool) {
+func renameAlternatives(root, engine string, enabled model.TriState, encodings ...string) ([]model.RenameTable, bool) {
 	paths, _, missing, err := caseInsensitivePathsWithAbsence(projectDir(root), filepath.Join("CSV", "_Rename.csv"))
 	if err != nil || len(paths) == 0 {
 		return nil, false
@@ -469,20 +529,22 @@ func renameAlternatives(root, engine string, enabled model.TriState) ([]model.Re
 			return nil, false
 		}
 		for _, profile := range engines {
-			decoded, err := decodeRuntimeSourceDetailed(contents, profile)
+			decoded, err := decodeRuntimeSourceDetailed(contents, profile, encodings...)
 			if err != nil {
 				return nil, false
 			}
-			table := model.RenameTable{Entries: map[string]string{}, Source: path, Legacy: profile == "emuera-1824"}
-			for _, line := range runtimeSourceLines(decoded.text) {
-				if replacement, alias, ok := renameRow(line, profile); ok {
-					if _, exists := table.Entries[alias]; !exists {
-						table.Order = append(table.Order, alias)
+			for _, text := range append([]string{decoded.text}, decoded.alternates...) {
+				table := model.RenameTable{Entries: map[string]string{}, Source: path, Legacy: profile == "emuera-1824"}
+				for _, line := range runtimeSourceLines(text) {
+					if replacement, alias, ok := renameRow(line, profile); ok {
+						if _, exists := table.Entries[alias]; !exists {
+							table.Order = append(table.Order, alias)
+						}
+						table.Entries[alias] = replacement
 					}
-					table.Entries[alias] = replacement
 				}
+				alternatives = append(alternatives, table)
 			}
-			alternatives = append(alternatives, table)
 		}
 	}
 	return alternatives, len(alternatives) != 0

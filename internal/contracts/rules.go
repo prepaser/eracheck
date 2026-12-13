@@ -96,6 +96,7 @@ func buildRuleRegistry() map[string]RuleSpec {
 		"ERA100": "Required static target is absent in a closed world.",
 		"ERA101": "Static local jump target is absent.",
 		"ERA102": "Call target kind is incompatible with the call operation.",
+		"ERA103": "Unknown command in a closed world.",
 		"ERA130": "Function-local declaration is duplicated.",
 		"ERA155": "Logical statement has an unclosed string literal.",
 		"ERA159": "Logical statement has malformed delimiters or continuation.",
@@ -116,6 +117,7 @@ func buildRuleRegistry() map[string]RuleSpec {
 		"ERA216": "Source attempts to mutate a read-only built-in variable.",
 	})
 	add(Warn, Production, runtimeReference, map[string]string{
+		"ERA104": "Unknown command in an open world.",
 		"ERA028": "Unmatched SKIPEND is ignored with a runtime warning.",
 		"ERA029": "SKIPSTART reaches file end with a runtime warning.",
 		"ERA036": "Conditional-compilation block reaches file end with a runtime warning.",
@@ -178,7 +180,7 @@ func buildRuleRegistry() map[string]RuleSpec {
 		"ERA214": "Runtime path is absolute or contains parent traversal.",
 	})
 	add(Info, Production, runtimeReference, map[string]string{
-		"ERA002": "Source depends on CP932 fallback decoding.",
+		"ERA002": "Source uses a legacy encoding.",
 		"ERA003": "Selected source set mixes encodings.",
 		"ERA162": "Expression function always uses an implicit default return.",
 		"ERA163": "Expression function can use an implicit default return.",

@@ -27,10 +27,13 @@ func evalAbstractFact(arena *flowir.Arena, id model.ExprID, view floweval.FactSt
 func factNativeFallbacks(nodes []Node) flowreport.FactNativeFallback {
 	var reasons flowreport.FactNativeFallback
 	for _, node := range nodes {
-		reasons |= factNativeBuiltinFallbacks(node)
-		reasons |= factNativeOperandFallbacks(node)
+		reasons |= factNodeFallbacks(node)
 	}
 	return reasons
+}
+
+func factNodeFallbacks(node Node) flowreport.FactNativeFallback {
+	return factNativeBuiltinFallbacks(node) | factNativeOperandFallbacks(node)
 }
 
 func factNativeBuiltinFallbacks(node Node) flowreport.FactNativeFallback {
@@ -60,9 +63,8 @@ func factNativeSupportFallback(support contracts.BuiltinSupport) flowreport.Fact
 func factNativeOperandFallbacks(node Node) flowreport.FactNativeFallback {
 	ir := CfgNodeIR(node)
 	if assignment, ok := ir.CachedAssignment(); ok {
-		target, targetOK := assignment.Target.Node()
-		value, valueOK := assignment.Value.Node()
-		if targetOK && valueOK && target.Kind == model.ExprName && (value.Kind == model.ExprInteger || value.Kind == model.ExprName) {
+		if target, ok := assignment.Target.Node(); ok && (target.Kind == model.ExprName || target.Kind == model.ExprArray) &&
+			factOperandSupported(assignment.Target) && factOperandSupported(assignment.Value) {
 			return flowreport.FactFallbackNone
 		}
 	}
@@ -520,24 +522,4 @@ func refineFactLogicalCondition(
 	}
 	out, ok = refineFactCondition(out, interner, arena, node.Right, truth, authorities...)
 	return out, true, ok
-}
-
-func pruneFactState(state *flowstate.FactState, interner *flowstate.FactInterner, liveness *AbstractLiveness, node int, indexes *[]int) {
-	if liveness == nil || node >= len(liveness.live) {
-		return
-	}
-	for len(*indexes) < len(interner.Names) {
-		index := -1
-		if base, ok := livenessFactBase(liveness.policy, interner.Name(flowstate.FactID(len(*indexes)))); ok {
-			if found, known := liveness.index[base]; known {
-				index = found
-			}
-		}
-		*indexes = append(*indexes, index)
-	}
-	for id, index := range *indexes {
-		if index >= 0 && liveness.live[node][index/64]&(uint64(1)<<(index%64)) == 0 {
-			state.Delete(flowstate.FactID(id))
-		}
-	}
 }

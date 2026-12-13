@@ -49,7 +49,7 @@ func hasFormalBindingMessage(result model.SemanticResult, code, part string) boo
 func TestPrivateVariableRuntimeNames(t *testing.T) {
 	result := analyzeFormalBindingFiles(t, map[string]string{
 		"globals.erh": "#DIM USER_GLOBAL\n",
-		"main.erb":    "@MAIN\n#DIM USER_GLOBAL\n#DIM RAND\n#DIM ABS\n#DIM ١VALUE\nRETURN\n",
+		"main.erb":    "\ufeff@MAIN\n#DIM USER_GLOBAL\n#DIM RAND\n#DIM ABS\n#DIM ١VALUE\nRETURN\n",
 	}, "emuera-em")
 	if !hasFormalBindingMessage(result, "ERA170", "already used by a global variable") {
 		t.Fatalf("missing private/global collision: %#v", result.Candidates)

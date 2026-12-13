@@ -93,6 +93,10 @@ func (loading *LoadingResult) AnalyzeBodies(bodies model.Project) model.Semantic
 		for _, function := range analyzer.result.Functions {
 			functions[analyzer.names.FunctionDefinitionOrFunction(function.Name)] = true
 		}
+		for name := range analyzer.functionNames {
+			functions[name] = true
+		}
+
 		builtins := make(map[string]bool)
 		for _, name := range contracts.CallableBuiltinsForEngine(config.Engine) {
 			builtins[name] = true
@@ -135,6 +139,12 @@ func (loading *LoadingResult) AnalyzeBodies(bodies model.Project) model.Semantic
 			}
 			analyzer.result.InvalidFunctionHeaders[candidate.At] = true
 		}
+	}
+	if globals := analyzer.symbols.ConditionalGlobals(); len(globals) != 0 {
+		analyzer.result.ConditionalGlobals = globals
+	}
+	if locals := analyzer.symbols.ConditionalLocals(); len(locals) != 0 {
+		analyzer.result.ConditionalLocals = locals
 	}
 	OrderResults(&analyzer.result)
 	return analyzer.result

@@ -44,7 +44,7 @@ func TestDecodeRuntimeSourceDistinguishesUTF8FromCP932UserDefinedCharacter(t *te
 		t.Fatalf("modern decode = %#v, %v", modern, err)
 	}
 	legacy, err := decodeRuntimeSourceDetailed(source, "emuera-1824")
-	if err != nil || legacy.text != "\ue04f\u0080\u0080" || legacy.encoding != CP932 {
+	if err != nil || legacy.text != modern.text || !legacy.ambiguous || len(legacy.alternates) == 0 || legacy.alternates[0] != "\ue04f\u0080\u0080" {
 		t.Fatalf("legacy decode = %#v, %v", legacy, err)
 	}
 	common, err := decodeRuntimeSourceDetailed(source, "common")
@@ -96,8 +96,8 @@ func TestDecodedOutputDifferencesKeepOnlyOutputLines(t *testing.T) {
 	}{
 		{"literal output", "@MAIN\nPRINTL α\nRETURN\n", "@MAIN\nPRINTL β\nRETURN\n", 2},
 		{"mixed comment", "@MAIN\n; α\nPRINTL α\nRETURN\n", "@MAIN\n; β\nPRINTL β\nRETURN\n", 3},
-		{"function name", "@USER_α\nRETURN\n", "@USER_β\nRETURN\n", 0},
-		{"expression", "PRINTV UNICODEBYTE(\"α\")\n", "PRINTV UNICODEBYTE(\"β\")\n", 0},
+		{"function name", "@USER_α\nRETURN\n", "@USER_β\nRETURN\n", 1},
+		{"expression", "PRINTV UNICODEBYTE(\"α\")\n", "PRINTV UNICODEBYTE(\"β\")\n", 1},
 		{"formatted output", "PRINTFORM {α}\n", "PRINTFORM {β}\n", 0},
 		{"rename", "PRINTL [[α]]\n", "PRINTL [[β]]\n", 0},
 		{"rename elsewhere", "@MAIN\nPRINTL α\n[[NAME]]\n", "@MAIN\nPRINTL β\n[[NAME]]\n", 0},
@@ -106,7 +106,7 @@ func TestDecodedOutputDifferencesKeepOnlyOutputLines(t *testing.T) {
 		{"source marker", ";^;PRINTL α\n", ";^;PRINTL β\n", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			lines := decodedOutputDifferences(test.first, test.second)
+			lines := decodedLocalDifferences(test.first, test.second)
 			if test.line == 0 && lines != nil || test.line != 0 && (len(lines) != 1 || !lines[test.line]) {
 				t.Fatalf("uncertain lines = %v, want %d", lines, test.line)
 			}

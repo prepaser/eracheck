@@ -64,7 +64,13 @@ func (h *runtimeCFGHooks) PreserveFacts(at int, node flowcfg.Node, before flowst
 	preserveForCounterExitState(v.nodes, at, before, after, v.effects, v.invocations, v.proof)
 }
 
-func (h *runtimeCFGHooks) ResolveForm(node flowcfg.Node, state flowstate.Reader, functionName string) (flowcall.Call, bool) {
+func (h *runtimeCFGHooks) ResolveForm(node flowcfg.Node, state flowstate.Reader, functionName string) (call flowcall.Call, resolved bool) {
+	if proof := h.verifier.proof; proof != nil && functionName != "" && flowir.IsFormCall(node.Command()) && node.TargetName() == "" && compactSummaryFormTarget(node.Operands()) {
+		at := node.Location()
+		if at.File != "" && at.Line > 0 {
+			defer func() { proof.RecordDynamicCall(at, resolved) }()
+		}
+	}
 	actuals, scratch, form := h.actuals, h.scratch, h.form
 	if node.Command() == "TRYCALLFORM" {
 		if call, ok := h.resolveFormChoices(node, state, functionName); ok {

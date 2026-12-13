@@ -61,6 +61,8 @@ type JumpReference struct {
 
 type SemanticResult struct {
 	InvalidFunctionHeaders map[Location]bool
+	ConditionalGlobals     map[string]bool
+	ConditionalLocals      map[string]map[string]bool
 	Functions              []FunctionSymbol
 	Variables              []VariableSymbol
 	Globals                []GlobalSymbol

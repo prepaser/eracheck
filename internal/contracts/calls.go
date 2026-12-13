@@ -19,11 +19,11 @@ func checkCall(call model.CallReference, closedWorld bool) []model.DiagnosticCan
 	if !call.OwnerResolved {
 		return nil
 	}
-	if !call.TargetDefined {
-		return undefinedCallIssue(call, closedWorld)
-	}
 	if call.TargetAmbiguous {
 		return nil
+	}
+	if !call.TargetDefined {
+		return undefinedCallIssue(call, closedWorld)
 	}
 	if !call.TargetDefinite {
 		return nil

@@ -1,13 +1,17 @@
 package model
 
 type SourceFile struct {
-	ID       FileID
-	Path     string
-	Text     string
-	Encoding string
+	ID                  FileID
+	Path                string
+	Text                string
+	Encoding            string
+	PossibleEncodings   []string
+	RuntimeSettingSites int
+	PreprocessingSites  int
 	// DecodingAmbiguous means common runtime decoding could change source semantics.
 	DecodingAmbiguous      bool
 	DecodingUncertainLines map[uint32]bool
+	DecodingFunctionNames  map[uint32][]string
 	// SourceSetAmbiguous means source content or presence differs across possible runtime loads; its parsed facts are uncertain.
 	SourceSetAmbiguous bool
 	// LoaderEffectsOpaque means an unobserved alternative can contain arbitrary loader-time effects.

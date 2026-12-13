@@ -16,12 +16,20 @@ Runtime configuration follows default settings → `CSV/_default.config` → `em
 
 ## Engine and world profiles
 
-`-engine` selects `common` (default), `emuera-em`, or `emuera-1824` runtime contracts. `-world open` is the default and permits unknown project-engine extensions. `-world closed` reports targets absent from the selected engine, project source, and repeatable `-builtin NAME` overrides. Methods absent from the selected runtime are also excluded from abstract evaluation and user-function summaries; in an open world they remain unknown extensions rather than inheriting another runtime's return value or effects. String evaluation also respects the runtime's culture contract. `common` and `emuera-1824` leave culture-sensitive results unknown; selecting `emuera-em` permits only results supported by its invariant-culture initialization.
+The default world is `closed` for a directory and `open` for a single file. An explicit `-world` overrides `world=` in the project configuration. A directory scan checks the selected source set, including exclusions. Select `open` when analyzing a partial directory or using unknown extensions. A failure to load a required input can invalidate absence proofs even in a closed world.
+
+In `closed`, missing required functions and unknown commands are errors. In `open`, missing external functions are allowed and unknown commands are warnings. Use repeated `-builtin NAME` options to declare known external functions or commands. Registering a name does not establish the effects of an extension.
+
+`-engine` selects `common` (default), `emuera-em`, or `emuera-1824` runtime contracts. For command recognition, `common` accepts names registered by either engine. Analysis uses only the semantics that are shared by both. Runtime name comparisons still follow the selected engine's culture and case rules.
 
 ## Project configuration
 
-For reproducible project selection, `.eracheckrc` accepts `engine=`, `world=`, `analysis-level=`, `debug=`, `exclude=`, `define=`, and `builtin=` lines. Command-line values are merged afterward and override scalar configuration. For example, `-debug=false` overrides `debug=true`; omitting `-debug` inherits the project setting. Go callers can express this override with `DebugSet: true`.
+For reproducible project selection, `.eracheckrc` accepts `engine=`, `world=`, `encoding=`, `analysis-level=`, `debug=`, `exclude=`, `define=`, and `builtin=` lines. Command-line values are merged afterward and override scalar configuration. For example, `-debug=false` overrides `debug=true`; omitting `-debug` inherits the project setting. Go callers can express this override with `DebugSet: true`.
 
 ## Encoding
 
-The default and `emuera-em` decoding policy accepts UTF-8 (with or without BOM), UTF-16 with BOM, and CP932/Shift_JIS fallback. `emuera-1824` uses CP932 for BOM-less non-ASCII runtime source, configuration, and CSV files; a Unicode BOM still takes precedence. `common` may inspect both decoding policies, but publishes encoding-sensitive semantic facts only when both runtimes agree; when the same bytes can decode differently, those facts remain unknown. Encoding metadata can still be reported. Source discovery accepts `.erb` / `.erh` case-insensitively.
+A UTF-8, UTF-16LE or UTF-16BE BOM selects that decoder, even with an explicit encoding. For BOM-less input the default `-encoding auto` tries UTF-8, CP932 and CP949 independently for each file, including runtime settings, CSV, ERD, aliases and lazy-loading data. Identical text is analyzed once. When alternatives disagree, the analyzer keeps common facts and withholds affected findings. If no decoder accepts the input, the loader reports an encoding failure. Engine selection does not break ties.
+
+Set `encoding=utf-8`, `encoding=cp932` or `encoding=cp949` in `.eracheckrc` to select one decoder for BOM-less files. The project options file itself uses UTF-8. The command line takes precedence, including `-encoding auto` to clear a configured choice.
+
+When present, `analysis.withheld` reports the number of files with different valid decodings (`encoding`), logical lines affected by runtime settings or preprocessing (`runtimeSettings` and `preprocessing`), and unresolved dynamic call sites attempted by flow analysis (`dynamicCalls`). Each category counts a site once, and categories can overlap. These counts do not measure the number of missed errors. Missing source and auxiliary inputs still use `incompleteSources` and `incompleteAuxiliaryData`.

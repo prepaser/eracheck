@@ -2,6 +2,9 @@ package cfg
 
 import (
 	"fmt"
+	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
+	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
+	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 
 	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
@@ -80,3 +83,56 @@ func shadowOverlayStateBackend(
 }
 
 func stateBackendNode(source string) Node { return testCFGNode(source) }
+
+func propagateAbstractCFGFactWithOptions(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.Env, effects map[string]flowcall.Summary, invocations map[flowir.Location][]flowcall.SummaryInvocation, options AbstractCFGPropagationOptions) []flowvalue.Env {
+	runner := nativeFactCFG{
+		propagation: newAbstractCFGPropagation(nodes, edges, effects, invocations, options),
+		facts:       newFactCFGStates(len(nodes), flowstate.NewFactInterner()),
+		forceMap:    true,
+	}
+	return runner.Run(initial).Borrowed()
+}
+
+func propagateAbstractCFGMapWithOptions(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.Env, effects map[string]flowcall.Summary, invocations map[flowir.Location][]flowcall.SummaryInvocation, options AbstractCFGPropagationOptions) []flowvalue.Env {
+	context := newAbstractCFGMapContext(nodes, edges, effects, invocations, options)
+	in := context.initialState(initial)
+	if len(in) != 0 {
+		widening := FactWideningTracker{journal: context.journal}
+		runPropagationWorklist([]int{0}, nil, func(i int, work []int) []int {
+			return propagateAbstractCFGMapNode(context, &widening, in, work, i)
+		})
+	}
+	return in
+}
+
+func propagateAbstractCFGSmallTableWithOptions(
+	nodes []Node,
+	edges []flowgraph.EdgeSet,
+	initial flowvalue.Env,
+	effects map[string]flowcall.Summary,
+	invocations map[flowir.Location][]flowcall.SummaryInvocation,
+	options AbstractCFGPropagationOptions,
+) States {
+	runner := newSmallCFG(newAbstractCFGPropagation(nodes, edges, effects, invocations, options))
+	table, promote := runner.Run(initial)
+	if promote {
+		panic("forced small state exceeded its budget")
+	}
+	return table
+}
+
+func propagateAbstractCFGOverlayTableWithOptions(
+	nodes []Node,
+	edges []flowgraph.EdgeSet,
+	initial flowvalue.Env,
+	effects map[string]flowcall.Summary,
+	invocations map[flowir.Location][]flowcall.SummaryInvocation,
+	options AbstractCFGPropagationOptions,
+) States {
+	runner := newOverlayCFG(newAbstractCFGPropagation(nodes, edges, effects, invocations, options))
+	table, promote := runner.Run(initial)
+	if promote {
+		panic("forced overlay state exceeded its budget")
+	}
+	return table
+}

@@ -354,3 +354,49 @@ func TestOutcomeVerifierUsesDiscoveredSymlinkSources(t *testing.T) {
 		t.Fatal("excluded source was accepted")
 	}
 }
+
+func TestOutcomeVerifierUsesReplayEncodingAndChecksConfiguration(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "main.erb")
+	raw := []byte("@MAIN\n;\x81\x41\nRETURN\n")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	verifier, err := NewOutcomeVerifier(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = verifier.Close() })
+	var outcomes []OutcomeRecord
+	for _, encoding := range []string{"cp949", "cp932"} {
+		options := model.Config{Engine: "emuera-em", World: "closed", Encoding: encoding}
+		resolved, err := frontend.ResolveConfig(root, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, _, err := frontend.DecodeForEngineWithEncoding(raw, options.Engine, options.Encoding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outcome := makeOutcome(t, root, path, fmt.Sprintf("%x", sha256.Sum256([]byte(decoded))))
+		outcome.Engine = options.Engine
+		outcome.Replay = model.NewAuditReplayContext(options, resolved)
+		outcomes = append(outcomes, outcome)
+		if err := verifier.Verify(outcome); err != nil {
+			t.Fatalf("%s: %v", encoding, err)
+		}
+	}
+	if outcomes[0].SourceSHA == outcomes[1].SourceSHA {
+		t.Fatal("fixture did not distinguish encodings")
+	}
+	forged := outcomes[0]
+	forged.Replay = model.NewAuditReplayContext(model.Config{Engine: "emuera-em", World: "open", Encoding: "cp949"}, model.Config{})
+	if err := verifier.Verify(forged); err == nil {
+		t.Fatal("changed replay world and digest accepted")
+	}
+	forged = outcomes[0]
+	forged.Replay = model.NewAuditReplayContext(model.Config{Engine: "emuera-em", World: "closed", Encoding: "cp932"}, model.Config{})
+	if err := verifier.Verify(forged); err == nil {
+		t.Fatal("changed replay encoding and digest accepted")
+	}
+}

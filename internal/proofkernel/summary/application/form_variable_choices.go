@@ -168,22 +168,26 @@ func VerifyFormVariableCandidates(authority *graph.CFGAuthority, owner, statemen
 				return nil, false
 			}
 			if names.Equal(policy.NameVariables, lhs.Symbol(), variable) {
-				if op != "'=" || rhs.Kind() != syntax.String {
+				if op != "'=" {
 					return nil, false
 				}
-				target, valid := names.Normalize(policy.NameFunctions, rhs.Symbol())
-				if !valid || target == "" {
+				choices, conditions, valid := formLiteralChoices(rhs, names)
+				if !valid || !formChoiceConditions(authority, function, owner, conditions) {
 					return nil, false
 				}
-				idx := slices.Index(targets, target)
-				if idx < 0 {
-					if len(targets) == 64 {
-						return nil, false
+				var mask uint64
+				for _, target := range choices {
+					idx := slices.Index(targets, target)
+					if idx < 0 {
+						if len(targets) == 64 {
+							return nil, false
+						}
+						idx = len(targets)
+						targets = append(targets, target)
 					}
-					idx = len(targets)
-					targets = append(targets, target)
+					mask |= uint64(1) << idx
 				}
-				state.unknown, state.targets = false, uint64(1)<<idx
+				state.unknown, state.targets = false, mask
 			} else if op == "=" && rhs.Kind() == syntax.Integer {
 				if !formVariableSimpleScalar(function, lhs.Symbol(), "#DIM") {
 					return nil, false

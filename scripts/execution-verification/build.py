@@ -28,7 +28,7 @@ def main():
         if args.backend == "map":
             body = "return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendMap}"
         else:
-            body = "fallback := factNativeFallbacks(nodes); if fallback == flowreport.FactFallbackNone { return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendFact} }; return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendFactMaterialized, fallback: fallback}"
+            body = "return sharedBackend(nodes)"
         edits["internal/flow/internal/cfg/abstract.go"] = (anchor, anchor + "\nif true { " + body + " }")
     with tempfile.TemporaryDirectory(prefix="eracheck-build-") as tmp:
         replacements = {}
@@ -38,7 +38,13 @@ def main():
             if data.count(old) != 1:
                 raise SystemExit(f"expected exactly one overlay anchor in {source}: {old}")
             dest = Path(tmp) / source.name
-            dest.write_text(data.replace(old, new, 1))
+            data = data.replace(old, new, 1)
+            if args.backend == "map" and source.name == "abstract.go":
+                guard = "func preferFacts(nodes, width int) bool {"
+                if data.count(guard) != 1:
+                    raise SystemExit("expected one dynamic promotion guard")
+                data = data.replace(guard, guard + "\nif true { return false }", 1)
+            dest.write_text(data)
             replacements[str(source)] = str(dest)
         overlay = Path(tmp) / "overlay.json"
         overlay.write_text(json.dumps({"Replace": replacements}))

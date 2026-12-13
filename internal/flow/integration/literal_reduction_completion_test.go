@@ -163,8 +163,8 @@ func TestArrayKeywordBeforeLiteralDivision(t *testing.T) {
 				{`(0?USER_A:USER_KEY#0)+1/0`, true},
 				{`(0?USER_A:USER_KNOWN#0)+1/0`, false},
 				{`(0?USER_A:USER_MISSING#0)+1/0`, false},
-				{`(0?USER_A:@"{STRLEN("text")}"#0)+1/0`, false},
-				{`1/0+(0?USER_A:@"{STRLEN("text")}"#0)`, true},
+				{`(0?USER_A:@"{STRLENS("text")}"#0)+1/0`, false},
+				{`1/0+(0?USER_A:@"{STRLENS("text")}"#0)`, true},
 			}
 			source := []string{"@SYSTEM_TITLE", "#DIMS USER_KEY", `#DIMS CONST USER_KNOWN = "known"`, `#DIMS CONST USER_MISSING = "missing"`}
 			for _, test := range cases {

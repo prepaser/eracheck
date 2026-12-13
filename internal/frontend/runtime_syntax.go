@@ -32,6 +32,14 @@ func syntaxPolicyUncertain(request Request) bool {
 	return request.syntaxPolicyAmbiguous || request.continuationReplacementAmbiguous
 }
 
+func syntaxLinePolicyUncertain(request Request, text string, joined bool) bool {
+	if !request.Runtime.Loaded {
+		return false
+	}
+	return request.syntaxPolicyAmbiguous && strings.ContainsRune(text, '\u3000') ||
+		request.continuationReplacementAmbiguous && joined
+}
+
 func syntaxCasePolicyUncertain(request Request) bool {
 	if !request.Runtime.Loaded {
 		return false

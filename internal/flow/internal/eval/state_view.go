@@ -261,19 +261,21 @@ func (v FactStateView) LookupFact(key flowstate.FactKey) (flowvalue.Value, bool)
 }
 
 func (v FactStateView) RangeFacts(yield func(flowstate.FactKey, flowvalue.Value) bool) {
-	seen := make(map[string]struct{}, len(v.Interner.Names))
-	for id := flowstate.FactID(1); int(id) < len(v.Interner.Names); id++ {
+	snapshot := *v.State
+	more := true
+	snapshot.Range(func(id flowstate.FactID, value flowvalue.Value) bool {
 		name := v.Interner.Name(id)
-		if value, found := v.State.Get(id); found {
-			seen[name] = struct{}{}
-			if !yield(flowstate.NewFactKey(flowvalue.StateFactName(v.NamePolicy, name)), value) {
-				return
-			}
-		}
+		more = yield(flowstate.NewFactKey(flowvalue.StateFactName(v.NamePolicy, name)), value)
+		return more
+	})
+	if !more {
+		return
 	}
 	for name, value := range v.Interner.Immutable {
-		if _, ok := seen[name]; ok {
-			continue
+		if id, exists := v.Interner.Ids[name]; exists {
+			if _, shadowed := snapshot.Get(id); shadowed {
+				continue
+			}
 		}
 		if !yield(flowstate.NewFactKey(flowvalue.StateFactName(v.NamePolicy, name)), value) {
 			return
@@ -304,20 +306,22 @@ func (v FactStateView) InvalidateFactFamily(family flowstate.FactFamily) {
 }
 
 func (v FactStateView) InvalidateFactPrefix(prefix string) {
-	for id := flowstate.FactID(1); int(id) < len(v.Interner.Names); id++ {
+	v.State.Range(func(id flowstate.FactID, _ flowvalue.Value) bool {
 		name := v.Interner.Name(id)
 		if strings.HasPrefix(name, prefix) && !flowvalue.ImmutableAbstractName(name) {
 			v.State.Delete(id)
 		}
-	}
+		return true
+	})
 }
 
 func (v FactStateView) ClearMutableFacts() {
-	for id := flowstate.FactID(1); int(id) < len(v.Interner.Names); id++ {
+	v.State.Range(func(id flowstate.FactID, _ flowvalue.Value) bool {
 		if !flowvalue.ImmutableAbstractName(v.Interner.Name(id)) {
 			v.State.Delete(id)
 		}
-	}
+		return true
+	})
 }
 
 func (v FactStateView) CloneAbstractState() flowstate.State {

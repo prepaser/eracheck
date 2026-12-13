@@ -93,14 +93,14 @@ func TestLazyManifestResolvesRelativeSourcePaths(t *testing.T) {
 
 func TestReadDecodedFileUsesRuntimeEngine(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lazyloading.cfg")
-	if err := os.WriteFile(path, []byte("あ"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("α"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := readDecodedFile(path); err != nil || got != "あ" {
+	if got, err := readDecodedFile(path); err != nil || got != "α" {
 		t.Fatalf("common lazy decode = %q, %v", got, err)
 	}
-	if _, err := readDecodedFile(path, "emuera-1824"); err == nil {
-		t.Fatal("emuera-1824 accepted UTF-8 lazy manifest text as CP932")
+	if _, ambiguous, err := readDecodedFileDetailed(path, "emuera-1824"); err != nil || !ambiguous {
+		t.Fatalf("expected ambiguous decode: ambiguous=%t err=%v", ambiguous, err)
 	}
 }
 
@@ -170,7 +170,7 @@ func TestLazyManifestUsesOrdinalFunctionNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := model.NamePolicy{Variables: model.NameMatchFold, Functions: model.NameMatchFold, Labels: model.NameMatchFold, OrdinalIgnoreCase: true, Configured: true}
-	manifest := loadLazyManifestWithPolicy(root, "emuera-em", policy, model.NameMatchFold, true)
+	manifest := loadLazyManifestWithPolicy(root, "emuera-em", policy, model.NameMatchFold, true, "utf-8")
 	if _, ok := manifest.Resolve("Xſ", provider, provider); !ok {
 		t.Fatalf("ordinal lazy function did not resolve: %#v", manifest)
 	}
@@ -195,7 +195,7 @@ func TestLazyManifestKeepsAmbiguousCommonNamesUnproven(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := model.NamePolicy{Variables: model.NameMatchFold, Functions: model.NameMatchFold, Labels: model.NameMatchFold, CommonFold: true, Configured: true}
-	manifest := loadLazyManifestWithPolicy(root, "emuera-em", policy, model.NameMatchFold, true)
+	manifest := loadLazyManifestWithPolicy(root, "emuera-em", policy, model.NameMatchFold, true, "utf-8")
 	if len(manifest.Problems) != 0 || len(manifest.Providers) != 1 {
 		t.Fatalf("ambiguous common lazy manifest = %#v", manifest)
 	}
@@ -247,5 +247,17 @@ func TestLazyManifestRejectsCaseCollidingConfigFiles(t *testing.T) {
 	manifest := loadLazyManifest(root)
 	if len(manifest.Providers) != 0 || len(manifest.Problems) != 1 {
 		t.Fatalf("case-colliding lazy config = %#v", manifest)
+	}
+}
+
+func TestLazyManifestRetainsSharedRowsAcrossEncodings(t *testing.T) {
+	root := t.TempDir()
+	writeFrontendFile(t, filepath.Join(root, "lazyloading.cfg"), ".\n")
+	writeFrontendFile(t, filepath.Join(root, "lazyloading.dat"), "TARGET\tmain.erb\nα\tother.erb\n")
+	writeFrontendFile(t, filepath.Join(root, "ERB", "main.erb"), "@TARGET\n")
+	manifest := loadLazyManifestWithEngine(root, "emuera-em", model.NameMatchFold)
+	path := filepath.Join(root, "ERB", "main.erb")
+	if _, ok := manifest.Resolve("TARGET", path, path); !ok {
+		t.Fatalf("common row lost: %#v", manifest)
 	}
 }

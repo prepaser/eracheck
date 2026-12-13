@@ -2,6 +2,7 @@ package symbols
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -10,6 +11,42 @@ import (
 // BindNameTable applies declaration bounds and preserves source-level
 // duplicate/ambiguity evidence for reverse lookups.
 func BindNameTable(table model.NameTable, variable string, bound int) (model.NameTable, []model.DiagnosticCandidate) {
+	if table.CommonDecoded && !table.Ambiguous {
+		boundTable := table
+		boundTable.Size = bound
+		boundTable.Names = make(map[string]int)
+		boundTable.Indices = make(map[int]string)
+		boundTable.AmbiguousIndices = make(map[int]bool)
+		for name, index := range table.Names {
+			if index >= 0 && index < bound {
+				boundTable.Names[name] = index
+			}
+		}
+		for index, name := range table.Indices {
+			if index >= 0 && index < bound {
+				boundTable.Indices[index] = name
+			}
+		}
+		for index := range table.AmbiguousIndices {
+			if index >= 0 && index < bound {
+				boundTable.AmbiguousIndices[index] = true
+			}
+		}
+		boundTable.Rows = nil
+		boundTable.Candidates = slices.DeleteFunc(slices.Clone(table.Candidates), func(candidate model.DiagnosticCandidate) bool {
+			return slices.Contains(table.DuplicateCandidates, candidate)
+		})
+		boundTable.DuplicateCandidates = nil
+		boundTable.DuplicateIndexCandidates = nil
+		for _, row := range table.Rows {
+			if row.Index < 0 || row.Index >= bound {
+				boundTable.Candidates = append(boundTable.Candidates, model.DiagnosticCandidate{At: model.Location{File: row.Source, Line: row.Line, Column: 1}, Code: "ERA158", Message: fmt.Sprintf("name table index %d is outside %s size %d", row.Index, variable, bound)})
+				continue
+			}
+			boundTable.Rows = append(boundTable.Rows, row)
+		}
+		return boundTable, boundTable.Candidates
+	}
 	boundTable := table
 	boundTable.Size = bound
 	boundTable.Rows = make([]model.NameTableRow, 0, len(table.Rows))

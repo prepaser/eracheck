@@ -6,7 +6,7 @@ Run commands from the repository root.
 
 Use Go 1.26.10 or newer, as specified in [go.mod](../go.mod). The check scripts also use Git, Bash, and `rg`. Install `staticcheck` for source checks.
 
-The build embeds [the CP932 table](../internal/frontend/cp932.bin) directly. To regenerate it, run `python3 scripts/gen-cp932.py` with Python's standard library. Each of the 60 lead bytes has 188 little-endian 16-bit entries in ascending trail-byte order. Zero marks an undefined pair.
+The build embeds the CP932 and CP949 lookup tables directly. Run `python3 scripts/gen-codepages.py` to regenerate them using Python's standard codecs. Entries are little-endian 16-bit code points in ascending lead and trail byte order. Zero marks an undefined pair. Normal Go builds require no generator or external modules.
 
 ```sh
 go build -o eracheck .
@@ -89,7 +89,7 @@ Proof caches reuse immutable source views, declaration indexes and resource pref
 
 ## Checks
 
-The [accuracy harness](../scripts/accuracy/README.md) checks diagnostics on paired synthetic inputs and optional runtime method probes.
+The [accuracy harness](../scripts/accuracy/README.md) checks paired synthetic inputs and optional runtime method probes. It also compares two binaries on a user-supplied external project, including their resource usage and detection of controlled edits. Keep the report, labels and inputs outside the repository.
 
 Use [scripts/check.sh](../scripts/check.sh) to select the appropriate scope:
 

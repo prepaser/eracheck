@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/prepaser/eracheck/internal/auditevidence"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -690,5 +692,49 @@ func TestAuditRejectsNewRuntimeInputPath(t *testing.T) {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("input %s created, stat error %v", name, err)
 		}
+	}
+}
+
+func TestAuditCLIReplaysExplicitEncodingAndWorld(t *testing.T) {
+	for _, single := range []bool{false, true} {
+		t.Run(fmt.Sprintf("file-%t", single), func(t *testing.T) {
+			root := t.TempDir()
+			source := filepath.Join(root, "main.erb")
+			data := []byte("@MAIN\n;\x81\x41\n#DIM USER_X\nSKIPDISP 0\nUSER_X=0\nPRINTV 1/USER_X\nRETURN\n")
+			if err := os.WriteFile(source, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			target, world := root, "closed"
+			if single {
+				target, world = source, "open"
+			}
+			destination := t.TempDir()
+			proof := filepath.Join(destination, "outcomes.jsonl")
+			var stdout, stderr bytes.Buffer
+			status := run([]string{"-evidence", filepath.Join(destination, "evidence.jsonl"), "-proof-outcome-evidence", proof, "-verify-source", "-engine", "emuera-em", "-world", world, "-encoding", "cp949", target}, &stdout, &stderr)
+			if status != 0 {
+				t.Fatalf("audit failed (%d): %s", status, stderr.String())
+			}
+			file, err := os.Open(proof)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = file.Close() })
+			var outcome auditevidence.OutcomeRecord
+			if err := json.NewDecoder(file).Decode(&outcome); err != nil {
+				t.Fatal(err)
+			}
+			if outcome.Replay == nil || outcome.Replay.Encoding != "cp949" || outcome.Replay.World != world {
+				t.Fatalf("unexpected replay context: %+v", outcome.Replay)
+			}
+			if err := verifyOutcomeFile(proof, target); err != nil {
+				t.Fatal(err)
+			}
+			stdout.Reset()
+			stderr.Reset()
+			if status := run([]string{"-verify-outcomes", proof, "-encoding", "cp932", target}, &stdout, &stderr); status == 0 {
+				t.Fatal("verification accepted an overriding encoding")
+			}
+		})
 	}
 }
