@@ -12,7 +12,9 @@
 
 ## Quick Start
 
-Requires Go 1.26.10 or newer.
+Download a prebuilt binary for Windows, macOS, or Linux from [GitHub Releases](https://github.com/prepaser/eracheck/releases).
+
+Building from source requires Go 1.26.10 or newer.
 
 ```sh
 git clone https://github.com/prepaser/eracheck.git
