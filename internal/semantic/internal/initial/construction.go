@@ -669,19 +669,11 @@ func (w *constructionWalker) invalidOperator(store *model.ExprStore, node model.
 		return w.syntaxType(store, node.Left) == constructionString
 	case model.ExprBinary:
 		left, right := w.syntaxType(store, node.Left), w.syntaxType(store, node.Right)
-		if left == constructionUntyped || right == constructionUntyped || left == constructionNumber && right == constructionNumber {
+		if left == constructionUntyped || right == constructionUntyped {
 			return false
 		}
-		op := store.Symbol(node.Symbol())
-		if left != right {
-			return op != "*"
-		}
-		switch op {
-		case "+", "==", "!=", "<>", "<", "<=", ">", ">=":
-			return false
-		default:
-			return true
-		}
+		_, valid := contracts.BinaryType(store.Symbol(node.Symbol()), left == constructionString, right == constructionString)
+		return !valid
 	case model.ExprConditional:
 		condition := w.syntaxType(store, node.Left)
 		left, right := w.syntaxType(store, node.Right), w.syntaxType(store, node.Third)
@@ -711,15 +703,12 @@ func (w *constructionWalker) syntaxType(store *model.ExprStore, id model.ExprID)
 		if left == constructionUntyped || right == constructionUntyped {
 			return constructionUntyped
 		}
-		op := store.Symbol(node.Symbol())
-		if left == constructionString || right == constructionString {
-			if op == "+" && left == right || op == "*" && left != right {
-				return constructionString
-			}
-			if left == right && (op == "==" || op == "!=" || op == "<>" || op == "<" || op == "<=" || op == ">" || op == ">=") {
-				return constructionNumber
-			}
+		result, valid := contracts.BinaryType(store.Symbol(node.Symbol()), left == constructionString, right == constructionString)
+		if !valid {
 			return constructionUntyped
+		}
+		if result {
+			return constructionString
 		}
 		return constructionNumber
 	case model.ExprConditional:
@@ -1099,10 +1088,11 @@ func (w *constructionWalker) binary(store *model.ExprStore, node model.ExprNode,
 		return constructionTerm{}
 	}
 	op := store.Symbol(node.Symbol())
+	resultString, valid := contracts.BinaryType(op, terms[0].typeOf == constructionString, terms[1].typeOf == constructionString)
+	if !valid {
+		return constructionTerm{}
+	}
 	if terms[0].typeOf != terms[1].typeOf {
-		if op != "*" {
-			return constructionTerm{}
-		}
 		number, text := terms[0], terms[1]
 		if terms[1].typeOf == constructionNumber {
 			number, text = terms[1], terms[0]
@@ -1110,28 +1100,25 @@ func (w *constructionWalker) binary(store *model.ExprStore, node model.ExprNode,
 		if !number.known {
 			return constructionTerm{}
 		}
-		if number.value < 0 || number.value >= 10000 {
+		if number.value < 0 || number.value >= contracts.StringRepeatLimit {
 			return constructionTerm{form: constructionFault}
 		}
 		if number.value == 0 {
 			return constructionTerm{form: constructionSingle, typeOf: constructionString, textKnown: true}
 		}
-		if !text.textKnown || len(text.text) > (1<<20)/number.value {
+		if !text.textKnown || len(text.text) > contracts.FoldedStringLimit/number.value {
 			return constructionTerm{form: constructionSingle, typeOf: constructionString}
 		}
 		return constructionTerm{form: constructionSingle, typeOf: constructionString, text: strings.Repeat(text.text, number.value), textKnown: true}
 	}
 	if terms[0].typeOf == constructionString {
-		if op == "+" {
+		if resultString {
 			if terms[0].textKnown && terms[1].textKnown {
 				return constructionTerm{form: constructionSingle, typeOf: constructionString, text: terms[0].text + terms[1].text, textKnown: true}
 			}
 			return constructionTerm{form: constructionSingle, typeOf: constructionString}
 		}
-		if op == "==" || op == "!=" || op == "<>" || op == "<" || op == "<=" || op == ">" || op == ">=" {
-			return constructionTerm{form: constructionSingle, typeOf: constructionNumber}
-		}
-		return constructionTerm{}
+		return constructionTerm{form: constructionSingle, typeOf: constructionNumber}
 	}
 	if (op == "/" || op == "%") && (!terms[1].known || terms[1].value == -1 && !terms[0].known) {
 		return constructionTerm{}

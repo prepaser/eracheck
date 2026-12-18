@@ -12,7 +12,7 @@ type callExecution struct {
 	excluded bool
 }
 
-func markExcludedCalls(statement model.Statement, context statementCompactContext, calls []expressionCallSyntax, records []model.ExpressionCallRecord) {
+func markExcludedCalls(statement model.Statement, context statementCompactContext, calls []expressionCallSyntax, records []model.ExpressionCallRecord, assignment model.AssignmentParts) {
 	if !strings.ContainsAny(statement.Text, "&|?") {
 		return
 	}
@@ -21,7 +21,7 @@ func markExcludedCalls(statement model.Statement, context statementCompactContex
 		scratch := model.NewExprStore()
 		store = &scratch
 	}
-	for _, span := range evaluatedOperandSpansWithSyntaxPolicy(statement, context.expressionPolicy, context.policyKnown, context.debug, context.syntaxPolicy) {
+	for _, span := range evaluatedOperandSpansWithAssignment(statement, context.expressionPolicy, context.policyKnown, context.debug, context.syntaxPolicy, assignment) {
 		indexes := callsInSpan(calls, span)
 		if len(indexes) == 0 {
 			continue
@@ -152,7 +152,7 @@ func literalBinaryValue(op string, left, right int64) (int64, bool) {
 	switch op {
 	case "==":
 		return booleanInteger(left == right), true
-	case "!=", "<>":
+	case "!=":
 		return booleanInteger(left != right), true
 	case "<":
 		return booleanInteger(left < right), true

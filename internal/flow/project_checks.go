@@ -11,6 +11,7 @@ import (
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 	pkclaims "github.com/prepaser/eracheck/internal/proofkernel/claims"
 	proofloop "github.com/prepaser/eracheck/internal/proofkernel/loop"
+	"github.com/prepaser/eracheck/internal/proofpolicy"
 
 	"fmt"
 	"path/filepath"
@@ -92,7 +93,7 @@ func analyzeLoadedProjectSelectedWithTiming(
 		}
 		return &projectIR{result: result, options: options}, err
 	}
-	activeBuiltins, err := builtinProfile(options, flowir.ProofNamePolicy(loaded.LoaderFacts().Runtime))
+	activeBuiltins, err := builtinProfile(options, proofpolicy.Names(loaded.LoaderFacts().Runtime))
 	if err != nil {
 		return nil, err
 	}
@@ -114,8 +115,8 @@ func analyzeLoadedProjectSelectedWithTiming(
 		root:               root,
 		options:            options,
 		runtime:            loaderFacts.Runtime,
-		namePolicy:         flowir.ProofNamePolicy(loaderFacts.Runtime),
-		syntaxPolicy:       flowir.ProofSyntaxPolicy(loaderFacts.Runtime, loaderFacts.Debug),
+		namePolicy:         proofpolicy.Names(loaderFacts.Runtime),
+		syntaxPolicy:       proofpolicy.Syntax(loaderFacts.Runtime, loaderFacts.Debug),
 		result:             r,
 		files:              loaded.Files(),
 		cfgReportFunctions: functions,
@@ -123,7 +124,7 @@ func analyzeLoadedProjectSelectedWithTiming(
 		sourcesIncomplete:  !loaded.SourcesComplete() || loaded.SourceSetAmbiguous(),
 		sources:            map[string]flowir.Source{},
 		functions:          map[string]flowir.Function{},
-		sourceView:         flowir.NewModelStatementView(modelReader, loadedSources, flowir.ProofNamePolicy(loaderFacts.Runtime)).WithCompleteStringArrayEvidence(loaded.SourcesComplete() && !loaded.SourceSetAmbiguous()),
+		sourceView:         flowir.NewModelStatementView(modelReader, loadedSources, proofpolicy.Names(loaderFacts.Runtime)).WithCompleteStringArrayEvidence(loaded.SourcesComplete() && !loaded.SourceSetAmbiguous()),
 		macros:             loaded.MacroView(),
 		csvNameTables:      loaderFacts.CSVNameTables,
 		erdNameTables:      loaderFacts.ERDNameTables,

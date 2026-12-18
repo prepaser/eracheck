@@ -134,20 +134,12 @@ func QuotedState(character rune, escaped bool) (bool, bool) {
 }
 
 func (c *tokenCursor) punctuationToken(at, size int) (string, bool) {
-	if at+1 < len(c.source) && doubleOperator(c.source[at:at+2]) {
+	if at+1 < len(c.source) && runtimelex.ExpressionPair(c.source[at:at+2]) {
 		c.token, c.next, c.ready = c.source[at:at+2], at+2, true
 		return c.token, true
 	}
 	c.token, c.next, c.ready = c.source[at:at+size], at+size, true
 	return c.token, true
-}
-
-func doubleOperator(value string) bool {
-	switch value {
-	case "==", "!=", "<=", ">=", "&&", "||", "^^", "!&", "!|", "<<", ">>", "<>", "++", "--":
-		return true
-	}
-	return false
 }
 
 func tokenEnd(source string, start int, syntax policy.SyntaxPolicy) int {

@@ -245,7 +245,7 @@ func TestVerifyConditionExhaustsFiniteDomain(t *testing.T) {
 }
 
 func TestConditionOperatorNormalization(t *testing.T) {
-	for source, want := range map[string]string{"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "==", "<>": "==", "?": ""} {
+	for source, want := range map[string]string{"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "==", "?": ""} {
 		if got := invertedComparison(source); got != want {
 			t.Errorf("invertedComparison(%q) = %q", source, got)
 		}

@@ -245,23 +245,11 @@ func (a *projectAnalyzer) checkOperatorExpression(source string, at model.Locati
 				return false, false, "", 0
 			}
 			op := store.Symbol(node.Symbol())
-			if kinds[0] != kinds[1] {
-				if op == "*" {
-					return true, true, "", 0
-				}
+			result, valid := contracts.BinaryType(op, kinds[0], kinds[1])
+			if !valid {
 				return false, false, op, id
 			}
-			if kinds[0] {
-				switch op {
-				case "+":
-					return true, true, "", 0
-				case "==", "!=", "<>", "<", "<=", ">", ">=":
-					return false, true, "", 0
-				default:
-					return false, false, op, id
-				}
-			}
-			return false, true, "", 0
+			return result, true, "", 0
 		case model.ExprConditional:
 			if known[0] && kinds[0] || known[1] && known[2] && kinds[1] != kinds[2] {
 				return false, false, "?", id

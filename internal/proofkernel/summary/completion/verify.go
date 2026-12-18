@@ -6,6 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	"github.com/prepaser/eracheck/internal/proofkernel/value"
@@ -144,13 +145,8 @@ func (v *Verifier) operation(f Function, op Operation) bool {
 		if !writable(f, a.Target) || !v.expression(f, a.Target, nil) && !writableGlobal(f, a.Target) || !v.expression(f, a.Value, nil) {
 			return false
 		}
-		if a.Operator == "=" || a.Operator == "<<=" || a.Operator == ">>=" {
-			return true
-		}
-		if len(a.Operator) != 2 || a.Operator[1] != '=' || !strings.ContainsRune("+-*/%&|^", rune(a.Operator[0])) {
-			return false
-		}
-		return a.Operator[0] != '/' && a.Operator[0] != '%' || divisionSafe(a.Target, a.Value, f.Policy)
+		plan := contracts.AssignmentFor(a.Operator)
+		return plan.Accepts(false, false) && (!contracts.BinaryFor(plan.Binary).DivisorFirst || divisionSafe(a.Target, a.Value, f.Policy))
 	}
 	cmd := key(op.Command)
 	if cmd == "FOR" {
@@ -295,7 +291,7 @@ func divisionSafe(left, right syntax.Ref, names policy.NamePolicy) bool {
 }
 func binaryOperator(s string) bool {
 	switch s {
-	case "+", "-", "*", "/", "%", "==", "!=", "<>", "<", "<=", ">", ">=", "&&", "||", "^^", "!&", "!|", "&", "|", "^", "<<", ">>":
+	case "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "^^", "!&", "!|", "&", "|", "^", "<<", ">>":
 		return true
 	}
 	return false

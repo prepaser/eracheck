@@ -124,15 +124,30 @@ func evaluateStateEffects(context StateTransfer) flowexecution.Outcome {
 		invocations = RuntimeInvocations(ir, invocations, initial, effects)
 	}
 	statementMutation := StatementHasStateMutation(ir) && !DeferredColumnNamesSelector(ir, initial)
+	readOnlyForm := statementMutation && plan.Call == contracts.CallForm && readOnlyConditionalForm(ir, initial)
+	statementMutation = statementMutation && !readOnlyForm
 	mixedInvocationMutation := !rawFormatted && len(invocations) != 0 && statementMutation
-	var prepared [1]flowvalue.Value
+	var prepared [2]flowvalue.Value
 	var evaluated []flowvalue.Value
 	if len(invocations) != 0 && !mixedInvocationMutation {
 		if value, ok := PrepareInvocationAssignment(ir, initial); ok {
-			prepared[0], evaluated = value, prepared[:]
+			prepared[0], evaluated = value, prepared[:1]
 		}
 		if value, ok := prepareGlobalIncrementReturn(ir, initial, effects, invocations, runtime); ok {
-			prepared[0], evaluated = value, prepared[:]
+			prepared[0], evaluated = value, prepared[:1]
+		}
+	}
+	if len(evaluated) != 0 {
+		if assignment, ok := ir.CachedAssignment(); ok {
+			binary := contracts.AssignmentFor(assignment.Operator).Binary
+			if binary != "" && !contracts.BinaryFor(binary).DivisorFirst && !compoundConstFastPath(assignment, binary) {
+				target := assignment.Target
+				if !target.Parsed || ExpressionHasStateMutation(target.Arena, target.Expression) || ExpressionHasUnsafeCall(target.Arena, target.Expression, initial) {
+					return flowexecution.Outcome{InvalidateMutable: true}
+				}
+				prepared[1] = EvalAbstractReaderID(target.Arena, target.Expression, initial)
+				evaluated = prepared[:2]
+			}
 		}
 	}
 	if plan.Uncertain && !plan.ConditionalPresence {
@@ -184,7 +199,7 @@ func evaluateStateEffects(context StateTransfer) flowexecution.Outcome {
 	var expressionValues []evaluatedExpressionValue
 	if plan.Operation == contracts.OpCase {
 		evaluateMutableCase(ir, state, &outcome, context.CaseSelection)
-	} else {
+	} else if !readOnlyForm {
 		expressionValues = evaluateMutableStatementExpressions(ir, state, &outcome, &FormattedCallContext{Statement: ir, Effects: effects, Invocations: invocations, Runtime: runtime})
 	}
 	if outcome.Stops() || outcome.InvalidateMutable {
@@ -238,6 +253,28 @@ func evaluateStateEffects(context StateTransfer) flowexecution.Outcome {
 	}
 	transferAssignmentState(ir, state, runtime, &outcome, evaluated...)
 	return outcome
+}
+
+func readOnlyConditionalForm(ir flowir.Statement, state flowstate.Reader) bool {
+	target, parts, args, ok := ir.CachedFormTarget()
+	if !ok || !flowir.ValidStructuredFormCall(target, ir.Statement().Command) {
+		return false
+	}
+	for _, part := range parts {
+		if part.Expression == 0 {
+			continue
+		}
+		operand, found := ir.Model.Reader.Operand(part.Expression)
+		if !found || !operand.Parsed() || ExpressionHasStateMutation(ir.Model.Arena, operand.Expr) || ExpressionHasUnsafeCall(ir.Model.Arena, operand.Expr, state) {
+			return false
+		}
+	}
+	readOnly := true
+	args.Each(func(arg flowir.OperandIR) bool {
+		readOnly = arg.Parsed && !ExpressionHasStateMutation(arg.Arena, arg.Expression) && !ExpressionHasUnsafeCall(arg.Arena, arg.Expression, state)
+		return readOnly
+	})
+	return readOnly
 }
 
 func transferMutatingCallAssignment(ir flowir.Statement, state flowstate.Editor, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, runtime *flowcertificate.SourceAuthorities) bool {

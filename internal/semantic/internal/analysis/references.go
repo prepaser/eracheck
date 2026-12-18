@@ -105,14 +105,12 @@ func Key(value string) string {
 }
 
 func (a *projectAnalyzer) reference(source model.SourceFile, record model.StatementRecord, statement model.Statement, at model.Location) {
-	if statement.Command == "FUNC" {
-		a.tryListReference(source, record, at)
+	if statement.Command == "FUNC" || isFormCall(statement.Command) || isFormJump(statement.Command) {
+		a.formReference(source.IR, record, statement.Command, at)
+		return
 	}
 	if isStaticCall(statement.Command) {
 		a.staticCallReference(source.IR, record, statement, at)
-	}
-	if isFormCall(statement.Command) {
-		a.formCallReference(source.IR, record, statement.Command, at)
 	}
 	if isStaticJump(statement.Command) {
 		if statement.Target == "" {
@@ -123,16 +121,6 @@ func (a *projectAnalyzer) reference(source model.SourceFile, record model.Statem
 			Optional: strings.HasPrefix(statement.Command, "TRY"),
 		})
 		a.jumpBodies = append(a.jumpBodies, a.currentBody())
-	}
-	if isFormJump(statement.Command) {
-		form, typed := statementFormTarget(source.IR, record)
-		if target, ok := a.resolveTypedFormTarget(source.IR, form); typed && ok {
-			a.result.Jumps = append(a.result.Jumps, model.JumpReference{
-				At: at, Function: a.function, Target: target,
-				Optional: strings.HasPrefix(statement.Command, "TRY"),
-			})
-			a.jumpBodies = append(a.jumpBodies, a.currentBody())
-		}
 	}
 }
 
@@ -164,51 +152,29 @@ func (a *projectAnalyzer) staticCallReference(reader model.IRReader, record mode
 	})
 }
 
-func (a *projectAnalyzer) formCallReference(reader model.IRReader, record model.StatementRecord, command string, at model.Location) {
+func (a *projectAnalyzer) formReference(reader model.IRReader, record model.StatementRecord, command string, at model.Location) {
 	target, ok := statementFormTarget(reader, record)
-	if !ok {
+	if !ok || !target.Complete || target.Ambiguous {
 		return
 	}
-	name, exact := a.resolveTypedFormTarget(reader, target)
-	if target.Ambiguous {
-		return
-	}
-	if exact {
-		operands := reader.Operands(target.Arguments)
-		arguments := make([]model.Argument, len(operands))
-		for i, operand := range operands {
-			arguments[i] = a.argument(reader.Text(operand.Text))
+	for _, part := range reader.FormParts(target.Parts) {
+		if part.Expression == 0 {
+			continue
 		}
-		a.result.Calls = append(a.result.Calls, model.CallReference{
-			At: at, Owner: a.function, Op: command, Target: name,
-			Operands: target.Arguments, ArgumentCount: len(arguments), Arguments: arguments,
-			Optional: target.Optional, TargetExpression: target.Operation == model.FormOperationCallF,
-		})
-	}
-	if prefix := formTargetPrefix(reader, target); prefix != "" {
-		if _, exact := a.resolveTypedFormTarget(reader, target); !exact {
-			a.addFormReference(model.FormReference{At: at, Owner: a.function, Prefix: prefix, Operation: target.Operation})
+		operand, ok := reader.Operand(part.Expression)
+		if !ok || !operand.Parsed() {
+			return
+		}
+		if str, known := a.expressionReaderValueType(reader, operand.Expr); known && str == part.Numeric {
+			a.result.Candidates = append(a.result.Candidates, model.DiagnosticCandidate{At: at, Code: "ERA159", Message: "formatted expression has the wrong value type"})
+			return
 		}
 	}
-}
-
-func (a *projectAnalyzer) addFormReference(reference model.FormReference) {
-	a.result.Forms = append(a.result.Forms, reference)
-	a.formBodies = append(a.formBodies, a.currentBody())
-}
-
-func (a *projectAnalyzer) tryListReference(source model.SourceFile, record model.StatementRecord, at model.Location) {
-	target, ok := statementFormTarget(source.IR, record)
-	if !ok {
-		return
-	}
-	name, exact := a.resolveTypedFormTarget(source.IR, target)
-	if target.Ambiguous {
-		return
-	}
-	if !exact {
-		if prefix := formTargetPrefix(source.IR, target); prefix != "" {
-			a.addFormReference(model.FormReference{At: at, Owner: a.function, Prefix: prefix, Operation: target.Operation})
+	name, prefix := a.resolveFormTarget(reader, record)
+	if name == "" {
+		if prefix != "" && (target.Operation != model.FormOperationGoto || command == "FUNC") {
+			a.result.Forms = append(a.result.Forms, model.FormReference{At: at, Owner: a.function, Prefix: prefix, Operation: target.Operation})
+			a.formBodies = append(a.formBodies, a.currentBody())
 		}
 		return
 	}
@@ -219,23 +185,25 @@ func (a *projectAnalyzer) tryListReference(source model.SourceFile, record model
 		a.jumpBodies = append(a.jumpBodies, a.currentBody())
 		return
 	}
-	op := ""
-	switch target.Operation {
-	case model.FormOperationCall:
-		op = "TRYCALL"
-	case model.FormOperationJump:
-		op = "TRYJUMP"
-	default:
-		return
+	if command == "FUNC" {
+		switch target.Operation {
+		case model.FormOperationCall:
+			command = "TRYCALL"
+		case model.FormOperationJump:
+			command = "TRYJUMP"
+		default:
+			return
+		}
 	}
-	operands := source.IR.Operands(target.Arguments)
+	operands := reader.Operands(target.Arguments)
 	arguments := make([]model.Argument, len(operands))
 	for i, operand := range operands {
-		arguments[i] = a.argument(source.IR.Text(operand.Text))
+		arguments[i] = a.argument(reader.Text(operand.Text))
 	}
 	a.result.Calls = append(a.result.Calls, model.CallReference{
-		At: at, Owner: a.function, Op: op, Target: name, Operands: target.Arguments,
-		ArgumentCount: len(arguments), Arguments: arguments, Optional: true,
+		At: at, Owner: a.function, Op: command, Target: name,
+		Operands: target.Arguments, ArgumentCount: len(arguments), Arguments: arguments,
+		Optional: target.Optional, TargetExpression: target.Operation == model.FormOperationCallF,
 	})
 }
 
@@ -305,6 +273,9 @@ func (a *projectAnalyzer) resolveCallReference(call *model.CallReference) {
 	call.TargetDefined, call.TargetDefinite, call.TargetAmbiguous = false, false, false
 	call.ParameterCount, call.HasSignature = 0, false
 	a.resolveCallOwner(call)
+	if call.Target != model.TrimSyntaxSpace(call.Target, model.DefaultSyntaxPolicy()) {
+		return
+	}
 	index, ok := a.functionIndex(call.Target)
 	if !ok {
 		call.TargetAmbiguous = a.unresolvedTargetMayExist(call.Target)

@@ -7,6 +7,7 @@ import (
 
 	proofcfg "github.com/prepaser/eracheck/internal/proofkernel/cfg"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
+	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
 )
 
 func sourceForBounds(start, end, step int) (int, int, bool) {
@@ -48,12 +49,15 @@ func sourceIsAssignment(source string) bool {
 	if source == "" || strings.HasPrefix(source, ";") || strings.HasPrefix(source, "#") || strings.HasPrefix(source, "@") {
 		return false
 	}
+	if _, _, _, ok := syntax.AssignmentParts(source, defaultSyntaxPolicy()); ok {
+		return true
+	}
 	state := sourceAssignmentState{}
 	for index := 0; index < len(source); index++ {
 		if state.skip(source[index]) {
 			continue
 		}
-		if sourceAssignmentOperatorAt(source, index) {
+		if index+1 < len(source) && (source[index:index+2] == "++" || source[index:index+2] == "--") {
 			return true
 		}
 	}
@@ -99,23 +103,6 @@ func (s *sourceAssignmentState) consumeQuoted(character byte) {
 	}
 }
 
-func sourceAssignmentOperatorAt(source string, at int) bool {
-	if at+1 < len(source) && (source[at:at+2] == "++" || source[at:at+2] == "--") {
-		return true
-	}
-	return sourcePlainAssignmentAt(source, at)
-}
-
-func sourcePlainAssignmentAt(source string, at int) bool {
-	if source[at] != '=' {
-		return false
-	}
-	if at > 0 && strings.ContainsRune("!<>=", rune(source[at-1])) {
-		return false
-	}
-	return at+1 == len(source) || source[at+1] != '='
-}
-
 func sourceBodyCommandWithPolicy(source string, syntax SyntaxPolicy) string {
 	source = trimSyntaxSpace(source, syntax)
 	if source == "" || strings.HasPrefix(source, ";") || strings.HasPrefix(source, "#") || strings.HasPrefix(source, "@") {
@@ -137,19 +124,11 @@ func sourceBodyCommandWithPolicy(source string, syntax SyntaxPolicy) string {
 }
 
 func sourceWritesCounter(source, counter string, policies ...NamePolicy) bool {
-	source = strings.TrimSpace(source)
 	policy := defaultNamePolicy()
 	if len(policies) != 0 {
 		policy = policies[0]
 	}
-	if len(source) < len(counter) || !policy.Equal(NameVariables, source[:len(counter)], counter) {
-		return false
-	}
-	rest := strings.TrimSpace(source[len(counter):])
-	if rest == "" || rest[0] == ':' || rest[0] == '(' || rest[0] == '[' {
-		return false
-	}
-	return strings.HasPrefix(rest, "=") || strings.HasPrefix(rest, "+=") || strings.HasPrefix(rest, "-=") || strings.HasPrefix(rest, "++") || strings.HasPrefix(rest, "--")
+	return syntax.AssignmentWritesName(source, counter, policy, defaultSyntaxPolicy())
 }
 
 var sourceStraightForCommands = map[string]struct {
@@ -157,7 +136,7 @@ var sourceStraightForCommands = map[string]struct {
 
 func sourceStraightForStatement(source, counter string) bool {
 	if sourceIsAssignment(source) {
-		return !sourceWritesCounter(source, counter)
+		return !sourceContainsCounterMutation(source, counter)
 	}
 	_, allowed := sourceStraightForCommands[sourceBodyCommandWithPolicy(source, defaultSyntaxPolicy())]
 	return allowed

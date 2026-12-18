@@ -33,6 +33,7 @@ import (
 )
 
 type abstractIndexCheckConfig struct {
+	authority             *runtimeFactLineageVerifier
 	outcomes              *executionOutcomes
 	result                *WorkResult
 	nodes                 []flowcfg.Node
@@ -47,8 +48,6 @@ type abstractIndexCheckConfig struct {
 	namePolicy            pkpolicy.NamePolicy
 	verifyReachable       func(int) bool
 	available             map[string]bool
-	closedProfile         bool
-	hooks                 flowcfg.Hooks
 	skipDisplay           []flowcfg.SkipDisplayState
 	reportedOrderedArrays map[model.StatementID]bool
 }
@@ -79,8 +78,8 @@ func checkAbstractIndexes(config abstractIndexCheckConfig, compoundTargetReads m
 		var seen []arrayIndexIdentity
 		sequential := cloneSequentialDiagnosticState(state)
 		prepareRepeatDiagnosticState(node, sequential)
-		operands := cfgNodeExpressionOperandsForState(node, state, config.invocations, config.available, config.closedProfile, config.runtimeProof, config.hooks)
-		context := abstractCheckContext{result: config.result, outcomes: config.outcomes, runtimeProof: config.runtimeProof, nodes: config.nodes, edges: config.edges, states: config.states, initial: config.initial, effects: config.effects, invocations: config.invocations, functionName: config.functionName, namePolicy: config.namePolicy, dataTableOptionsCache: dataTableCache}
+		context := abstractCheckContext{authority: config.authority, result: config.result, outcomes: config.outcomes, runtimeProof: config.runtimeProof, nodes: config.nodes, edges: config.edges, states: config.states, initial: config.initial, effects: config.effects, invocations: config.invocations, functionName: config.functionName, namePolicy: config.namePolicy, dataTableOptionsCache: dataTableCache, available: config.available}
+		operands := context.expressionOperands(i, node, state)
 		if node.Command() == "FOR" && context.ordinaryConstructionZero(node, cfgNodeAllOperands(node), state) {
 			continue
 		}
@@ -139,20 +138,19 @@ func checkAbstractIndexes(config abstractIndexCheckConfig, compoundTargetReads m
 	}
 }
 
-func cfgNodeExpressionOperandsForState(
-	node flowcfg.Node,
-	state flowstate.Reader,
-	invocations map[flowir.Location][]flowcall.SummaryInvocation,
-	available map[string]bool,
-	closedProfile bool,
-	runtime *flowcertificate.SourceAuthorities,
-	hooks flowcfg.Hooks,
-) []flowir.OperandIR {
+func (c abstractCheckContext) expressionOperands(at int, node flowcfg.Node, state flowstate.Reader) []flowir.OperandIR {
+	if rejected, _ := c.callRuntimeRejected(at, node, state); rejected {
+		if node.Plan().Call == contracts.CallForm {
+			target, _ := c.formTargetRuntimeOperands(at, node, state)
+			return target
+		}
+		return nil
+	}
 	var operands []flowir.OperandIR
 	emitter := cfgOperandEmitter{visit: func(operand flowir.OperandIR) {
 		operands = append(operands, operand)
 	}}
-	for _, operand := range cfgNodeEvaluatedOperandsForState(node, state, invocations, available, closedProfile, runtime, hooks) {
+	for _, operand := range c.evaluatedOperands(at, node, state) {
 		if operand.Parsed {
 			emitter.Record(flowir.ExprRef{Arena: operand.Arena, ID: operand.Expression})
 		}

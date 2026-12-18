@@ -51,6 +51,12 @@ func abstractAssignmentReaderStateIR(
 		if name == "" {
 			return "", "", op, assignment.Value, false
 		}
+		if target, character, known := flowstate.CharacterScalarTarget(state.Reader, name); character {
+			if !known || characterSlotUnavailable(state.Reader, target) {
+				return "", target, op, assignment.Value, true
+			}
+			return target, flowvalue.AbstractArrayPrefix + name + ":", op, assignment.Value, true
+		}
 		if _, declared := flowstate.DeclaredCharacterArrayRank(state.Reader, name); declared {
 			return "", flowvalue.AbstractArrayPrefix + name + ":", op, assignment.Value, true
 		}
@@ -64,7 +70,7 @@ func abstractAssignmentReaderStateIR(
 		prefix := flowvalue.AbstractArrayPrefix + base + ":"
 		state.NamePolicy = policy
 		name, ok := AbstractArrayNaturalKeyStateID(assignment.Target.Arena, node, state)
-		if !ok {
+		if !ok || characterSlotUnavailable(state.Reader, name) {
 			return "", prefix, op, assignment.Value, true
 		}
 		return name, prefix, op, assignment.Value, true
@@ -105,7 +111,14 @@ func AbstractArrayNaturalKeyStateID(arena *flowir.Arena, node model.ExprNode, st
 	name.WriteString(base)
 	var number [32]byte
 	known := true
-	if rank, declared := flowstate.DeclaredCharacterArrayRank(state.Reader, base); declared {
+	rank, declared := flowstate.DeclaredCharacterArrayRank(state.Reader, base)
+	if !declared {
+		rank, _ = pkexpr.RuntimeCharacterVariableRankWithPolicy(base, state.Policy())
+	}
+	if rank > 0 && int(node.Count) == rank && flowstate.ImplicitCharacterTargetDisabled(state.Reader) {
+		known = false
+	}
+	if declared {
 		if rank < 1 || int(node.Count) != rank && int(node.Count) != rank+1 {
 			return "", false
 		}
@@ -131,6 +144,12 @@ func AbstractArrayNaturalKeyStateID(arena *flowir.Arena, node model.ExprNode, st
 		}
 		name.WriteByte(':')
 		name.Write(strconv.AppendInt(number[:0], int64(value.Min), 10))
+	}
+	if !declared && rank > 0 && int(node.Count) == rank && state.Reader != nil {
+		selector, found := state.Reader.LookupFact(flowstate.NewFactKey("TARGET"))
+		if found && selector.IsConstant() && characterIndexUnavailable(state.Reader, selector.Min) {
+			known = false
+		}
 	}
 	return name.String(), known
 }
@@ -867,7 +886,7 @@ func broadMethodCommand(command string) bool { return broadMethodCommands[flowir
 func methodResultCommand(command string) bool { return methodResultCommands[flowir.Key(command)] }
 
 func clearAbstractVariableState(out flowstate.Editor, name string) {
-	flowstate.DeleteAbstractWriteFact(out, name)
+	out.DeleteFact(flowstate.NewFactKey(name))
 	out.InvalidateFactPrefix(flowvalue.AbstractArrayPrefix + name + ":")
 }
 

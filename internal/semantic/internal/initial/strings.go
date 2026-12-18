@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
 	"github.com/prepaser/eracheck/internal/semantic/internal/expr"
 	"github.com/prepaser/eracheck/internal/semantic/internal/symbols"
@@ -163,7 +164,7 @@ func (e *Engine) constantStringExpressionWithConstants(source string, scope symb
 						continue
 					}
 					count := expr.EvaluateID(store, pair[1], constantsFor(scope), e.host.Policy().Variable, e.host.ResolveLoaderInteger)
-					if !count.Known || count.Fault != "" || count.Value < 0 || count.Value >= 10000 || count.Value != 0 && len(text) > (1<<20)/count.Value {
+					if !count.Known || count.Fault != "" || count.Value < 0 || count.Value >= contracts.StringRepeatLimit || count.Value != 0 && len(text) > contracts.FoldedStringLimit/count.Value {
 						return "", false
 					}
 					return strings.Repeat(text, count.Value), true

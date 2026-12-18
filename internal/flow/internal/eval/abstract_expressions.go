@@ -114,6 +114,13 @@ func evalAbstractName(arena *flowir.Arena, node model.ExprNode, state Context) f
 	if _, declared := flowstate.DeclaredCharacterArrayRank(state.Reader, name); declared {
 		return flowvalue.Unknown()
 	}
+	if target, character, known := flowstate.CharacterScalarTarget(state.Reader, name); character {
+		if !known || characterSlotUnavailable(state.Reader, target) {
+			return flowvalue.Unknown()
+		}
+		value, _ := state.Reader.LookupFact(flowstate.NewFactKey(target))
+		return value
+	}
 	if value, _ := flowstate.LookupAbstractWriteFact(state.Reader, name); value.Tracked() {
 		return value
 	}
@@ -133,6 +140,9 @@ func evalAbstractArray(arena *flowir.Arena, node model.ExprNode, state Context) 
 	}
 	name, ok := abstractArrayKeyStateID(arena, node, state)
 	if !ok {
+		return flowvalue.Unknown()
+	}
+	if characterSlotUnavailable(state.Reader, name) {
 		return flowvalue.Unknown()
 	}
 	value, _ := flowstate.LookupAbstractWriteFact(state.Reader, name)
@@ -514,7 +524,7 @@ func impossibleBuiltinStringComparisonStateID(
 ) (flowvalue.Value, bool) {
 	op := arena.SymbolValue(node.Symbol())
 	equal := op == "=="
-	if !equal && op != "!=" && op != "<>" {
+	if !equal && op != "!=" {
 		return flowvalue.Unknown(), false
 	}
 	left, right := arena.NodeAt(node.Left), arena.NodeAt(node.Right)

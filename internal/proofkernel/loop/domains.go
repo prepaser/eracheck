@@ -263,7 +263,7 @@ func forExecutionFlagRelationIntervals(operator string, constant int, resolver *
 		switch operator {
 		case "==":
 			return value == constant
-		case "!=", "<>":
+		case "!=":
 			return value != constant
 		case "<":
 			return value < constant
@@ -316,7 +316,7 @@ func forExecutionFlagBooleanDomains(expr syntax.Ref, resolver *forExecutionGateR
 		switch operator {
 		case "==":
 			return value == constant
-		case "!=", "<>":
+		case "!=":
 			return value != constant
 		case "<":
 			return value < constant
@@ -387,7 +387,7 @@ func returnRegionValueCompare(v val.Value, operator string, other val.Value) (bo
 		switch operator {
 		case "==":
 			return v.Text == other.Text, true
-		case "!=", "<>":
+		case "!=":
 			return v.Text != other.Text, true
 		default:
 			return false, false
@@ -399,7 +399,7 @@ func returnRegionValueCompare(v val.Value, operator string, other val.Value) (bo
 	switch operator {
 	case "==":
 		return v.Min == other.Min, true
-	case "!=", "<>":
+	case "!=":
 		return v.Min != other.Min, true
 	case "<":
 		return v.Min < other.Min, true
@@ -416,7 +416,7 @@ func returnRegionValueCompare(v val.Value, operator string, other val.Value) (bo
 
 func isForExecutionRelation(operator string) bool {
 	switch operator {
-	case "==", "!=", "<>", "<", "<=", ">", ">=":
+	case "==", "!=", "<", "<=", ">", ">=":
 		return true
 	default:
 		return false

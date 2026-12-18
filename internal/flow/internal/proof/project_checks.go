@@ -35,7 +35,7 @@ func AddCandidates(result *WorkResult, candidates []model.DiagnosticCandidate) {
 	for _, existing := range result.Diagnostics[result.candidateIndexed:] {
 		at := model.Location{File: existing.File, Line: existing.Line, Column: existing.Column}
 		switch existing.Code {
-		case "ERA100":
+		case "ERA100", "ERA202":
 			result.candidateLocations[at] = true
 		case "ERA176":
 			result.candidateSeen[candidateDiagnosticKey{at: at, message: existing.Message}] = true
@@ -52,7 +52,7 @@ func AddCandidates(result *WorkResult, candidates []model.DiagnosticCandidate) {
 				continue
 			}
 			result.candidateSeen[key] = true
-		} else if candidate.Code == "ERA100" {
+		} else if candidate.Code == "ERA100" || candidate.Code == "ERA202" {
 			result.candidateLocations[candidate.At] = true
 		}
 		rule, ok := contracts.Rule(candidate.Code)

@@ -25,7 +25,7 @@ func AuthenticatedSummaryFormSeed(node flowcfg.Node, invocation flowcall.Summary
 	}
 	id, target, _, _, ok := ir.CachedFormTargetIdentity()
 	if !ok || seed.Statement != model.StatementID(ir.Index()) || seed.TargetID != id ||
-		!target.Complete || target.Ambiguous || target.Operation != seed.Operation ||
+		!target.Complete || target.Ambiguous || target.Structured || target.Operation != seed.Operation ||
 		target.Optional != invocation.Optional {
 		return nil
 	}

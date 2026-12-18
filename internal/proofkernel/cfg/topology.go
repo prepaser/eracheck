@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
+	pkform "github.com/prepaser/eracheck/internal/proofkernel/form"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	"github.com/prepaser/eracheck/internal/proofkernel/value"
@@ -20,6 +21,9 @@ type TopologyOptions struct {
 	Profile              value.EngineProfile
 	Available            map[string]bool
 	FunctionAvailability func(string) (present, known bool)
+	LabelVariable        pkform.Variable
+	IntegerCall          func(string, []int) (int, bool)
+	RuntimeCall          func(string, int) bool
 	// SourceMethod must be bound to the verified source.
 	SourceMethod        func(string) (isMethod, known bool)
 	NonReturning        map[string]bool
@@ -38,12 +42,12 @@ func Build(nodes []Node, options TopologyOptions) *Graph {
 	}
 	skip := cloneEdges(edges)
 	labels := nodeLabels(nodes, options.NamePolicy)
-	applyTopology(nodes, edges, labels, options)
+	bindings := applyTopology(nodes, edges, labels, options)
 	structured := structuredOptions{
 		available: options.Available, nonReturning: options.NonReturning,
 		closed: options.Closed, unknownTryFallbacks: options.UnknownTryFallbacks,
 		namePolicy: options.NamePolicy, syntaxPolicy: options.SyntaxPolicy,
-		functionAvailability: options.FunctionAvailability, labels: labels,
+		functionAvailability: options.FunctionAvailability, labels: labels, catchBindings: bindings,
 	}
 	applyStructured(nodes, edges, structured)
 	applyStructured(nodes, skip, structured)
@@ -188,10 +192,35 @@ func cloneEdges(edges []edgeSet) []edgeSet {
 	return result
 }
 
-func applyTopology(nodes []Node, edges []edgeSet, labels labelIndex, options TopologyOptions) {
+func applyTopology(nodes []Node, edges []edgeSet, labels labelIndex, options TopologyOptions) map[int]pkform.Binding {
+	var catches map[int]pkform.Binding
 	for index, node := range nodes {
-		applyTopologyNode(&edges[index], node, labels, options)
+		switch node.Command {
+		case "GOTO", "GOTOFORM", "TRYGOTO", "TRYGOTOFORM", "TRYCGOTO", "TRYCGOTOFORM":
+			binding := pkform.Binding{Target: node.Target, Lookup: pkform.Static}
+			if strings.HasSuffix(node.Command, "FORM") {
+				binding = pkform.Resolver{Names: options.NamePolicy, Tokens: options.SyntaxPolicy, Variable: options.LabelVariable, IntegerCall: options.IntegerCall, RuntimeCall: options.RuntimeCall}.Resolve(node.Operand)
+				if node.DynamicTarget && !binding.Exact() {
+					binding = pkform.Binding{Target: node.Target, Lookup: binding.Lookup}
+				}
+			}
+			if tryCGoto(node.Command) {
+				if catches == nil {
+					catches = make(map[int]pkform.Binding)
+				}
+				catches[index] = binding
+			}
+			var targets edgeSet
+			next, handler := addJumpTargets(&targets, binding, labels, options.NamePolicy)
+			if node.Command == "GOTO" || node.Command == "GOTOFORM" || !tryCGoto(node.Command) && !next && !handler {
+				edges[index].clear()
+			}
+			edges[index].addAll(targets.list())
+		default:
+			applyTopologyNode(&edges[index], node, options)
+		}
 	}
+	return catches
 }
 
 type labelPosition struct {
@@ -235,7 +264,7 @@ func nodeLabels(nodes []Node, names policy.NamePolicy) labelIndex {
 	return labels
 }
 
-func applyTopologyNode(edges *edgeSet, node Node, labels labelIndex, options TopologyOptions) {
+func applyTopologyNode(edges *edgeSet, node Node, options TopologyOptions) {
 	if topologyStopsForProfile(node, options.Profile) {
 		edges.clear()
 		return
@@ -245,25 +274,17 @@ func applyTopologyNode(edges *edgeSet, node Node, labels labelIndex, options Top
 		edges.add(0)
 		return
 	}
-	if node.Command == "GOTO" || node.Command == "GOTOFORM" {
-		edges.clear()
-		addTopologyTarget(edges, node, labels, options.NamePolicy)
-		return
-	}
 	if node.Command == "TRYJUMP" || node.Command == "TRYJUMPFORM" {
-		if target, ok := options.NamePolicy.Normalize(policy.NameFunctions, node.Target); ok && functionAvailable(target, options) {
+		if target, ok := options.NamePolicy.NormalizeLiteral(policy.NameFunctions, node.Target); ok && functionAvailable(target, options) {
 			edges.clear()
 		}
-		return
-	}
-	if node.Command == "TRYGOTO" || node.Command == "TRYGOTOFORM" {
-		addOptionalTopologyTarget(edges, node, labels, options.NamePolicy)
-	} else if node.Command == "TRYCGOTO" || node.Command == "TRYCGOTOFORM" {
-		addTopologyTarget(edges, node, labels, options.NamePolicy)
 	}
 }
 
 func functionAvailable(target string, options TopologyOptions) bool {
+	if syntax.TrimSpace(target, policy.DefaultSyntaxPolicy()) != target {
+		return false
+	}
 	if options.FunctionAvailability != nil {
 		present, known := options.FunctionAvailability(target)
 		return known && present
@@ -313,26 +334,6 @@ func topologyStopsForProfile(node Node, profile value.EngineProfile) bool {
 	}
 	_, ok := contracts.VerifierCommandContract(node.Command, profile, arity)
 	return ok
-}
-
-func addTopologyTarget(edges *edgeSet, node Node, labels labelIndex, names policy.NamePolicy) {
-	if strings.HasSuffix(node.Command, "FORM") && node.Target == "" {
-		addLabels(edges, labels)
-		return
-	}
-	addPossibleLabels(edges, labels, node.Target, names)
-}
-
-func addOptionalTopologyTarget(edges *edgeSet, node Node, labels labelIndex, names policy.NamePolicy) {
-	if strings.HasSuffix(node.Command, "FORM") && node.Target == "" {
-		addLabels(edges, labels)
-		return
-	}
-	var possible edgeSet
-	if addPossibleLabels(&possible, labels, node.Target, names) {
-		edges.clear()
-	}
-	edges.addAll(possible.list())
 }
 
 func addPossibleLabels(edges *edgeSet, labels labelIndex, target string, names policy.NamePolicy) bool {
@@ -397,6 +398,7 @@ type structuredOptions struct {
 	namePolicy           policy.NamePolicy
 	syntaxPolicy         policy.SyntaxPolicy
 	functionAvailability func(string) (bool, bool)
+	catchBindings        map[int]pkform.Binding
 	sourceMethod         func(string) (bool, bool)
 }
 
@@ -908,7 +910,7 @@ func selectCaseEffects(nodes []Node, cases []int) bool {
 		first, ok := cursor.Pop()
 		if ok && strings.EqualFold(first, "IS") {
 			operator, found := cursor.Pop()
-			if found && !slices.Contains([]string{"=", "==", "!=", "<>", "<", "<=", ">", ">="}, operator) {
+			if found && !slices.Contains([]string{"=", "==", "!=", "<", "<=", ">", ">="}, operator) {
 				return true
 			}
 		}
@@ -1154,7 +1156,7 @@ func CaseSelectLiteralTypeMismatch(selection, source string, names policy.NamePo
 			}
 			if node.Kind == syntax.Binary {
 				switch ref.Symbol() {
-				case "-", "*", "/", "%", "<<", ">>", "&", "|", "^", "==", "!=", "<>", "<", "<=", ">", ">=":
+				case "-", "*", "/", "%", "<<", ">>", "&", "|", "^", "==", "!=", "<", "<=", ">", ">=":
 					known = true
 				case "+":
 					left, right := ref.Child(node.Left), ref.Child(node.Right)
@@ -1359,54 +1361,45 @@ func applyCatch(nodes []Node, edges []edgeSet, block openBlock, end, after int, 
 	if block.catchAt < 0 {
 		return
 	}
-	namespace := policy.NameFunctions
+	failure := catchFailure(block, end, after)
+	redirectExit(edges, block.start+1, block.catchAt, block.catchAt, after)
+	edges[block.catchAt].clear()
+	if after < len(edges) {
+		edges[block.catchAt].add(after)
+	}
 	if tryCGoto(block.try) {
-		namespace = policy.NameLabels
+		applyCatchGoto(&edges[block.start], block, failure, after, len(nodes), options)
+		return
 	}
-	target, targetOK := options.namePolicy.Normalize(namespace, nodes[block.start].Target)
-	if !targetOK || target == "" {
-		target = ""
+	target, valid := options.namePolicy.NormalizeLiteral(policy.NameFunctions, nodes[block.start].Target)
+	known := valid && target != ""
+	definite, declared := false, false
+	if known && syntax.TrimSpace(target, policy.DefaultSyntaxPolicy()) == target {
+		if options.functionAvailability == nil {
+			definite, declared = options.available[target]
+		} else {
+			present, available := structuredFunctionAvailability(target, options)
+			definite, declared = available && present, !available || present
+		}
 	}
-	known, definite, declared := catchTargetState(nodes, block, target, options)
-	if options.unknownTryFallbacks && known && definite {
+	if options.unknownTryFallbacks && definite {
 		known, definite, declared = false, false, false
 	}
-	failure := catchFailure(block, end, after)
-	addCatchFailure(&edges[block.start], failure, len(nodes))
-	if applySpecialCatch(nodes, edges, block, failure, known, definite, target, options.namePolicy) {
+	if tryCJump(block.try) {
+		edges[block.start].clear()
+		if !definite {
+			addCatchFailure(&edges[block.start], failure, len(nodes))
+		}
 		return
 	}
 	if options.closed && known && !declared {
 		edges[block.start].clear()
+	} else if block.catchAt == block.start+1 && after < len(edges) {
+		edges[block.start].add(after)
+	}
+	if !known || !definite {
 		addCatchFailure(&edges[block.start], failure, len(nodes))
-		return
 	}
-	if known && definite {
-		edges[block.start].remove(failure)
-	}
-	applyCatchSuccess(edges, block, after)
-}
-
-func catchTargetState(nodes []Node, block openBlock, target string, options structuredOptions) (bool, bool, bool) {
-	known := target != ""
-	definite, declared := false, false
-	if known {
-		if options.functionAvailability == nil {
-			definite, declared = options.available[target]
-		} else {
-			present, availabilityKnown := structuredFunctionAvailability(target, options)
-			switch {
-			case !availabilityKnown:
-				declared = true
-			case present:
-				definite, declared = true, true
-			}
-		}
-	}
-	if tryCGoto(block.try) {
-		declared, definite = options.labels.declaredTryCGotoTarget(target, options.namePolicy)
-	}
-	return known, definite, declared
 }
 
 func tryCGoto(command string) bool { return command == "TRYCGOTO" || command == "TRYCGOTOFORM" }
@@ -1438,50 +1431,35 @@ func catchFailure(block openBlock, end, after int) int {
 	return block.catchAt + 1
 }
 
-func applySpecialCatch(nodes []Node, edges []edgeSet, block openBlock, failure int, known, definite bool, name string, names policy.NamePolicy) bool {
-	if tryCJump(block.try) {
-		edges[block.start].clear()
-		if !known || !definite {
-			addCatchFailure(&edges[block.start], failure, len(nodes))
+func addJumpTargets(edges *edgeSet, binding pkform.Binding, labels labelIndex, names policy.NamePolicy) (bool, bool) {
+	return binding.Branches(func(name string) bool {
+		if name == "" {
+			addLabels(edges, labels)
+			return false
 		}
-		return true
+		return addPossibleLabels(edges, labels, name, names)
+	})
+}
+
+func applyCatchGoto(edges *edgeSet, block openBlock, failure, after, count int, options structuredOptions) {
+	edges.clear()
+	sequential, handler := addJumpTargets(edges, options.catchBindings[block.start], options.labels, options.namePolicy)
+	next := block.start + 1
+	if next == block.catchAt {
+		next = after
 	}
-	if !tryCGoto(block.try) {
-		return false
+	if sequential && next < count {
+		edges.add(next)
 	}
-	var targets edgeSet
-	if !known || !definite {
-		addCatchFailure(&targets, failure, len(nodes))
+	if handler || !sequential && options.unknownTryFallbacks {
+		addCatchFailure(edges, failure, count)
 	}
-	for _, target := range edges[block.start].list() {
-		if target < len(nodes) && nodes[target].Label {
-			possible, _ := names.LabelRelation(nodes[target].Name, name)
-			if !known || nodes[target].LabelUncertain || possible {
-				targets.add(target)
-			}
-		}
-	}
-	edges[block.start] = targets
-	return true
 }
 
 func addCatchFailure(edges *edgeSet, failure, count int) {
 	if failure < count {
 		edges.add(failure)
 	}
-}
-
-func applyCatchSuccess(edges []edgeSet, block openBlock, after int) {
-	if after >= len(edges) {
-		return
-	}
-	if block.catchAt == block.start+1 {
-		edges[block.start].add(after)
-	} else {
-		redirectExit(edges, block.start+1, block.catchAt, block.catchAt, after)
-	}
-	edges[block.catchAt].clear()
-	edges[block.catchAt].add(after)
 }
 
 func applySIF(nodes []Node, edges, skip []edgeSet) {

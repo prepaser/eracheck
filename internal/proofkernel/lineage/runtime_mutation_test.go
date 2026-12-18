@@ -68,6 +68,24 @@ func TestVerifyRuntimeMutationReportsAuthenticatedTargetType(t *testing.T) {
 	}
 }
 
+func TestVerifyRuntimeMutationCompoundString(t *testing.T) {
+	declarations := []MutationDeclaration{{Name: "TEXT", Source: "#DIMS TEXT"}}
+	for _, test := range []struct {
+		source string
+		want   RuntimeMutationStatus
+	}{
+		{"TEXT *= 3", RuntimeMutationCertified},
+		{"TEXT += \"x\"", RuntimeMutationCertified},
+		{"TEXT -= \"x\"", RuntimeMutationUnknown},
+		{"TEXT <<= 1", RuntimeMutationUnknown},
+	} {
+		claim := RuntimeMutationClaim{Source: test.source, Target: "TEXT", Kind: RuntimeMutationDirectAssignment}
+		if got := VerifyRuntimeMutation(claim, declarations); got != test.want {
+			t.Errorf("%s: got %v, want %v", test.source, got, test.want)
+		}
+	}
+}
+
 func TestVerifyRuntimeMutationRespectsExactNamePolicy(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchExact, Functions: NameMatchExact, Labels: NameMatchExact, Configured: true}
 	claim := RuntimeMutationClaim{

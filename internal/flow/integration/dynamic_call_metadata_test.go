@@ -18,6 +18,7 @@ func TestDynamicCallWithheldCount(t *testing.T) {
 		{"unreachable", "RETURN\nCALLFORM %USER_TARGET%\n", 0},
 		{"static", "CALLFORM USER_F\n", 0},
 		{"known variable", "USER_TARGET '= \"USER_F\"\nCALLFORM %USER_TARGET%\n", 0},
+		{"resolved batch", "#DIMS USER_S,2\nUSER_S:0 '= \"MISSING\"\nUSER_S:1 '= \"OTHER\"\nTRYCALLFORM %USER_S:0%,1\nTRYCALLFORM %USER_S:1%,1\n", 0},
 		{"finite assigned variable", "USER_TARGET '= \"USER_\" + (USER_C ? \"F\" # \"H\")\nCALLFORM %USER_TARGET%\n", 0},
 		{"uninitialized branch", "IF USER_C\nUSER_TARGET '= \"USER_F\"\nENDIF\nCALLFORM %USER_TARGET%\n", 1},
 		{"finite complete", `CALLFORM %("USER_" + (USER_C ? "F" # "H"))%` + "\n", 0},

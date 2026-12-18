@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"strings"
@@ -25,9 +26,10 @@ func buildCertificateCFG(nodes []graph.Node, certificate graph.CFGCertificate, t
 }
 
 func topologyInput(nodes []graph.Node, certificate graph.CFGCertificate, targets map[string]bool) (graph.TopologyInput, bool) {
+	identity := formCFGIdentity(certificate)
 	lower := make([]proofcfg.Node, len(nodes))
 	for index, node := range nodes {
-		lower[index] = lowerCFGNode(node, certificate, index)
+		lower[index] = lowerCFGNode(node, certificate, index, identity)
 	}
 	if !authenticateGuardedProjection(certificate, nodes, lower) {
 		return graph.TopologyInput{}, false
@@ -207,7 +209,7 @@ func authenticateLabelUncertainty(certificate graph.CFGCertificate, nodes []grap
 	}
 }
 
-func lowerCFGNode(node graph.Node, certificate graph.CFGCertificate, index int) proofcfg.Node {
+func lowerCFGNode(node graph.Node, certificate graph.CFGCertificate, index int, identity [sha256.Size]byte) proofcfg.Node {
 	constant, known := node.Constant()
 	forEmpty, forKnown := node.ForBounds()
 	return proofcfg.Node{
@@ -216,15 +218,14 @@ func lowerCFGNode(node graph.Node, certificate graph.CFGCertificate, index int) 
 		Constant: constant, ConstantKnown: known,
 		CaseMatch: proofcfg.CaseMatch(node.CaseMatch()), CaseEmpty: node.EmptyCase(),
 		ForEmpty: forEmpty, ForKnown: forKnown,
-		FormTarget: formTargetEvidence(node, certificate, index),
+		FormTarget: formTargetEvidence(node, certificate, index, identity),
 	}
 }
 
-func formTargetEvidence(node graph.Node, certificate graph.CFGCertificate, index int) evidence.FormTargetProof {
+func formTargetEvidence(node graph.Node, certificate graph.CFGCertificate, index int, identity [sha256.Size]byte) evidence.FormTargetProof {
 	if node.FormTarget == nil || index < 0 || index >= len(certificate.Nodes) {
 		return evidence.FormTargetProof{}
 	}
-	identity := formCFGIdentity(certificate)
 	if !formTargetMatchesNode(node.FormTarget, identity, node.Source, index) {
 		return evidence.FormTargetProof{}
 	}
@@ -246,10 +247,16 @@ func formTargetEvidence(node graph.Node, certificate graph.CFGCertificate, index
 	return proof
 }
 
-func authenticateNodeForCertificate(node graph.Node, certificate graph.CFGCertificate, index int) graph.Node {
-	lower := proofcfg.AuthenticateNode(lowerCFGNode(node, certificate, index), proofcfg.AuthOptions{
+func formAuthOptions(certificate graph.CFGCertificate) proofcfg.AuthOptions {
+	resolver := certificate.Authority.FormResolver(certificate.FunctionIdentity, certificate.NamePolicy, certificate.SyntaxPolicy, certificate.Profile)
+	return proofcfg.AuthOptions{
 		NamePolicy: certificate.NamePolicy, SyntaxPolicy: certificate.SyntaxPolicy, Profile: certificate.Profile,
-	})
+		FormVariable: resolver.Variable, IntegerCall: resolver.IntegerCall, RuntimeCall: resolver.RuntimeCall,
+	}
+}
+
+func authenticateNodeForCertificate(node graph.Node, certificate graph.CFGCertificate, index int, identity [sha256.Size]byte, options proofcfg.AuthOptions) graph.Node {
+	lower := proofcfg.AuthenticateNode(lowerCFGNode(node, certificate, index, identity), options)
 	return graph.ApplySourceNode(node, lower)
 }
 

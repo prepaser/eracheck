@@ -271,7 +271,7 @@ func runtimeCharacterFactShape(fact string, policies ...NamePolicy) (string, int
 		return "", 0, false
 	}
 	contract, known := summarySystemVariableWithPolicy(base, policy)
-	if !known || contract.storage != systemVariableCharacter || contract.rank == 0 {
+	if !known || contract.storage != systemVariableCharacter {
 		return "", 0, false
 	}
 	indexCount := 1
@@ -342,6 +342,15 @@ func runtimeOutputSelectorCallsPreserve(w RuntimeStatementPreservationWitness) b
 
 func (v *runtimeFactLineageVerifier) characterPreservation(node int, transition RuntimeFactTransition) bool {
 	source := v.nodes[node].Source
+	if transition.PreserveMutation != nil {
+		// A resolved scalar slot has no implicit selector left to preserve.
+		// outputPreserveMutation verifies the write and any TARGET evidence.
+		if base, count, valid := runtimeCharacterFactShape(v.fact, v.policy); valid && count == 1 {
+			if spec, ok := summarySystemVariableWithPolicy(base, v.policy); ok && spec.rank == 0 {
+				return true
+			}
+		}
+	}
 	if transition.PreserveCall != nil {
 		call := *transition.PreserveCall
 		if !VerifyRuntimeFactCallPreservation(call) {

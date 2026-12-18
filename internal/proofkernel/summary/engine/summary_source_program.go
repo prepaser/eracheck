@@ -81,7 +81,10 @@ func compileSummarySourceOperationWithDebug(node graph.Node, expressions *summar
 	if len(profiles) != 0 {
 		profile = profiles[0]
 	}
-	node = graph.AuthenticateNodeWithSyntax(node, policy, syntax, profile)
+	return compileAuthenticatedOperation(graph.AuthenticateNodeWithSyntax(node, policy, syntax, profile), expressions, policy, debug, profile)
+}
+
+func compileAuthenticatedOperation(node graph.Node, expressions *summaryExpressionCache, policy policy2.NamePolicy, debug bool, profile value2.EngineProfile) summarySourceOperation {
 	if op, ok := compileSummarySourceAssignmentOperation(node.Source, expressions); ok {
 		return op
 	}
@@ -92,6 +95,9 @@ func compileSummarySourceOperationWithDebug(node graph.Node, expressions *summar
 		if op, ok := compileSummaryModeledExpressionStatement(node.Source, expressions, policy); ok {
 			return op
 		}
+	}
+	if summaryFormCallCommand(node.Command) && strings.TrimSpace(node.Target) != node.Target {
+		node.Target = ""
 	}
 	return compileSummarySourceCommandOperation(node, expressions, profile)
 }
@@ -417,38 +423,11 @@ func compileSummarySourceFormatOperands(source string, expressions *summaryExpre
 }
 
 func summarySourceOperandParts(source string) []string {
-	parts := make([]string, 0, 1)
-	start, depth, quoted, escaped := 0, 0, false, false
-	for i := 0; i < len(source); i++ {
-		character := source[i]
-		if quoted {
-			switch {
-			case escaped:
-				escaped = false
-			case character == '\\':
-				escaped = true
-			case character == '"':
-				quoted = false
-			}
-			continue
-		}
-		switch character {
-		case '"':
-			quoted = true
-		case '(', '[', '{':
-			depth++
-		case ')', ']', '}':
-			if depth > 0 {
-				depth--
-			}
-		case ',':
-			if depth == 0 {
-				parts = append(parts, source[start:i])
-				start = i + 1
-			}
-		}
+	parts := syntax.SplitSourceTopLevel(source, ',')
+	if source == "" || strings.HasSuffix(source, ",") {
+		parts = append(parts, "")
 	}
-	return append(parts, source[start:])
+	return parts
 }
 
 func summarySourceTargetFor(operand summarySourceOperand) summarySourceTarget {

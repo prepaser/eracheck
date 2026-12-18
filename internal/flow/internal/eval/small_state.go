@@ -118,6 +118,15 @@ func (v *SmallStateView) JoinAbstractState(other flowstate.State) flowstate.Stat
 		Authority:         sameSummaryAuthority(v.Authority, right.Authority),
 		NamePolicy:        v.NamePolicy,
 	}
+	for _, fact := range v.Facts() {
+		if _, found := right.Find(fact.ID); found {
+			continue
+		}
+		name := v.Arena.Interner.Name(fact.ID)
+		if alias, ok := flowstate.MatchingWriteAlias(right, name, fact.Value); ok {
+			out.Set(name, flowvalue.JoinValue(fact.Value, alias))
+		}
+	}
 	return out
 }
 

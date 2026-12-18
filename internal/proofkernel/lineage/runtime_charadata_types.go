@@ -22,4 +22,5 @@ type RuntimeCharacterArrayWritePreservationWitness struct {
 	Declaration     proofsource.ArrayDeclarationWitness
 	CharacterCount  *RuntimeFactLineageWitness
 	FactDeclaration *proofsource.ArrayDeclarationWitness
+	FactShape       proofsource.VariableShapeCapability
 }

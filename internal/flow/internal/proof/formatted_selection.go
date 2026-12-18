@@ -66,7 +66,7 @@ func (c abstractCheckContext) formattedOperandStringType(operand flowir.OperandI
 			return left, left == right
 		case "*":
 			return left || right, !left || !right
-		case "==", "=", "!=", "<>", "<", "<=", ">", ">=":
+		case "==", "=", "!=", "<", "<=", ">", ">=":
 			return false, left == right
 		case "-", "/", "%", "&", "|", "^", "<<", ">>", "&&", "||", "^^", "!&", "!|", "!^":
 			return false, !left && !right

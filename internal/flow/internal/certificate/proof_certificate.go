@@ -103,9 +103,11 @@ type Certificate struct {
 	Args                []uint32               `json:"-"`
 	Root                uint32                 `json:"-"`
 	State               flowstate.Reader       `json:"-"`
-	NamePolicy          pkpolicy.NamePolicy    `json:"-"`
-	Owner               string                 `json:"-"`
-	SyntaxPolicy        pkpolicy.SyntaxPolicy  `json:"-"`
+	aliasFacts          map[string]bool
+	arrayReference      bool
+	NamePolicy          pkpolicy.NamePolicy   `json:"-"`
+	Owner               string                `json:"-"`
+	SyntaxPolicy        pkpolicy.SyntaxPolicy `json:"-"`
 	fontSize            int
 	fontSizeKnown       bool
 	Source              string `json:"-"`
@@ -268,7 +270,7 @@ func (c *Certificate) Capture(
 		node.Kind = ProofCertificateFact
 		node.Symbol = sourceName
 		node.Provenance = proofFactProvenance(node.Symbol)
-		node.Value, node.Present = c.LookupFact(name)
+		node.Value, node.Present = c.expressionFact(name, sourceName)
 	case model.ExprArray:
 		rawName := symbol()
 		name := flowvalue.StateFactNameWithOwner(c.NamePolicy, rawName, c.Owner)
@@ -325,8 +327,9 @@ func (c *Certificate) CaptureArray(arena *flowir.Arena, source model.ExprNode, s
 	node.First = uint32(len(c.Args))
 	c.Args = append(c.Args, children...)
 	if factKnown {
-		value, _ := c.LookupFact(fact)
+		value, present := c.expressionFact(fact, fact)
 		node.left = c.AddFact(fact, value)
+		c.Nodes[node.left].Present = present
 	}
 	if _, character := pkexpr.RuntimeCharacterVariableRankWithPolicy(factSymbol, c.NamePolicy); character {
 		for _, name := range []string{"TARGET", "ARG"} {
@@ -423,7 +426,10 @@ func (c *Certificate) CaptureCall(arena *flowir.Arena, id model.ExprID, source m
 	node := ProofCertificateNode{Kind: ProofCertificateCall, Symbol: symbol, Provenance: proofCallProvenance(symbol, state), Count: uint32(source.Count)}
 	children := make([]uint32, source.Count)
 	for i := range int(source.Count) {
+		previous := c.arrayReference
+		c.arrayReference = i == 0 && AggregateName(symbol)
 		children[i] = c.Capture(arena, arena.ArgumentAt(int(source.Left)+i), state, substitutions)
+		c.arrayReference = previous
 	}
 	node.First = uint32(len(c.Args))
 	c.Args = append(c.Args, children...)
@@ -882,6 +888,22 @@ func (c Certificate) LookupFact(name string) (flowvalue.Value, bool) {
 	return c.State.LookupFact(flowstate.NewFactKey(flowvalue.StateFactNameWithOwner(c.NamePolicy, name, c.Owner)))
 }
 
+func (c *Certificate) expressionFact(name, symbol string) (flowvalue.Value, bool) {
+	value, found := c.LookupFact(name)
+	if found || c.State == nil || c.arrayReference {
+		return value, found
+	}
+	name = flowvalue.StateFactNameWithOwner(c.NamePolicy, name, c.Owner)
+	value, found = flowstate.LookupAbstractWriteFact(c.State, name)
+	if found {
+		if c.aliasFacts == nil {
+			c.aliasFacts = make(map[string]bool)
+		}
+		c.aliasFacts[symbol] = true
+	}
+	return value, found
+}
+
 func BuildProofFactCertificateWithOwner(name string, state flowstate.Reader, owner string) Certificate {
 	certificate := Certificate{State: state, NamePolicy: flowstate.ReaderIdentifierPolicy(state), Owner: owner}
 	certificate.Nodes = append(certificate.Nodes, ProofCertificateNode{})
@@ -916,15 +938,20 @@ func verifyProofCertificate(certificate Certificate) (flowvalue.Value, bool) {
 }
 
 type KernelProofFacts struct {
-	State flowstate.Reader `json:"-"`
-	owner string
+	State   flowstate.Reader `json:"-"`
+	owner   string
+	aliases map[string]bool
 }
 
 func (facts KernelProofFacts) Lookup(name string) (pkexpr.Fact, bool) {
 	if facts.State == nil {
 		return pkexpr.Fact{}, false
 	}
-	value, ok := facts.State.LookupFact(flowstate.NewFactKey(flowvalue.StateFactNameWithOwner(flowstate.ReaderIdentifierPolicy(facts.State), name, facts.owner)))
+	key := flowvalue.StateFactNameWithOwner(flowstate.ReaderIdentifierPolicy(facts.State), name, facts.owner)
+	value, ok := facts.State.LookupFact(flowstate.NewFactKey(key))
+	if !ok && facts.aliases[name] {
+		value, ok = flowstate.LookupAbstractWriteFact(facts.State, key)
+	}
 	return pkexpr.Fact{
 		Value: KernelProofValue(value),
 		Auth:  ProofFactAuthentication(value),
@@ -958,7 +985,7 @@ func KernelProofCertificate(certificate Certificate) pkexpr.ExprCertificate {
 	}
 	out := pkexpr.ExprCertificate{
 		Nodes: nodes, Args: certificate.Args, Root: certificate.Root, Source: certificate.Source,
-		Facts:                KernelProofFacts{State: certificate.State, owner: certificate.Owner},
+		Facts:                KernelProofFacts{State: certificate.State, owner: certificate.Owner, aliases: certificate.aliasFacts},
 		Summaries:            application.ProofReader(KernelProofFacts{State: certificate.State, owner: certificate.Owner}),
 		EvaluationSources:    certificate.SummaryDeclarations,
 		ArrayDeclarations:    exprArrayDeclarationSource{source: certificate.SummaryDeclarations},
@@ -987,9 +1014,9 @@ func KernelProofCertificate(certificate Certificate) pkexpr.ExprCertificate {
 	if certificate.State != nil {
 		if setting, ok := certificate.State.LookupFact(flowstate.NewFactKey(flowvalue.AbstractIgnoreTripleSymbolFact)); ok && setting.IsConstant() {
 			if setting.Min == 0 {
-				out.TripleSymbolMode = pkexpr.TripleSymbolExpand
+				out.TripleSymbolMode = pkpolicy.TripleSymbolExpand
 			} else {
-				out.TripleSymbolMode = pkexpr.TripleSymbolLiteral
+				out.TripleSymbolMode = pkpolicy.TripleSymbolLiteral
 			}
 		}
 	}

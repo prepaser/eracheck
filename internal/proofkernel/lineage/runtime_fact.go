@@ -11,6 +11,7 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/storage"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 // RuntimeFactKind identifies a small source transition that can establish an
@@ -355,12 +356,24 @@ func verifyDirectAssignmentFact(w RuntimeFactWitness) bool {
 	verification := VerifyRuntimeMutationDetail(RuntimeMutationClaim{
 		Source: w.Source, Target: w.Target, Kind: RuntimeMutationDirectAssignment, NamePolicy: w.NamePolicy,
 	}, w.Declarations)
-	if verification.Status != RuntimeMutationCertified || !runtimeFactMatchesTargetWithPolicy(w.Fact, w.Target, w.NamePolicy) {
+	if verification.Status != RuntimeMutationCertified {
 		return false
+	}
+	if !runtimeFactMatchesTargetWithPolicy(w.Fact, w.Target, w.NamePolicy) {
+		target := canonicalRuntimeFactTargetWithPolicy(w.Target, w.NamePolicy)
+		if w.Authority == nil || w.Authority.PolicyRevision() != w.NamePolicy.Revision() ||
+			w.Authority.Profile() != w.Profile || !w.Authority.SyntaxMatches(w.SyntaxPolicy) ||
+			!runtimeFactFunctionOwnerValid(w) || !w.Authority.OrdinaryZeroAlias(w.FunctionIdentity, w.Fact, target) {
+			return false
+		}
 	}
 	_, right, operator, ok := summarySourceAssignmentParts(w.Source)
 	if !ok {
 		return false
+	}
+	if operator == "=" && verification.TargetTypeKnown && verification.TargetString {
+		text, plain := runtimelex.PlainFormText(right)
+		return plain && w.Value == String(text)
 	}
 	if operator == "=" || operator == "'=" {
 		value, exact := runtimeFactLiteral(right)
@@ -401,7 +414,7 @@ func verifyRemoteLocalDirectAssignment(w RuntimeFactWitness) bool {
 	name, qualifier, qualified := storage.SplitQualifiedLocal(base)
 	name, known := w.NamePolicy.Normalize(NameVariables, name)
 	qualifier, ownerKnown := w.NamePolicy.Normalize(NameFunctions, qualifier)
-	if !qualified || !known || !ownerKnown || qualifier == "" || (name != "LOCAL" && name != "ARG") ||
+	if !qualified || !known || !ownerKnown || qualifier == "" || !storage.IsLocalBase(name) ||
 		w.NamePolicy.Equal(NameFunctions, qualifier, w.FunctionOwner) || indexed && suffix != "0" {
 		return false
 	}
@@ -410,15 +423,20 @@ func verifyRemoteLocalDirectAssignment(w RuntimeFactWitness) bool {
 		Name: qualifiedName, Owner: w.FunctionOwner, Identity: w.FunctionIdentity, StorageIdentity: w.SystemSlot.StorageIdentity(),
 		SourceDigest: w.Authority.SourceDigest(), StatementDigest: evidence.DigestText(w.Source), NameRevision: w.NamePolicy.Revision(),
 		SyntaxRevision: w.SyntaxPolicy.Revision(), Statement: w.SystemSlot.Statement(), Profile: uint8(w.Profile),
-	}) || !runtimeFactMatchesTargetWithPolicy(w.Fact, w.Target, w.NamePolicy) {
+	}) || !runtimeFactMatchesTargetWithPolicy(w.Fact, w.Target, w.NamePolicy) &&
+		!w.Authority.OrdinaryZeroAlias(w.FunctionIdentity, w.Fact, canonicalRuntimeFactTargetWithPolicy(w.Target, w.NamePolicy)) {
 		return false
 	}
 	left, right, operator, assignment := summarySourceAssignmentParts(w.Source)
-	if !assignment || operator != "=" || !sameRuntimeStorageTarget(left, w.Target, w.NamePolicy) {
+	if !assignment || operator != "=" && operator != "'=" || !sameRuntimeStorageTarget(left, w.Target, w.NamePolicy) {
 		return false
 	}
+	if (name == "LOCALS" || name == "ARGS") && operator == "=" {
+		text, plain := runtimelex.PlainFormText(right)
+		return plain && String(text) == w.Value
+	}
 	value, exact := runtimeFactLiteral(right)
-	return exact && value.Kind == IntegerValue && value == w.Value
+	return exact && (value.Kind == StringValue) == (name == "LOCALS" || name == "ARGS") && value == w.Value
 }
 
 func runtimeRandomAssignmentMatches(source string, w RuntimeFactWitness) bool {
@@ -435,7 +453,12 @@ func runtimeRandomAssignmentMatches(source string, w RuntimeFactWitness) bool {
 
 func verifyQualifiedLocalDirectAssignment(w RuntimeFactWitness) bool {
 	canonical, ok := qualifiedLocalFactTarget(w.Target, w.FunctionOwner, w.NamePolicy)
-	if !ok || !runtimeFactFunctionOwnerValid(w) || canonicalRuntimeFactLineageWithPolicy(w.Fact, w.NamePolicy) != canonical {
+	if !ok || !runtimeFactFunctionOwnerValid(w) {
+		return false
+	}
+	if canonicalRuntimeFactLineageWithPolicy(w.Fact, w.NamePolicy) != canonical &&
+		(w.Authority == nil || w.Authority.Profile() != w.Profile || w.Authority.PolicyRevision() != w.NamePolicy.Revision() ||
+			!w.Authority.SyntaxMatches(w.SyntaxPolicy) || !w.Authority.OrdinaryZeroAlias(w.FunctionIdentity, w.Fact, canonical)) {
 		return false
 	}
 	left, right, operator, assignment := summarySourceAssignmentParts(w.Source)

@@ -5,8 +5,8 @@
 ```text
 analyzer facade
 ├── frontend ── model, runtimelex, proofkernel/source
-├── semantic ── model, contracts
-├── flow ────── model, contracts, proofkernel
+├── semantic ── model, contracts, proofpolicy, proofkernel/form
+├── flow ────── model, contracts, proofpolicy, proofkernel
 └── contracts ─ model
 
 proofkernel/* ── runtimelex + independent verifier contracts
@@ -26,8 +26,9 @@ Flow separates IR, values, storage, call data, certificates, evaluation, CFG pro
 
 | Package | Owns | Does not own |
 |---|---|---|
+| `runtimelex` | Operator tokens, precedence, quoting, interpolation boundaries and physical lines | Parsed operands, symbol resolution and execution |
 | `model` | Compact IR storage, IDs, source spans, shared syntax parsers, symbols, semantic DTOs and configuration | Project loading and preprocessing, mutable analysis state, reporting policy |
-| `contracts` | Rule metadata and builtin contract descriptors | Project state and transfer handlers |
+| `contracts` | Rule metadata, operator semantics and builtin contract descriptors | Project state and transfer handlers |
 | `frontend` | Source and runtime-data loading, decoding, discovery, logical lines, preprocessing, parse orchestration and structural annotations | Symbol resolution and CFG conclusions |
 | `semantic` | Declarations, scopes, duplicate/lazy resolution, calls, jumps, REF actuals and argument contracts | Frontend maps and CFG environments |
 | `flow` | CFG, abstract state, summaries, FORM fixed points and proof adapters | Source loading and public compatibility policy |
@@ -77,6 +78,35 @@ The proof kernel identifies strongly connected components (SCCs) before solving.
 For concrete calls, the evaluation context includes the source function, arguments, global inputs and shared static locals. REF frames also record storage bindings. Dynamic locals belong to one invocation. An identical completed scalar frame can supply its result and writes. Repeating an active state returns unknown. Direct scalar tail calls can reuse the current frame after evaluating arguments in the old state. Nested REF calls bind types, dimensions and defaults before evaluating actuals. The first failing actual retains its own source occurrence.
 
 FORM discovery collects literal leaves of nested conditionals and finite reaching assignments to a local string target. The verifier checks the source occurrence, selectors, complete candidate set, actual arguments and defaults together. `TRYCALLFORM` can use this path only if all candidates are present. Each candidate runs from the same entry state. A common global postcondition requires a valid postcondition token for every target. Removal of the continuation for a call failure requires a verified failure on every alternative. A missing or completing alternative blocks that proof. Adding a target proof or changing presence information reschedules the owner.
+
+## Assignment and expression rules
+
+The analyzer and the proof kernel share lexical rules. Each parses its own input and resolves its own evidence. The following boundaries keep a change to an operator from depending on the text scanners in individual checks.
+
+| Decision | Analyzer | Independent verification |
+|---|---|---|
+| Comments, macros and syntax policy | The frontend constructs logical lines and preserves source spans through expansion. Macro tokens use the expression and assignment token rules. | Source and policy authentication precede replay. |
+| Argument boundaries | The model cursor walks top-level separators, respecting nested FORM strings, escapes, interpolation and conditionals. | Kernel syntax uses the same lexical states and validates embedded conditions with its own parser. |
+| Assignment and increment targets | `model.ParseAssignmentParts` locates a top-level operator. The frontend shares the resulting offsets across syntax, call and index checks until the source text or syntax policy changes. It stores target and value operand IDs plus the exact operator in `AssignmentRecord`. Increment operands and compatibility assignments have separate fields. | Kernel syntax splits source again. Summaries, mutation checks and loop checks use the reconstructed target. |
+| Operator precedence | The model expression parser uses `runtimelex.BinaryPrecedence` for each binary grammar level. | The kernel builds its own expression tree using the same operator classes. |
+| Types and calls | Declaration lookup and function signatures supply operand types. The generated binary and assignment contracts determine legal combinations. | The verifier authenticates declarations, calls, argument positions and result types against the source snapshot. |
+| Array writes and effects | Flow reads the stored operands, applies the evaluation order and invalidates aliases when it cannot identify the write. | Lineage verification checks the original statement, prior facts, selector bounds and the claimed transition. |
+
+FORM targets and expression checks use the same `runtimelex` scanner for literal text, numeric and string fields, triple symbols and conditional branches. The frontend retains the original operand spans. Semantic analysis and control flow use the same [FORM resolver](../internal/proofkernel/form/target.go) with the active name and syntax policies. Each provides its own variable bindings. The verifier reconstructs the target from source and checks the declarations and writes that supply its value. The policy revision includes the triple-symbol setting, so proofs cannot cross expansion modes. Both branches undergo construction checks even when the condition selects a single value. The resolver tracks the resulting name separately from the time of lookup. Short-circuit evaluation and constant conditions can determine a name even when a runtime read in a skipped operand prevents load-time binding. The flow verifier reconstructs the name from the source, the declarations visible to that function, and the active builtin overrides before using it to prove that a call cannot return.
+
+Dynamic local jumps initially include every possible label and fallback. After propagating values, the analyzer verifies each proposed target against the graph before pruning any edges in that pass. It carries the evidence into the final reachability check. If different paths supply different names, the fallback remains possible. Scalar writes and explicit writes to element zero retain their original storage keys for verification.
+
+For consecutive calls, the [FORM verifier](../internal/proofkernel/claims/form_sequence.go) tracks direct writes to ordinary variables and constant-index array elements in source order. Every coordinate must be within the declared extent. A forward branch can skip read-only statements, but a path that bypasses a write invalidates the accumulated facts. The verifier checks intervening static calls as well as dynamic ones. A call can preserve this storage when its certified effects and arguments leave it unchanged or when a closed project proves the optional call is skipped. This includes optional method calls. Each dynamic call needs its own source-bound target proof. Other checks at the same statement can reuse an authenticated read within that propagation round while both the value and its supporting evidence match.
+
+The frontend uses the target span to distinguish the outer call from expression calls within its arguments. The flow pass reads the stored argument spans for both comma-separated and parenthesized calls. It evaluates the selected name fields before lookup, distinguishes value reads from reference binding, and stops at the first proven runtime failure. The unresolved-call count is computed after propagation stabilizes.
+
+For other reads, [FORM evidence collection](../internal/flow/internal/proof/form_fact_path.go) walks backward from each read to the writes that determine it. A compound assignment still needs the previous value. The [lineage verifier](../internal/proofkernel/lineage/runtime_fact_batch.go) rebuilds the conservative graph independently and shares its predecessor index across reads. Each value must hold on every reachable incoming path. Linear code can release a constant-index element after its last use when the remaining statements expose their reads. Reference arguments and additional reads from callees keep the affected arrays live.
+
+The declaration catalog collects all function headers before evaluating initializers. This lets a function in a later file shadow a builtin used by an earlier declaration. The same integer builtin contracts govern initializers and FORM targets.
+
+Declaration initializers and parameter defaults have their own grammar. A top-level assignment operator in executable code does not establish that the text to its left is a valid variable. Statement classification also checks the parsed target and the command's text policy.
+
+For a compound assignment, the target read and the destination write can evaluate an index twice. A constant numeric `+=` or `-=` can use a single selection. Division and remainder read the divisor first and stop on zero. For example, with `USER_N = 1`, `USER_N /= USER_N++` reads a divisor of one, increments the variable and divides two by one. The final value is two. When evaluation order, aliasing or bounds cannot be established, a later diagnostic requiring that value is withheld.
 
 ## Execution contracts
 

@@ -204,17 +204,19 @@ func summaryKnownMandatoryFormCall(op summaryOperation, function SummaryFunction
 		return false
 	}
 	rawTarget := sourceFormName(rest)
-	target, ok := sourceLiteralFormTarget(rest, policy2.NameFunctions, function.NamePolicy)
-	if !ok || rawTarget == "" || !strings.HasPrefix(rest, rawTarget) {
+	resolver := function.CFG.Authority.FormResolver(function.CFG.FunctionIdentity, function.NamePolicy, function.SyntaxPolicy, function.Profile)
+	binding := resolver.Resolve(rest)
+	if !binding.Exact() || rawTarget == "" || !strings.HasPrefix(rest, rawTarget) {
 		return false
 	}
 	if _, ok := parseCallSiteActuals(rest[len(rawTarget):]); !ok {
 		return false
 	}
-	if !function.NamePolicy.Equal(policy2.NameFunctions, target, op.target) {
+	target, known := function.NamePolicy.NormalizeLiteral(policy2.NameFunctions, binding.Target)
+	if !known || target != op.target {
 		return false
 	}
-	_, ok = states[keyWithPolicy(target, function.NamePolicy, policy2.NameFunctions)]
+	_, ok := states[target]
 	return ok
 }
 
@@ -331,7 +333,7 @@ func transferSummaryLocalValues(at int, op summaryOperation, context summaryPost
 	}
 	var next value2.Value
 	known := false
-	if target != "" && op.assignment.operator == "=" && !op.assignment.rawString {
+	if target != "" && (op.assignment.operator == "=" || op.assignment.operator == "'=") && !op.assignment.rawString {
 		environment := summaryReturnEnvironment(context.function, *value, true)
 		result := evalSummaryResultIn(
 			op.assignment.value, summaryFunctionParameterTargets(context.function), nil,

@@ -263,3 +263,15 @@ func TestSummarySourceLocalEvidenceRejectsMissingOrMutatedLines(t *testing.T) {
 		}
 	}
 }
+
+func TestSummaryReturnUsesStringExpressionAssignment(t *testing.T) {
+	function := localSummaryFunction("LOCAL_STRING", "@LOCAL_STRING",
+		"#DIMS DYNAMIC USER_S", "USER_S '= \"ab\"", "RETURNF USER_S")
+	function.StringReturn = true
+	function.ReturnDirective = "#FUNCTIONS"
+	function.ClaimMayReturn, function.ClaimReturn = true, String("ab")
+	fields := VerifySummaryFields([]SummaryFunction{function}, nil)[function.Name]
+	if fields&SummaryReturnValue == 0 {
+		t.Fatalf("string local return was not certified: %09b", fields)
+	}
+}

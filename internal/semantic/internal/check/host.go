@@ -6,6 +6,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 	"github.com/prepaser/eracheck/internal/semantic/internal/expr"
 	"github.com/prepaser/eracheck/internal/semantic/internal/symbols"
 )
@@ -244,12 +245,8 @@ func firstFieldEqual(source, want string) bool {
 
 func validCaseIS(source string) bool {
 	tail := model.TrimSyntaxSpace(source[2:], model.DefaultSyntaxPolicy())
-	for _, operator := range []string{"==", "!=", "<>", "<=", ">=", "<<", ">>", "&&", "||", "+", "-", "*", "/", "%", "&", "|", "^", "<", ">", "="} {
-		if strings.HasPrefix(tail, operator) {
-			return model.TrimSyntaxSpace(tail[len(operator):], model.DefaultSyntaxPolicy()) != ""
-		}
-	}
-	return false
+	op := runtimelex.CaseOperator(tail)
+	return op != "" && model.TrimSyntaxSpace(tail[len(op):], model.DefaultSyntaxPolicy()) != ""
 }
 
 func (c *Checker) Result() Report { return c.result.Report }

@@ -29,11 +29,12 @@ func CertifiesLiteralDisabledRegion(c graph.CFGCertificate, w graph.LiteralDisab
 func authenticatedCFGNodes(certificate graph.CFGCertificate) []graph.Node {
 	nodes := append([]graph.Node(nil), certificate.Nodes...)
 	identity := formCFGIdentity(certificate)
+	options := formAuthOptions(certificate)
 	for i := range nodes {
 		if nodes[i].FormTarget != nil && !formTargetMatchesNode(nodes[i].FormTarget, identity, nodes[i].Source, i) {
 			nodes[i].FormTarget = nil
 		}
-		nodes[i] = authenticateNodeForCertificate(nodes[i], certificate, i)
+		nodes[i] = authenticateNodeForCertificate(nodes[i], certificate, i, identity, options)
 	}
 	return nodes
 }
@@ -185,11 +186,12 @@ func prepareCompiledNodes(certificate graph.CFGCertificate, nodes []graph.Node) 
 		certificate.ClosedProfile = false
 	}
 	identity := formCFGIdentity(certificate)
+	options := formAuthOptions(certificate)
 	for i := range nodes[:len(certificate.Nodes)] {
 		if nodes[i].FormTarget != nil && !formTargetMatchesNode(nodes[i].FormTarget, identity, nodes[i].Source, i) {
 			nodes[i].FormTarget = nil
 		}
-		nodes[i] = authenticateNodeForCertificate(nodes[i], certificate, i)
+		nodes[i] = authenticateNodeForCertificate(nodes[i], certificate, i, identity, options)
 		if !certificate.UnknownConditions() {
 			value, known := authenticatedCondition(nodes[i], certificate.NamePolicy, certificate.SyntaxPolicy)
 			nodes[i].SetConstant(value, known)
@@ -211,10 +213,6 @@ func prepareCompiledNodes(certificate graph.CFGCertificate, nodes []graph.Node) 
 		targets = certificate.Authority.NonReturningTargets(certificate.NamePolicy, certificate.Profile, certificate.SyntaxPolicy)
 	}
 	return certificate, targets
-}
-
-func sourceLiteralFormTarget(source string, namespace policy2.NameNamespace, names policy2.NamePolicy) (string, bool) {
-	return proofcfg.LiteralFormTarget(source, namespace, names)
 }
 
 func sourceCommand(source string) (string, string) {
@@ -326,7 +324,7 @@ func authenticatedCaseMatch(operand string, selection caseSelection, unknownEmpt
 }
 
 func sourceNonReturning(node graph.Node, targets map[string]bool) bool {
-	return sourceNonReturningWithPolicy(node, targets, defaultNamePolicy())
+	return sourceNonReturningWithPolicy(graph.AuthenticateNode(node, defaultNamePolicy()), targets, defaultNamePolicy())
 }
 
 func sourceNonReturningAt(nodes []graph.Node, at int, targets map[string]bool, available map[string]bool, authority *graph.CFGAuthority, policy policy2.NamePolicy, syntax policy2.SyntaxPolicy, profile value2.EngineProfile) bool {
@@ -626,13 +624,16 @@ func sourceExactMandatoryCallTargetWithPolicy(node graph.Node, policy policy2.Na
 		target, ok := policy.Normalize(policy2.NameFunctions, node.Target)
 		return target, ok
 	}
-	target, targetOK := sourceLiteralFormTarget(node.Operand(), policy2.NameFunctions, policy)
-	if !targetOK {
+	// The source pass has already resolved the target under this certificate's policies.
+	if node.Target == "" {
 		return "", false
 	}
 	name := sourceFormName(node.Operand())
+	if name == "" {
+		return "", false
+	}
 	_, ok := parseCallSiteActuals(node.Operand()[len(name):])
-	return target, ok
+	return node.Target, ok
 }
 
 func sourceCallTargetAndActualWithPolicy(source string, policy policy2.NamePolicy) (string, string, bool) {

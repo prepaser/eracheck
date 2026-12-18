@@ -307,7 +307,7 @@ func exactComparisonConstraintID(
 func normalizedComparisonOperator(op string, negated bool) (string, bool) {
 	if !negated {
 		switch op {
-		case "<", "<=", ">", ">=", "==", "!=", "<>":
+		case "<", "<=", ">", ">=", "==", "!=":
 			return op, true
 		}
 		return "", false
@@ -323,7 +323,7 @@ func normalizedComparisonOperator(op string, negated bool) (string, bool) {
 		return "<", true
 	case "==":
 		return "!=", true
-	case "!=", "<>":
+	case "!=":
 		return "==", true
 	}
 	return "", false
@@ -350,7 +350,7 @@ func compactComparisonConstraint(subject model.ExprID, op string, bound int) com
 		}
 	case "==":
 		constraint.min, constraint.max = bound, bound
-	case "!=", "<>":
+	case "!=":
 		excluded := bound
 		constraint.exclude = &excluded
 	}

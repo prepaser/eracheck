@@ -441,7 +441,7 @@ func refCompletionExpression(expression syntax.Ref, state engine.CapabilityState
 		return pkexpr.ValidZeroDivisionUnaryOperator(expression.Symbol()) && refCompletionExpression(expression.Child(node.Left), state)
 	case syntax.Binary:
 		switch expression.Symbol() {
-		case "+", "-", "*", "==", "!=", "<>", "<", "<=", ">", ">=", "&&", "||", "^^", "!&", "!|":
+		case "+", "-", "*", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "^^", "!&", "!|":
 			return refCompletionExpression(expression.Child(node.Left), state) && refCompletionExpression(expression.Child(node.Right), state)
 		default:
 			return false

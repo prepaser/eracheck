@@ -3,6 +3,7 @@ package proof
 import (
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/contracts"
 	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
 	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
@@ -104,9 +105,32 @@ func (c abstractCheckContext) orderedOperandConstructionRejected(node flowcfg.No
 	return false
 }
 
+// Lookup follows name evaluation and precedes runtime argument evaluation.
+// A rejected lookup does not suppress construction-time checks.
+func (c abstractCheckContext) runtimeCallTarget(at int, node flowcfg.Node) (string, bool) {
+	target := node.TargetName()
+	if target == "" && node.Plan().Call == contracts.CallForm && c.authority != nil && c.authority.lineage != nil {
+		target = c.authority.lineage.formTargets[at].target
+	}
+	target = flowir.FunctionReferenceName(c.namePolicy, target)
+	return target, target != "" && c.available[target] && !node.OptionalTargetAbsent
+}
+
+func (c abstractCheckContext) callReadsArgument(at int, node flowcfg.Node, index int) bool {
+	if c.runtimeProof == nil {
+		return false
+	}
+	target, present := c.runtimeCallTarget(at, node)
+	if !present {
+		return false
+	}
+	signature, known := c.runtimeProof.CertificateCallAdmission(target)
+	return known && index < len(signature.Refs) && !signature.Refs[index]
+}
+
 // callRuntimeRejected returns a definite argument-binding rejection and whether
 // a literal optional method call continues without evaluating its actuals.
-func (c abstractCheckContext) callRuntimeRejected(node flowcfg.Node, state flowstate.Reader) (bool, bool) {
+func (c abstractCheckContext) callRuntimeRejected(at int, node flowcfg.Node, state flowstate.Reader) (bool, bool) {
 	if c.runtimeProof == nil || c.runtimeProof.CfgAuthority == nil {
 		return false, false
 	}
@@ -117,7 +141,7 @@ func (c abstractCheckContext) callRuntimeRejected(node flowcfg.Node, state flows
 	operands := callArguments(node)
 	possibleFault := false
 	for _, operand := range operands {
-		if strings.ContainsAny(operand.Source(), "/%") {
+		if strings.ContainsAny(operand.Source(), "/%:") {
 			possibleFault = true
 			break
 		}
@@ -126,19 +150,8 @@ func (c abstractCheckContext) callRuntimeRejected(node flowcfg.Node, state flows
 		return false, false
 	}
 	ir := flowcfg.CfgNodeIR(node)
-	target := node.TargetName()
-	if target == "" && flowir.IsFormCall(command) {
-		if c.authority == nil {
-			return false, false
-		}
-		scratch := flowir.AcquireExpressionScratch()
-		defer flowir.ReleaseExpressionScratch(scratch)
-		if current, ok := abstractFormCallReaderModeWithContext(node, state, c.functionName, nil, scratch, flowcertificate.NewFormContext(), true, c.authority); ok {
-			target = current.Target
-		}
-	}
-	target = flowir.FunctionReferenceName(c.namePolicy, target)
-	if target == "" {
+	target, present := c.runtimeCallTarget(at, node)
+	if !present {
 		return false, false
 	}
 	signature, known := c.runtimeProof.CertificateCallAdmission(target)

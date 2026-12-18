@@ -6,41 +6,12 @@ import (
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	"github.com/prepaser/eracheck/internal/model"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
-
-func callArgsStatement(st flowir.SyntaxStatement, target string) []string {
-	rest := flowir.TrimSourceSpace(st.Operands)
-	if len(rest) < len(target) || !strings.EqualFold(rest[:len(target)], target) {
-		return nil
-	}
-	rest = flowir.TrimSourceSpace(rest[len(target):])
-	if rest == "" {
-		return nil
-	}
-	if rest[0] == '(' {
-		if end := flowir.MatchingParen(rest); end == len(rest)-1 {
-			args := flowir.SplitArguments(rest[1:end])
-			if len(args) == 1 && flowir.TrimSourceSpace(args[0]) == "" {
-				return nil
-			}
-			return args
-		}
-	}
-	if rest[0] == ',' {
-		rest = rest[1:]
-	}
-	args := flowir.SplitArguments(rest)
-	if len(args) == 1 && flowir.TrimSourceSpace(args[0]) == "" {
-		return nil
-	}
-	return args
-}
 
 func OptionalStaticTargetAbsent(st flowir.SyntaxStatement, closed bool, available map[string]bool, policy pkpolicy.NamePolicy) bool {
 	if !closed || st.Target == "" {
@@ -139,17 +110,10 @@ func expressionStringTypeIDContext(arena *flowir.Arena, id model.ExprID, funcs m
 	case model.ExprBinary:
 		leftString, leftKnown := expressionStringTypeIDContext(arena, node.Left, funcs, context)
 		rightString, rightKnown := expressionStringTypeIDContext(arena, node.Right, funcs, context)
-		if !leftKnown || !rightKnown || leftString != rightString {
+		if !leftKnown || !rightKnown {
 			return false, false
 		}
-		op := arena.SymbolValue(node.Symbol())
-		if op == "+" {
-			return leftString, true
-		}
-		if leftString && op != "==" && op != "!=" && op != "<>" {
-			return false, false
-		}
-		return false, true
+		return contracts.BinaryType(arena.SymbolValue(node.Symbol()), leftString, rightString)
 	case model.ExprConditional:
 		conditionString, conditionKnown := expressionStringTypeIDContext(arena, node.Left, funcs, context)
 		trueString, trueKnown := expressionStringTypeIDContext(arena, node.Right, funcs, context)
@@ -216,84 +180,6 @@ func ExprRefConstant(ref flowcall.ExprRef, i int) (int, bool) {
 		return ref.ArgValues[i], true
 	}
 	return flowir.EvalConstExpr(ref.Args[i], nil)
-}
-
-func certainExpressionTarget(st flowir.SyntaxStatement, target string, locals map[string]flowir.LocalDecl, globals map[string]flowir.GlobalDecl) bool {
-	if eq := flowir.AssignmentEqual(st.Text); eq >= 0 {
-		sources, ok := assignmentExpressionSource(st, eq, locals, globals)
-		if !ok {
-			return false
-		}
-		return expressionSourcesHaveCall(sources, target)
-	}
-	return expressionSourcesHaveCall(statementExpressionSources(st), target)
-}
-
-func assignmentExpressionSource(st flowir.SyntaxStatement, eq int, locals map[string]flowir.LocalDecl, globals map[string]flowir.GlobalDecl) ([]string, bool) {
-	first, ok := st.LeadingToken()
-	if !ok || first.Kind != model.TokenWord {
-		return nil, false
-	}
-	left := flowir.TrimSourceSpace(st.Text[:eq])
-	left, stringAssignment := strings.CutSuffix(left, "'")
-	left = flowir.TrimSourceSpace(left)
-	if !strings.HasPrefix(left, first.Text) {
-		return nil, false
-	}
-	suffix := flowir.TrimSourceSpace(left[len(first.Text):])
-	if suffix != "" && suffix[0] != ':' {
-		return nil, false
-	}
-	decl, declared := declaredVariable(flowir.Key(first.Text), locals, globals)
-	if !declared || decl.String != stringAssignment {
-		return nil, false
-	}
-	return []string{st.Text[eq+1:]}, true
-}
-
-func statementExpressionSources(st flowir.SyntaxStatement) []string {
-	switch st.Command {
-	case "IF", "ELSEIF", "SIF", "WHILE", "REPEAT", "SELECTCASE", "RETURNF":
-		return []string{st.Operands}
-	case "FOR":
-		cursor := flowir.NewTopLevelCursor(st.Operands)
-		var sources []string
-		for {
-			source, ok := cursor.Next()
-			if !ok {
-				return sources
-			}
-			sources = append(sources, source)
-		}
-	default:
-		if flowir.IsStaticCall(st.Command) && st.Target != "" {
-			return callArgsStatement(st, st.Target)
-		}
-		return nil
-	}
-}
-
-func expressionSourcesHaveCall(sources []string, target string) bool {
-	scratch := flowir.AcquireExpressionScratch()
-	defer flowir.ReleaseExpressionScratch(scratch)
-	target = flowir.Key(target)
-	for _, source := range sources {
-		scratch.Reset()
-		id, ok := flowir.ParseExprInto(scratch, source)
-		if ok && flowir.ExpressionIDHasCall(scratch, id, target) {
-			return true
-		}
-	}
-	return false
-}
-
-func FormModuloPercent(s string, at int) bool {
-	if at <= 0 || at+1 >= len(s) {
-		return false
-	}
-	left, _ := utf8.DecodeLastRuneInString(s[:at])
-	right, _ := utf8.DecodeRuneInString(s[at+1:])
-	return unicode.IsSpace(left) && unicode.IsSpace(right)
 }
 
 func stripStrings(s string) string {
@@ -365,8 +251,8 @@ func WalkEvaluatedExprSources(st flowir.SyntaxStatement, debug bool, visit func(
 		}
 		return
 	}
-	if eq := flowir.AssignmentEqual(st.Text); flowir.RawAssignment(st) && eq >= 0 {
-		visit(st.Text[eq+1:])
+	if parts, ok := model.ParseAssignmentParts(st.Text, model.DefaultSyntaxPolicy()); ok && parts.Operator != "'=" {
+		visit(st.Text[parts.Equal+1:])
 		return
 	}
 	flowir.WalkTopLevelArguments(st.Operands, visit)

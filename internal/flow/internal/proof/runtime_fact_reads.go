@@ -136,6 +136,11 @@ func (v runtimeFactLineageVerifier) NeedsOrigin(at int, fact string) (bool, bool
 			return finish(true, blocked)
 		}
 		if _, ok := v.RuntimeFactSourceCallPreservation(index, node, fact); ok {
+			// An unrelated assignment preserves the fact. Its RHS call
+			// cannot establish the origin of the previous assignment.
+			if _, assigned := flowcfg.CfgNodeIR(node).CachedAssignment(); assigned {
+				continue
+			}
 			return finish(true, blocked)
 		}
 		if node.RawStringAssignment || regularFormattedOutput(node.Command()) {
@@ -158,6 +163,12 @@ func (v runtimeFactLineageVerifier) NeedsOrigin(at int, fact string) (bool, bool
 			return finish(true, blocked)
 		}
 		if v.proof != nil && nestedPrintIncrementTarget(node, fact, v.proof.NamePolicy) {
+			return finish(true, blocked)
+		}
+		if effect, ok := v.directAssignmentRuntimeEffect(flowcfg.CfgNodeIR(node), fact); ok && runtimeFlowFactTargetFor(flowcfg.CfgNodeIR(node), effect.Target) != fact {
+			return finish(true, blocked)
+		}
+		if _, _, _, _, ok := v.CharacterDataArrayWrite(index); ok {
 			return finish(true, blocked)
 		}
 		if v.proof != nil && !v.EvaluatedStatementPreserves(index, node, flowcfg.CfgNodeIR(node), fact) {
@@ -194,7 +205,7 @@ func (v runtimeFactLineageVerifier) DirectOriginNeed(node flowcfg.Node, fact str
 	if effect, found := runtimeFactEffect(v.proof, ir, fact); found {
 		return true, runtimeFactEffectEligible(ir, effect, fact)
 	}
-	if _, found := directAssignmentRuntimeEffect(ir, fact); found {
+	if _, found := v.directAssignmentRuntimeEffect(ir, fact); found {
 		return true, true
 	}
 	return fact == "CHARANUM" && floweval.MutatesCharacterState(node.Command()), true
@@ -384,6 +395,12 @@ func (v runtimeFactLineageVerifier) VerifyOriginNode(index int, node flowcfg.Nod
 			}
 		}
 	}
+	if effect, ok := v.directAssignmentRuntimeEffect(flowcfg.CfgNodeIR(node), name); ok && runtimeFlowFactTargetFor(flowcfg.CfgNodeIR(node), effect.Target) != name {
+		return runtimeOriginIncoming
+	}
+	if _, _, _, _, ok := v.CharacterDataArrayWrite(index); ok {
+		return runtimeOriginIncoming
+	}
 	if !v.EvaluatedStatementPreserves(index, node, flowcfg.CfgNodeIR(node), name) {
 		return runtimeOriginRejected
 	}
@@ -412,7 +429,7 @@ func (v runtimeFactLineageVerifier) VerifyOriginNode(index int, node flowcfg.Nod
 	}
 	effect, found := runtimeFactEffect(v.proof, ir, name)
 	if !found {
-		effect, found = directAssignmentRuntimeEffect(ir, name)
+		effect, found = v.directAssignmentRuntimeEffect(ir, name)
 	}
 	if !found {
 		return runtimeOriginContinues
@@ -461,7 +478,7 @@ func (v runtimeFactLineageVerifier) RuntimeFactExactJoinPreserves(index int, fac
 			if _, found := runtimeFactEffect(v.proof, ir, fact); found {
 				return false
 			}
-			if _, found := directAssignmentRuntimeEffect(ir, fact); found {
+			if _, found := v.directAssignmentRuntimeEffect(ir, fact); found {
 				return false
 			}
 			calls := ir.MetadataEvaluatedCallNames()
@@ -564,7 +581,7 @@ func (v runtimeFactLineageVerifier) RuntimeFactLineageWitness(
 	}
 	declaration, characterDataFact := v.CharacterDataFactDeclaration(at, name)
 	var countTemplate *pklineage.RuntimeFactLineageWitness
-	if flowir.Key(name) == "CHARANUM" || strings.HasPrefix(name, flowvalue.AbstractArrayPrefix) {
+	if v.proof != nil {
 		if characterDataFact {
 			countTemplate = v.CharacterDataCountTemplate(cfg)
 		}
@@ -597,8 +614,10 @@ func (v runtimeFactLineageVerifier) SourceNodes() []graph.Node {
 }
 
 func (v runtimeFactLineageVerifier) RuntimeFactLineageTransitions(name string) []pklineage.RuntimeFactTransition {
-	cacheable := v.lineage != nil && !v.withoutStringFacts && len(v.breakSelectorGuard) == 0 &&
-		name != "CHARANUM" && !strings.HasPrefix(name, flowvalue.AbstractArrayPrefix)
+	cacheable := v.lineage != nil && !v.withoutStringFacts && len(v.breakSelectorGuard) == 0 && name != "CHARANUM"
+	if cacheable && strings.HasPrefix(name, flowvalue.AbstractArrayPrefix) {
+		cacheable = len(v.lineage.activeFacts) <= 1
+	}
 	if cacheable {
 		if cached := v.lineage.fact(name); cached.transitions != nil {
 			return cached.transitions

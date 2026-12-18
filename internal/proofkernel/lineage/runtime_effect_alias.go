@@ -16,12 +16,6 @@ type effectScope struct {
 	names     NamePolicy
 }
 
-type effectShapeKey struct {
-	source                *proofsource.Catalog
-	digest, names, syntax string
-	profile               EngineProfile
-}
-
 func statementEffectScope(w RuntimeStatementPreservationWitness) effectScope {
 	return effectScope{w.Authority, w.functionIdentity, w.NamePolicy}
 }
@@ -75,42 +69,10 @@ func runtimeEffectOverlap(effects uint64, fact string, scope effectScope) bool {
 	if declarations[0].CharacterData {
 		return true
 	}
-	shapes, ok := effectShapeIndex(authority, scope.names)
+	shapes, ok := authority.VariableShapes()
 	if !ok {
 		return true
 	}
 	shape, known := shapes.LookupAt(owner, base, scope.identity)
 	return !known || !shape.ValidFor(owner, base, scope.names.Revision(), authority.SyntaxPolicy().Revision(), authority.Profile())
-}
-
-func effectShapeIndex(authority *CFGAuthority, names NamePolicy) (*proofsource.VariableShapeIndex, bool) {
-	catalog := authority.Catalog()
-	if catalog == nil {
-		return nil, false
-	}
-	source := catalog.SourceIndex()
-	if source == nil {
-		return nil, false
-	}
-	key := effectShapeKey{source, source.SourceDigest(), names.Revision(), authority.SyntaxPolicy().Revision(), authority.Profile()}
-	context := authority.Context()
-	cacheable := context != nil && catalog.HasPrivateSnapshot()
-	if cacheable {
-		if entry, ok := context.LoadPrivateCache(key); ok {
-			shapes, found := entry.(*proofsource.VariableShapeIndex)
-			return shapes, found && authority.Valid()
-		}
-	}
-	shapes, ok := proofsource.CompileVariableShapes(source, names, authority.SyntaxPolicy(), authority.Profile())
-	if !ok || !authority.Valid() {
-		return nil, false
-	}
-	if cacheable {
-		entry, stored := context.StorePrivateCache(key, shapes)
-		if !stored {
-			return nil, false
-		}
-		shapes, ok = entry.(*proofsource.VariableShapeIndex)
-	}
-	return shapes, ok && authority.Valid()
 }

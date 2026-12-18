@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func ParseExpression(store *ExprStore, source string) (ExprID, bool) {
@@ -61,6 +63,7 @@ type compactExpressionParser struct {
 	nesting               uint16
 	allowOmitted          bool
 	invalidNegatedPostfix bool
+	invalidOperand        bool
 	positions             map[ExprID]int
 }
 
@@ -118,25 +121,25 @@ func (p *compactExpressionParser) conditional() (ExprID, bool) {
 }
 
 func (p *compactExpressionParser) logical() (ExprID, bool) {
-	return p.binary(p.bitwise, "&&", "||", "^^", "!&", "!|")
+	return p.binary(p.bitwise, runtimelex.Logical)
 }
 func (p *compactExpressionParser) bitwise() (ExprID, bool) {
-	return p.binary(p.equality, "&", "|", "^")
+	return p.binary(p.equality, runtimelex.Bitwise)
 }
 func (p *compactExpressionParser) equality() (ExprID, bool) {
-	return p.binary(p.relational, "==", "!=", "<>")
+	return p.binary(p.relational, runtimelex.Equality)
 }
 func (p *compactExpressionParser) relational() (ExprID, bool) {
-	return p.binary(p.shift, "<", "<=", ">", ">=")
+	return p.binary(p.shift, runtimelex.Relational)
 }
 func (p *compactExpressionParser) shift() (ExprID, bool) {
-	return p.binary(p.add, "<<", ">>")
+	return p.binary(p.add, runtimelex.Shift)
 }
 func (p *compactExpressionParser) add() (ExprID, bool) {
-	return p.binary(p.multiply, "+", "-")
+	return p.binary(p.multiply, runtimelex.Additive)
 }
 func (p *compactExpressionParser) multiply() (ExprID, bool) {
-	return p.binary(p.unary, "*", "/", "%")
+	return p.binary(p.unary, runtimelex.Multiplicative)
 }
 
 func (p *compactExpressionParser) unary() (ExprID, bool) { return p.unaryMode(true, true) }
@@ -166,6 +169,9 @@ func (p *compactExpressionParser) unaryMode(allowArray, allowPostfix bool) (Expr
 	if p.tokens.Take("(") {
 		id, ok := p.conditional()
 		if !p.tokens.Take(")") {
+			if next, exists := p.tokens.Peek(); ok && exists && next == "," {
+				p.invalidOperand = true
+			}
 			return 0, false
 		}
 		if ok && id != 0 && p.store.nodes[id].Kind == ExprName {
@@ -173,10 +179,11 @@ func (p *compactExpressionParser) unaryMode(allowArray, allowPostfix bool) (Expr
 		}
 		return p.postfix(id, ok, allowPostfix)
 	}
-	if p.tokens.Done() {
+	token, present := p.tokens.Pop()
+	if !present || token == ")" || token == "," || token == "#" || token == "?" {
+		p.invalidOperand = true
 		return 0, false
 	}
-	token, _ := p.tokens.Pop()
 	if token == "\x00" || invalidExpressionNameToken(token) {
 		return 0, false
 	}
@@ -201,7 +208,7 @@ func (p *compactExpressionParser) unaryMode(allowArray, allowPostfix bool) (Expr
 
 func invalidExpressionNameToken(token string) bool {
 	switch token {
-	case ")", "]", "}", ",", ":", "=", "*", "/", "%", "&", "|", "^", "<", ">", "<=", ">=", "==", "!=", "<>", "&&", "||", "^^", "!&", "!|", "<<", ">>", "?", "#":
+	case ")", "]", "}", ",", ":", "=", "*", "/", "%", "&", "|", "^", "<", ">", "<=", ">=", "==", "!=", "&&", "||", "^^", "!&", "!|", "<<", ">>", "?", "#":
 		return true
 	default:
 		return false
@@ -367,11 +374,11 @@ func (p *compactExpressionParser) addList(kind ExprKind, name string, values []E
 	return p.addNode(ExprNode{Kind: kind, Data: uint64(p.store.Intern(name)), Left: ExprID(start), Count: uint16(count)}, values...)
 }
 
-func (p *compactExpressionParser) binary(next func() (ExprID, bool), operators ...string) (ExprID, bool) {
+func (p *compactExpressionParser) binary(next func() (ExprID, bool), precedence runtimelex.Precedence) (ExprID, bool) {
 	left, ok := next()
 	for {
 		op, exists := p.tokens.Peek()
-		if !exists || !containsOperator(operators, op) {
+		if !exists || runtimelex.BinaryPrecedence(op) != precedence {
 			break
 		}
 		p.tokens.Pop()
@@ -386,15 +393,6 @@ func (p *compactExpressionParser) binary(next func() (ExprID, bool), operators .
 		ok = ok && rightOK
 	}
 	return left, ok
-}
-
-func containsOperator(operators []string, want string) bool {
-	for _, operator := range operators {
-		if operator == want {
-			return true
-		}
-	}
-	return false
 }
 
 func DecodeStringLiteral(source string) string {

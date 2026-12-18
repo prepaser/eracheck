@@ -26,7 +26,7 @@ func formattedExpressionMustInvokeDepth(source, target string, all []flowcall.Su
 				return true
 			}
 			index = end
-		case source[index] == '%' && !FormModuloPercent(source, index):
+		case source[index] == '%':
 			end := nextFormPercent(source, index+1)
 			if end < 0 {
 				return false

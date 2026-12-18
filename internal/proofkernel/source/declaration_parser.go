@@ -136,12 +136,12 @@ func sourceDimensionValue(source string, constants map[string]int, policies ...p
 	if len(policies) != 0 {
 		names = policies[0]
 	}
-	result, ok := sourceConstantWithConstants(strings.TrimSpace(source), names, constants)
+	result, ok := sourceConstantWithConstants(strings.TrimSpace(source), names, constants, nil)
 	return result.Min, ok && result.Kind == value.Integer && result.Constant()
 }
 
 func sourceInitializerValue(source string, constants map[string]int, stringArray bool, names pkpolicy.NamePolicy) bool {
-	result, ok := sourceConstantWithConstants(strings.TrimSpace(source), names, constants)
+	result, ok := sourceConstantWithConstants(strings.TrimSpace(source), names, constants, nil)
 	return ok && (stringArray && result.Kind == value.StringKind || !stringArray && result.Kind == value.Integer)
 }
 

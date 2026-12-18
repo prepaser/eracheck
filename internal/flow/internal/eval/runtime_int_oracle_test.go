@@ -46,7 +46,7 @@ func independentRuntimeIntBinary(op string, left, right int) (int, bool) {
 		return int(l.Int64() | r.Int64()), true
 	case "==":
 		return independentBool(left == right), true
-	case "!=", "<>":
+	case "!=":
 		return independentBool(left != right), true
 	case "<":
 		return independentBool(left < right), true

@@ -254,7 +254,7 @@ func comparisonCaseRanges(clause flowir.CaseClauseIR) ([]flowcfg.CaseRange, bool
 	switch clause.Operator {
 	case "=", "==":
 		return []flowcfg.CaseRange{{Min: n, Max: n, Comparison: true}}, true
-	case "!=", "<>":
+	case "!=":
 		ranges := make([]flowcfg.CaseRange, 0, 2)
 		if n > flowir.IntMin() {
 			ranges = append(ranges, flowcfg.CaseRange{Min: flowir.IntMin(), Max: n - 1, Comparison: true})

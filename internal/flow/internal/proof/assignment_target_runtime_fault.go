@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/contracts"
 	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
 	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
@@ -87,6 +88,9 @@ func (c abstractCheckContext) firstAssignmentOutcome(at int, node flowcfg.Node, 
 	if claim, ok := c.assignmentBatchFault(at, node, state); ok {
 		return assignmentOutcome{claim: claim}
 	}
+	if claim, ok := c.compoundStringRepeatFault(at, node, state); ok {
+		return assignmentOutcome{claim: claim}
+	}
 	return assignmentOutcome{}
 }
 
@@ -102,6 +106,9 @@ func (c abstractCheckContext) assignmentTargetRuntimeFault(at int, node flowcfg.
 	target, ok := assignment.Target.Node()
 	if !ok || target.Kind != model.ExprArray {
 		return proofClaim{}, false
+	}
+	if claim, failed := c.characterAssignmentFault(at, ir, assignment, target, state); failed {
+		return claim, true
 	}
 	name := flowir.StateName(c.namePolicy, pkpolicy.NameVariables, assignment.Target.Arena.SymbolValue(target.Symbol()))
 	declaration, ok := c.runtimeProof.SummaryArrayDeclaration(c.functionName, name)
@@ -321,12 +328,7 @@ func (c abstractCheckContext) assignmentUpdateTargetFault(at int, node flowcfg.N
 	assignment, assigned := ir.CachedAssignment()
 	target := assignment.Target
 	if assigned {
-		switch assignment.Operator {
-		case "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=":
-		default:
-			return proofClaim{}, false
-		}
-		if !assignment.Value.Parsed {
+		if contracts.AssignmentFor(assignment.Operator).Binary == "" || !assignment.Value.Parsed {
 			return proofClaim{}, false
 		}
 	} else {
@@ -446,9 +448,8 @@ func (c abstractCheckContext) assignmentCompoundRHSFault(at int, node flowcfg.No
 	if !ok || !assignment.Value.Parsed || !strings.ContainsAny(assignment.Value.Source(), "/%") {
 		return proofClaim{}, false
 	}
-	switch assignment.Operator {
-	case "+=", "-=", "*=", "&=", "|=", "^=":
-	default:
+	binary := contracts.AssignmentFor(assignment.Operator).Binary
+	if binary == "" || contracts.BinaryFor(binary).DivisorFirst {
 		return proofClaim{}, false
 	}
 	isString, known := c.operandStringType(assignment.Value, state)
@@ -880,8 +881,16 @@ func (c abstractCheckContext) assignmentConstructionRejected(node flowcfg.Node, 
 			return false
 		}
 	}
+	plan := contracts.AssignmentFor(assignment.Operator)
+	if !plan.Valid {
+		return false
+	}
+	expectedString, valid := plan.RequiresString(targetString)
+	if !valid {
+		return true
+	}
 	isString, known := c.operandStringType(assignment.Value, state)
-	return known && isString != targetString
+	return known && isString != expectedString
 }
 
 func (c abstractCheckContext) stopAssignmentRHSConstruction(statement model.StatementID, value flowir.OperandIR) {

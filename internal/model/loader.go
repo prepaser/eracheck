@@ -125,6 +125,7 @@ type UserTableAliasEvent struct {
 }
 
 type VariableSizeFacts struct {
+	Ambiguous map[string]bool // Conflicting loader evidence, excluding missing sizes in partial projects.
 	Bounds    map[string][]int
 	Forbidden map[string]bool
 	Unknown   map[string]bool

@@ -10,7 +10,6 @@ func TestReturnGuardCompositionAndDisjointBody(t *testing.T) {
 		`!(ITEM_LABEL(LOCAL) == "")`,
 		`(ITEM_LABEL(LOCAL) == "item" || ITEM_LABEL(LOCAL) == "other")`,
 		`!(ITEM_LABEL(LOCAL) == "" || ITEM_LABEL(LOCAL) == "other")`,
-		`ITEM_LABEL(LOCAL) <> ""`,
 	} {
 		source := strings.Replace(itemRangeFixture, "#DIM ITEM_VALUES,60", "#DIM ITEM_VALUES,60\n#DIM DYNAMIC COUNT", 1)
 		source = strings.Replace(source, `SIF ITEM_LABEL(LOCAL) != ""`, "PRINTL before\nIF "+condition, 1)

@@ -90,14 +90,10 @@ func (a *projectAnalyzer) expressionReferences(
 	}
 	deferred = mergeExpressionSpans(deferred)
 	blocked = mergeExpressionSpans(blocked)
-	formTarget := expressionFormTarget(statement)
 	cutoff, reductionCutoff := a.declarationReferenceFrontier(source.IR, record, statement, at)
 	faultStart, faultCalls := a.declarationConstructionFrontier(source.IR, record, statement, at)
 	reachedCalls := 0
 	for i, call := range calls {
-		if formTarget != "" && Key(source.IR.Symbol(call.Target)) == formTarget {
-			continue
-		}
 		position := -1
 		if call.Text.Store == record.Text.Store && call.Text.Offset >= record.Text.Offset {
 			position = int(call.Text.Offset - record.Text.Offset)
@@ -319,17 +315,6 @@ func (a *projectAnalyzer) methodStatementReference(source model.SourceFile, stat
 		Target: statement.Command, Operands: operands, Arguments: arguments,
 		Certain: true, Flow: true, FlowCertain: true,
 	})
-}
-
-func expressionFormTarget(statement model.Statement) string {
-	if !isFormCall(statement.Command) {
-		return ""
-	}
-	trimmed := model.TrimSyntaxSpace(statement.Operands, model.DefaultSyntaxPolicy())
-	if open := strings.IndexByte(trimmed, '('); open > 0 {
-		return Key(model.TrimSyntaxSpace(trimmed[:open], model.DefaultSyntaxPolicy()))
-	}
-	return ""
 }
 
 func (a *projectAnalyzer) appendExpressionCall(reader model.IRReader, statementID model.StatementID, site uint32, call model.ExpressionCallRecord, at model.Location, flow, certain bool) {

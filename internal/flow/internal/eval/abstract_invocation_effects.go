@@ -818,6 +818,10 @@ func clearFunctionEffects(out flowstate.Editor, summary flowcall.Summary) {
 }
 
 func clearCharacterImplicitFacts(out flowstate.Editor) {
+	if v, ok := out.(FactStateView); ok {
+		v.State.InvalidateCharacterElements(v.Interner, func(name string) bool { return RuntimeCharacterImplicit(name, v.NamePolicy) })
+		return
+	}
 	var facts []flowstate.FactKey
 	out.RangeFacts(func(fact flowstate.FactKey, _ flowvalue.Value) bool {
 		if RuntimeCharacterImplicit(fact.Name, flowstate.ReaderIdentifierPolicy(out)) {
@@ -998,8 +1002,8 @@ func evaluatedBuiltinCallsPreserve(st flowir.SyntaxStatement, name string, polic
 	}
 	found := false
 	sources := evaluatedExprSources(st)
-	if flowir.AssignmentStatement(st) {
-		sources = []string{st.Text[flowir.AssignmentEqual(st.Text)+1:]}
+	if parts, ok := model.ParseAssignmentParts(st.Text, model.DefaultSyntaxPolicy()); ok && flowir.AssignmentStatement(st) {
+		sources = []string{st.Text[parts.Equal+1:]}
 	} else if strings.HasPrefix(st.Command, "PRINTFORM") && !strings.HasPrefix(st.Command, "PRINTFORMS") {
 		sources = FormattedExpressionEffectSources(st.Operands)
 	}

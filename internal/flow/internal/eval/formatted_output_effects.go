@@ -88,7 +88,7 @@ func applyRuntimeFormattedBodyWithContext(source string, state flowstate.Editor,
 				}
 			}
 			i = end
-		case source[i] == '%' && !FormModuloPercent(source, i):
+		case source[i] == '%':
 			end := nextFormPercent(source, i+1)
 			if end < 0 {
 				state.ClearMutableFacts()
@@ -289,7 +289,7 @@ func formattedBranchEffectFree(source string, state flowstate.Reader) bool {
 			return false
 		case source[i] == '{':
 			end = matchingDelimiter(source, i, '{', '}')
-		case source[i] == '%' && !FormModuloPercent(source, i):
+		case source[i] == '%':
 			end = nextFormPercent(source, i+1)
 		default:
 			continue
@@ -348,11 +348,8 @@ func applyFormattedOutputEffects(ir flowir.Statement, state flowstate.Editor) {
 }
 
 func ApplyRawStringFormattedOutputEffects(ir flowir.Statement, state flowstate.Editor, calls *FormattedCallContext) {
-	st := ir.Statement()
-	eq := flowir.AssignmentEqual(st.Text)
-	if eq >= 0 {
-		body := st.Text[eq+1:]
-		applyRuntimeFormattedBodyWithContext(body, state, ir.HasDistinctLocalStringArray, calls, 0)
+	if assignment, ok := ir.CachedAssignment(); ok {
+		applyRuntimeFormattedBodyWithContext(assignment.Value.Source(), state, ir.HasDistinctLocalStringArray, calls, 0)
 	}
 }
 

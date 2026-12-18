@@ -74,7 +74,7 @@ func (p *sourceExprParser) bitwise() (*sourceExpr, bool) {
 }
 
 func (p *sourceExprParser) equality() (*sourceExpr, bool) {
-	return p.binary(p.relational, "==", "!=", "<>")
+	return p.binary(p.relational, "==", "!=")
 }
 
 func (p *sourceExprParser) relational() (*sourceExpr, bool) {

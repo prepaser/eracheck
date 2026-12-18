@@ -446,7 +446,7 @@ func TestEvalConstExpr(t *testing.T) {
 		{"POWER(-1, 9007199254740993)", 0, false}, {"POWER(-1, -9007199254740993)", 0, false},
 		{"POWER(2, -3)", 0, true}, {"POWER(2, 54)", 0, false}, {"COLOR_FROMRGB(255, 128, 0)", 0xff8000, true},
 		{"1 << 3 | 2", 10, true}, {"~0 & 7", 7, true}, {"0 && UNKNOWN", 0, true}, {"1 || UNKNOWN", 1, true},
-		{"1 ? 4 # UNKNOWN", 4, true}, {"9223372036854775807 + 1", 0, false}, {"1 << 64", 0, false},
+		{"1 ? 4 # UNKNOWN", 4, true}, {"9223372036854775807 + 1", 0, false}, {"1 << 64", 1, true},
 		{"KNOWN + 1", 3, true}, {"KNOWN == 1", 0, true}, {"CFLAG:KNOWN == 1", 0, false}, {"UNKNOWN", 0, false}, {"1 / 0", 0, false},
 	}
 	for _, tc := range cases {

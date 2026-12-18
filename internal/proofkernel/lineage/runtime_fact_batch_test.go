@@ -51,6 +51,37 @@ func TestRuntimeFactLineageAtNodesMatchesIndependentVerification(t *testing.T) {
 	}
 }
 
+func TestRuntimeFactLineagesIsolateUsesAndEvidence(t *testing.T) {
+	w := RuntimeFactLineageWitness{
+		CFG:  CFGCertificate{Nodes: []Node{{Source: runtimeFactValueOne}, {Source: runtimeFactCheckOne}, {Source: runtimeFactValueTwo}, {Source: runtimeFactCheckOne}}},
+		Fact: "VALUE", Node: 1, Value: Constant(1),
+		Transitions: []RuntimeFactTransition{
+			runtimeFactAssignment(0, runtimeFactValueOne, Constant(1), Unknown()),
+			runtimeFactPreserve(1),
+			runtimeFactAssignment(2, runtimeFactValueTwo, Constant(2), Unknown()),
+		},
+	}
+	later := w
+	later.Node, later.Value = 3, Constant(2)
+	stale := later
+	stale.Value = w.Value
+	incomplete := later
+	incomplete.Transitions = w.Transitions[:2]
+	altered := w
+	altered.CFG.Nodes = append([]Node(nil), w.CFG.Nodes...)
+	altered.CFG.Nodes[0].Source = runtimeFactValueTwo
+	inputs := []RuntimeFactLineageWitness{w, stale, incomplete, altered, later, w}
+	got := VerifyRuntimeFactLineages(inputs)
+	for i, input := range inputs {
+		if got[i] != VerifyRuntimeFactLineage(input) {
+			t.Fatalf("use %d differs from independent verification: %v", i, got)
+		}
+	}
+	if !got[0] || got[1] || got[2] || got[3] || !got[4] {
+		t.Fatalf("unexpected verification results: %v", got)
+	}
+}
+
 func TestRuntimeFactLineageAtNodesChecksSourceAuthority(t *testing.T) {
 	lines := []source.Line{
 		{ID: 1, Text: "@MAIN", Active: true},

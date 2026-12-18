@@ -125,7 +125,7 @@ func (v runtimeFactLineageVerifier) evaluatedStatementPreserves(at int, node flo
 			!v.CharacterDataFactAtStatement(ir, fact) && v.lineage.mutations[at].PreservesScalar(fact) {
 			return true
 		}
-		if mutation, ok := v.RuntimeFactMutationPreserveTransition(ir, fact); ok {
+		if mutation, ok := v.RuntimeFactMutationPreserveTransition(at, ir, fact); ok {
 			if len(ir.CachedCallNames()) == 0 {
 				if v.lineage != nil && flowstate.ClassifyFactFamily(fact) == flowstate.FactScalar && !strings.ContainsAny(fact, ":@$") {
 					if proof, ok := pklineage.CertifyRuntimeScalarMutationPreservation(mutation); ok {
@@ -175,7 +175,7 @@ func (v runtimeFactLineageVerifier) RuntimeFactUnrelatedTransition(
 		witness := v.RuntimeFactStatementPreserveTransition(index, node, ir, fact)
 		return pklineage.RuntimeFactTransition{Node: index, PreserveStatement: &witness}, true
 	}
-	if witness, ok := v.RuntimeFactMutationPreserveTransition(ir, fact); ok && !v.StatementHasRefInvocation(node) {
+	if witness, ok := v.RuntimeFactMutationPreserveTransition(index, ir, fact); ok && !v.StatementHasRefInvocation(node) {
 		if len(ir.CachedCallNames()) != 0 && (requiresStatementCallProof(node) || v.hasUnavailableBuiltin(index, ir)) && !v.SkippedXMLGetMutation(index, ir) {
 			statement := v.RuntimeFactStatementPreserveTransition(index, node, ir, fact)
 			return pklineage.RuntimeFactTransition{Node: index, PreserveStatement: &statement}, true

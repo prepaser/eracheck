@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
@@ -37,6 +38,12 @@ func verifyRuntimeNestedIncrement(w RuntimeFactWitness) bool {
 		return verified
 	}
 	if verifyRuntimeOrderedIncrement(w, statement) {
+		return true
+	}
+	if verifyRuntimeCompoundSelfIncrement(w, statement) {
+		return true
+	}
+	if verifyRuntimeCompoundIndexIncrement(w, statement) {
 		return true
 	}
 	command, operands := sourceCommandWithPolicy(w.Source, w.SyntaxPolicy)
@@ -119,6 +126,128 @@ func verifyRuntimeNestedIncrement(w RuntimeFactWitness) bool {
 		}
 		return (method != "ABS" || argumentValue.Min != math.MinInt) && verifySimpleIncrementExpression(argument, w)
 	})
+}
+
+func verifyRuntimeCompoundSelfIncrement(w RuntimeFactWitness, statement RuntimeStatementPreservationWitness) bool {
+	left, right, operator, ok := syntax.AssignmentParts(w.Source, w.SyntaxPolicy)
+	plan := contracts.AssignmentFor(operator)
+	if !ok || !plan.Valid || plan.Binary == "" ||
+		!w.NamePolicy.Equal(NameVariables, strings.TrimSpace(left), w.Target) ||
+		!runtimeFactMatchesTargetWithPolicy(w.Fact, w.Target, w.NamePolicy) ||
+		!simpleNestedDeclaration(w.Target, statement.Declarations, w.NamePolicy, w.SyntaxPolicy, false) {
+		return false
+	}
+	if _, authenticated := nestedIncrementSourceAuthenticated(w, ""); !authenticated {
+		return false
+	}
+	return withSourceExpressionNamePolicy(right, w.NamePolicy, w.SyntaxPolicy, func(expression summaryExprRef) bool {
+		delta, post, valid := simpleRuntimeIncrement(expression, w.Target, w.NamePolicy)
+		if !valid {
+			return false
+		}
+		incremented := binary("+", w.Previous, Constant(delta))
+		if !incremented.Constant() {
+			return false
+		}
+		rhs := incremented
+		if post {
+			rhs = w.Previous
+		}
+		left := w.Previous
+		if contracts.BinaryFor(plan.Binary).DivisorFirst {
+			left = incremented
+		}
+		result := binary(plan.Binary, left, rhs)
+		return result.Constant() && result == w.Value
+	})
+}
+
+func simpleRuntimeIncrement(expression summaryExprRef, target string, policy NamePolicy) (int, bool, bool) {
+	if !expression.valid() || expression.node().kind != sourceUnary {
+		return 0, false, false
+	}
+	operator := expression.symbol()
+	if operator != "++" && operator != "--" && operator != "++post" && operator != "--post" {
+		return 0, false, false
+	}
+	operand := expression.child(expression.node().left)
+	if !operand.valid() || operand.node().kind != sourceIdentifier || !policy.Equal(NameVariables, operand.symbol(), target) {
+		return 0, false, false
+	}
+	delta := 1
+	if strings.HasPrefix(operator, "--") {
+		delta = -1
+	}
+	return delta, strings.HasSuffix(operator, "post"), true
+}
+
+func verifyRuntimeCompoundIndexIncrement(w RuntimeFactWitness, statement RuntimeStatementPreservationWitness) bool {
+	left, right, operator, ok := syntax.AssignmentParts(w.Source, w.SyntaxPolicy)
+	plan := contracts.AssignmentFor(operator)
+	if !ok || !plan.Valid || plan.Binary == "" ||
+		!runtimeFactMatchesTargetWithPolicy(w.Fact, w.Target, w.NamePolicy) ||
+		!simpleNestedDeclaration(w.Target, statement.Declarations, w.NamePolicy, w.SyntaxPolicy, false) {
+		return false
+	}
+	if !withSourceExpressionNamePolicy(right, w.NamePolicy, w.SyntaxPolicy, func(expression summaryExprRef) bool {
+		return expression.node().kind == sourceInteger &&
+			(!contracts.BinaryFor(plan.Binary).DivisorFirst || expression.node().value != 0)
+	}) {
+		return false
+	}
+	var destination string
+	var first, second Value
+	if !withSourceExpressionNamePolicy(left, w.NamePolicy, w.SyntaxPolicy, func(expression summaryExprRef) bool {
+		if expression.node().kind != sourceArray || expression.node().count != 1 || w.NamePolicy.Equal(NameVariables, expression.symbol(), w.Target) {
+			return false
+		}
+		destination = expression.symbol()
+		delta, post, valid := simpleRuntimeIncrement(expression.arg(0), w.Target, w.NamePolicy)
+		if !valid {
+			return false
+		}
+		middle := binary("+", w.Previous, Constant(delta))
+		if !middle.Constant() {
+			return false
+		}
+		// Constant += and -= use the runtime's single-selector update.
+		if plan.Binary == "+" || plan.Binary == "-" {
+			first = middle
+			if post {
+				first = w.Previous
+			}
+			second = first
+			return middle == w.Value
+		}
+		end := binary("+", middle, Constant(delta))
+		if !end.Constant() || end != w.Value {
+			return false
+		}
+		first, second = middle, end
+		if post {
+			first, second = w.Previous, middle
+		}
+		return true
+	}) {
+		return false
+	}
+	info, known := runtimeMutationDeclarationWithPolicy(destination, statement.Declarations, w.NamePolicy)
+	if !known || info.constant || info.stringValue || info.rank != 1 {
+		return false
+	}
+	for _, declaration := range statement.Declarations {
+		if !w.NamePolicy.Equal(NameVariables, declaration.Name, destination) {
+			continue
+		}
+		name, dimensions, isString, valid := proofsource.ArrayDeclarationWithEvidenceType(declaration.Source, nil, w.NamePolicy)
+		if !valid || isString || !w.NamePolicy.Equal(NameVariables, name, destination) || len(dimensions) != 1 ||
+			first.Min < 0 || first.Min >= dimensions[0] || second.Min < 0 || second.Min >= dimensions[0] {
+			return false
+		}
+		_, authenticated := nestedIncrementSourceAuthenticated(w, destination)
+		return authenticated
+	}
+	return false
 }
 
 func nestedIncrementSkipState(w RuntimeFactWitness, function engine.SummaryFunction) runtimeSkipState {

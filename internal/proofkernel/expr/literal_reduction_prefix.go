@@ -701,7 +701,7 @@ func literalReductionString(c ExprCertificate, id uint32) (string, bool) {
 	}
 	value, ok := literalReductionString(c, str)
 	repeat, known := literalReductionInt(c, count)
-	if !ok || !known || repeat < 0 || repeat >= 10000 || len(value) > 1048576/(repeat+1) {
+	if !ok || !known || repeat < 0 || repeat >= contracts.StringRepeatLimit || len(value) > contracts.FoldedStringLimit/(repeat+1) {
 		return "", false
 	}
 	return strings.Repeat(value, repeat), true
@@ -781,7 +781,7 @@ func literalStringRepeatFails(c ExprCertificate, node ExprNode) bool {
 		return false
 	}
 	value, known := literalReductionInt(c, count)
-	return known && (value < 0 || value >= 10000)
+	return known && (value < 0 || value >= contracts.StringRepeatLimit)
 }
 
 func literalArrayReductionFails(c ExprCertificate, node ExprNode) bool {

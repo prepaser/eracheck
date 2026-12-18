@@ -67,7 +67,7 @@ func TestBinaryOperators(t *testing.T) {
 	}{
 		{"+", 2, 3, 5}, {"-", 2, 3, -1}, {"*", 2, 3, 6}, {"/", 7, 3, 2}, {"%", 7, 3, 1},
 		{"<<", 2, 2, 8}, {">>", 8, 2, 2}, {"&", 6, 3, 2}, {"|", 4, 3, 7}, {"^", 6, 3, 5},
-		{"==", 2, 2, 1}, {"!=", 2, 3, 1}, {"<>", 2, 3, 1}, {"<", 2, 3, 1}, {"<=", 2, 2, 1},
+		{"==", 2, 2, 1}, {"!=", 2, 3, 1}, {"<", 2, 3, 1}, {"<=", 2, 2, 1},
 		{">", 3, 2, 1}, {">=", 3, 3, 1}, {"&&", 1, 2, 1}, {"||", 0, 2, 1}, {"^^", 0, 2, 1},
 		{"!&", 0, 2, 1}, {"!|", 0, 0, 1},
 	}
@@ -80,7 +80,7 @@ func TestBinaryOperators(t *testing.T) {
 	invalid := []struct {
 		op          string
 		left, right int
-	}{{"+", MaxInteger(), 1}, {"-", MinInteger(), 1}, {"*", MaxInteger(), 2}, {"/", 1, 0}, {"<<", 1, -1}, {">>", 1, -1}}
+	}{{"+", MaxInteger(), 1}, {"-", MinInteger(), 1}, {"*", MaxInteger(), 2}, {"/", 1, 0}}
 	for _, test := range invalid {
 		if _, ok := Binary(test.op, test.left, test.right); ok {
 			t.Errorf("%d %s %d unexpectedly evaluated", test.left, test.op, test.right)

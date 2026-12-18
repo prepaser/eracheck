@@ -90,7 +90,7 @@ func (c abstractCheckContext) compoundDivisionOutcome(at int, node flowcfg.Node,
 		return assignmentOutcome{}
 	}
 	proof := &compoundDivisionProof{target: assignment.Target, rhs: assignment.Value, name: name, shape: shape, authority: c.runtimeProof}
-	if target.Kind == model.ExprArray {
+	if target.Kind == model.ExprArray || !shape.IsNumericScalar() {
 		var found bool
 		proof.declaration, found = c.runtimeProof.SummaryArrayDeclaration(c.functionName, name)
 		if !found || !proofsource.CertifiesArrayAggregateDeclaration(proof.declaration, c.namePolicy) {

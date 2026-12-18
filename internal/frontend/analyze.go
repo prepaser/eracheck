@@ -141,13 +141,29 @@ func (p *sourcePreprocessor) add(at model.Location, code, message string) {
 	p.candidates = append(p.candidates, model.DiagnosticCandidate{At: at, Code: code, Message: message})
 }
 
+// Assignment offsets belong to one revision of a logical line.
+type lineAssignment struct {
+	text   string
+	policy model.SyntaxPolicy
+	parts  model.AssignmentParts
+}
+
+func (a *lineAssignment) scan(text string, policy model.SyntaxPolicy) model.AssignmentParts {
+	if text != a.text || policy != a.policy {
+		a.text, a.policy = text, policy
+		a.parts, _ = model.ParseAssignmentParts(text, policy)
+	}
+	return a.parts
+}
+
 func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	p.decodeLineAmbiguous = p.source.DecodingUncertainLines[src.Line]
 	defer func() { p.decodeLineAmbiguous = false }()
 	at := model.Location{File: p.source.Path, Line: int(src.Line), Column: 1}
 	policy := requestSyntaxPolicy(p.request)
 	statement := model.ParseStatementWithPolicy(src.Text, policy)
-	p.syntaxLineAmbiguous = p.syntaxUncertainForStatement(src, src.Text, statement)
+	var assignment lineAssignment
+	p.syntaxLineAmbiguous = p.syntaxUncertainForStatement(src, src.Text, statement, &assignment)
 	p.syntaxFileAmbiguous = p.syntaxFileAmbiguous || p.syntaxLineAmbiguous
 	if statement.Kind == model.StatementFunction && p.conditions.AmbiguousDepth() == 0 {
 		p.conditionalFlowUncertain = false
@@ -277,7 +293,7 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 			p.lines = append(p.lines, model.SourceLine{Line: src.Line, EndLine: src.EndLine, Analyze: false})
 			return
 		}
-		p.emit(src, statement, line, at, false, false)
+		p.emit(src, statement, assignment.scan(statement.Text, policy), line, at, false, false)
 		return
 	}
 	if !conditionalSourceBoundary(line, conditionalDirective) {
@@ -312,6 +328,7 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	}
 	expressionPolicy, policyKnown := p.request.ExpressionPolicies[directive]
 	macroContext := MacroExpansionContext{
+		assignment: &assignment,
 		tokenCache: p.macroTokens,
 		Statement:  statement, Policy: expressionPolicy, PolicyKnown: policyKnown,
 		Debug: p.request.Debug, OrdinalIgnoreCase: requestUsesOrdinalIgnoreCase(p.request), CommonFold: requestUsesCommonFold(p.request),
@@ -344,7 +361,6 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 		if !p.ambiguousMacro {
 			line, cyclic, expanded = ExpandStatementMacros(line, p.macros, macroContext)
 		} else {
-			statement = model.ParseStatementWithPolicy(line, policy)
 			expanded = true
 		}
 	}
@@ -357,16 +373,17 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	if expanded {
 		statement = model.ParseStatementWithPolicy(line, policy)
 	}
-	p.syntaxLineAmbiguous = p.syntaxLineAmbiguous || p.syntaxUncertainForStatement(src, line, statement)
+	parts := assignment.scan(statement.Text, policy)
+	p.syntaxLineAmbiguous = p.syntaxLineAmbiguous || p.syntaxUncertainForStatement(src, line, statement, &assignment)
 	p.syntaxFileAmbiguous = p.syntaxFileAmbiguous || p.syntaxLineAmbiguous
 	uncertainFunctionName = uncertainFunctionName || p.syntaxUncertainFunctionName(src, line, statement)
-	syntaxInvalid := p.checkSyntax(statement, at) || cyclic
+	syntaxInvalid := p.checkSyntax(statement, parts, at) || cyclic
 	if code, message := PreprocessorErrorWithPolicy(line, statement, policy); code != "" {
 		p.add(at, code, message)
 		p.lines = append(p.lines, model.SourceLine{Line: src.Line, EndLine: src.EndLine, SIFBreak: true})
 		return
 	}
-	p.emit(src, statement, line, at, expanded, syntaxInvalid)
+	p.emit(src, statement, parts, line, at, expanded, syntaxInvalid)
 	if statement.Kind == model.StatementFunction && uncertainFunctionName {
 		p.lines[len(p.lines)-1].FunctionNameAmbiguous = true
 	}
@@ -378,7 +395,7 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	}
 }
 
-func (p *sourcePreprocessor) syntaxUncertainForStatement(src model.LogicalLine, text string, statement model.Statement) bool {
+func (p *sourcePreprocessor) syntaxUncertainForStatement(src model.LogicalLine, text string, statement model.Statement, assignment *lineAssignment) bool {
 	if !p.request.Runtime.Loaded {
 		return false
 	}
@@ -396,8 +413,9 @@ func (p *sourcePreprocessor) syntaxUncertainForStatement(src model.LogicalLine, 
 			return true
 		}
 	}
+	policy := requestSyntaxPolicy(p.request)
 	return p.request.continuationReplacementAmbiguous && src.EndLine > src.Line ||
-		p.request.syntaxPolicyAmbiguous && p.unallowedFullWidthSpace(statement, requestSyntaxPolicy(p.request))
+		p.request.syntaxPolicyAmbiguous && p.unallowedFullWidthSpace(statement, assignment.scan(statement.Text, policy), policy)
 }
 
 func (p *sourcePreprocessor) syntaxUncertainFunctionName(src model.LogicalLine, text string, statement model.Statement) bool {
@@ -471,7 +489,7 @@ func (p *sourcePreprocessor) emitSkipped(src model.LogicalLine, statement model.
 	})
 }
 
-func (p *sourcePreprocessor) checkSyntax(statement model.Statement, at model.Location) bool {
+func (p *sourcePreprocessor) checkSyntax(statement model.Statement, assignment model.AssignmentParts, at model.Location) bool {
 	line := statement.Text
 	policy := requestSyntaxPolicy(p.request)
 	invalid := false
@@ -485,7 +503,7 @@ func (p *sourcePreprocessor) checkSyntax(statement model.Statement, at model.Loc
 		}
 	}
 	fullWidthInvalid := false
-	if !policy.AllowFullWidthSpace && p.unallowedFullWidthSpace(statement, policy) {
+	if !policy.AllowFullWidthSpace && p.unallowedFullWidthSpace(statement, assignment, policy) {
 		p.add(at, "ERA159", "full-width space is not allowed in expressions")
 		invalid = true
 		fullWidthInvalid = true
@@ -504,11 +522,11 @@ func (p *sourcePreprocessor) checkSyntax(statement model.Statement, at model.Loc
 		return invalid
 	}
 	quoteBroken, delimiterError := syntaxIssues(line, printValue)
-	if !quoteBroken && delimiterError == "" && !fullWidthInvalid && expressionSyntaxCommand(statement.Command) && !p.syntaxLineAmbiguous && evaluatedExpressionSyntaxInvalid(statement, p.request, policy) {
+	if !quoteBroken && delimiterError == "" && !fullWidthInvalid && expressionSyntaxCommand(statement.Command) && !p.syntaxLineAmbiguous && evaluatedExpressionSyntaxInvalid(statement, assignment, p.request, policy) {
 		p.add(at, "ERA159", "invalid token in evaluated expression")
 		invalid = true
 	}
-	if !printExpression && rawAssignment(line) {
+	if !printExpression && assignment.Operator != "" && assignment.Operator != "'=" {
 		return invalid
 	}
 	if quoteBroken {
@@ -531,7 +549,7 @@ func (p *sourcePreprocessor) checkSyntax(statement model.Statement, at model.Loc
 	return invalid
 }
 
-func (p *sourcePreprocessor) unallowedFullWidthSpace(statement model.Statement, syntax model.SyntaxPolicy) bool {
+func (p *sourcePreprocessor) unallowedFullWidthSpace(statement model.Statement, assignment model.AssignmentParts, syntax model.SyntaxPolicy) bool {
 	if !strings.ContainsRune(statement.Text, '\u3000') {
 		return false
 	}
@@ -540,11 +558,9 @@ func (p *sourcePreprocessor) unallowedFullWidthSpace(statement model.Statement, 
 		return containsUnallowedFullWidthSpace(statement.Text[:operandStart(statement)])
 	}
 	if !rawTextCommand(statement.Command) && !strings.EqualFold(statement.Command, "SETCOLORBYNAME") {
-		if equal := assignmentEqual(statement.Text); equal >= 0 {
-			return unallowedFullWidthInStringAssignment(statement.Text, equal, syntax)
+		if assignment.Operator != "" {
+			return unallowedFullWidthInStringAssignment(statement.Text, assignment, syntax)
 		}
-	}
-	if !rawTextCommand(statement.Command) && !strings.EqualFold(statement.Command, "SETCOLORBYNAME") {
 		return containsUnallowedFullWidthSpace(statement.Text)
 	}
 	start := int(operandStart(statement))
@@ -558,7 +574,7 @@ func (p *sourcePreprocessor) unallowedFullWidthSpace(statement model.Statement, 
 	if !known && rawFormStringCommand(statement.Command) {
 		policy.Mode = model.ExpressionEvaluationFormatted
 	}
-	for _, span := range evaluatedOperandSpansWithSyntaxPolicy(statement, policy, true, p.request.Debug, syntax) {
+	for _, span := range evaluatedOperandSpansWithAssignment(statement, policy, true, p.request.Debug, syntax, assignment) {
 		if containsUnallowedFullWidthSpace(statement.Text[span.start:span.end]) {
 			return true
 		}
@@ -566,13 +582,13 @@ func (p *sourcePreprocessor) unallowedFullWidthSpace(statement model.Statement, 
 	return false
 }
 
-func unallowedFullWidthInStringAssignment(source string, equal int, policy model.SyntaxPolicy) bool {
+func unallowedFullWidthInStringAssignment(source string, parts model.AssignmentParts, policy model.SyntaxPolicy) bool {
+	equal := parts.Equal
 	if containsUnallowedFullWidthSpace(source[:equal]) {
 		return true
 	}
-	left := model.TrimSyntaxSpace(source[:equal], policy)
 	rhs := source[equal+1:]
-	if strings.HasSuffix(left, "'") || equal > 0 && strings.ContainsRune("+-*/%&|^", rune(source[equal-1])) {
+	if parts.Operator != "=" {
 		return containsUnallowedFullWidthSpace(rhs)
 	}
 	masked := maskOrdinaryQuotedStrings(rhs, policy)
@@ -800,7 +816,7 @@ func (p *sourcePreprocessor) markCommonMacroAmbiguity(name string) {
 	}
 }
 
-func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Statement, line string, at model.Location, expanded, syntaxInvalid bool) {
+func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Statement, assignment model.AssignmentParts, line string, at model.Location, expanded, syntaxInvalid bool) {
 	statement = NormalizeConditionalDirectiveWithPolicy(statement, requestSyntaxPolicy(p.request))
 	directive := statement.Command
 	emptyNested := -1
@@ -863,7 +879,7 @@ func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Stateme
 	}
 	_, context.policyKnown = p.request.ExpressionPolicies[directive]
 	context.syntaxUncertain = p.syntaxLineAmbiguous || caseUncertain
-	record := compactStatement(statement, context)
+	record := compactStatement(statement, assignment, context)
 	if syntaxInvalid {
 		record.Flags |= model.StatementSyntaxInvalid
 	}

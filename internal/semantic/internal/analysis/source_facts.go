@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/contracts"
@@ -13,7 +14,7 @@ func (a *projectAnalyzer) checkSourceFacts(source model.SourceFile, record model
 	input := check.SourceInput{Source: source, Reader: source.IR, Record: record, Detail: detail, At: at, Command: statement.Command, Current: a.current}
 	checker := a.newSourceChecker()
 	a.applyCheckReport(checker.Control(input))
-	a.applyCheckReport(checker.NumericAssignment(input))
+	a.applyCheckReport(checker.AssignmentSyntax(input))
 	a.checkRuntimeConfigAssignment(source.IR, record, detail, statement, at)
 	a.applyCheckReport(checker.Assignment(input))
 	a.checkImplicitArguments(source.IR, record, detail, statement, at)
@@ -23,6 +24,13 @@ func (a *projectAnalyzer) checkSourceFacts(source model.SourceFile, record model
 func (a *projectAnalyzer) checkRuntimeConfigAssignment(reader model.IRReader, record model.StatementRecord, detail model.StatementDetail, statement model.Statement, at model.Location) {
 	if a.loader.Runtime.Loaded && !a.names.VariableKnown() {
 		return
+	}
+	if target, ok := reader.FormTarget(detail.FormTarget); ok && target.Complete {
+		for _, part := range reader.FormParts(target.Parts) {
+			if operand, found := reader.Operand(part.Expression); found && operand.Parsed() {
+				a.validateRuntimeConfigOperand(reader, operand, at)
+			}
+		}
 	}
 	assignment, ok := reader.Assignment(detail.Assignment)
 	if !ok {
@@ -36,16 +44,18 @@ func (a *projectAnalyzer) checkRuntimeConfigAssignment(reader model.IRReader, re
 	evaluateValues := true
 	if targetOK {
 		argument := a.argument(reader.Text(target.Text))
+		declaration, known := a.runtimeArgumentDeclaration(argument)
+		if rank := len(declaration.Dimensions); known && rank > 1 && !declaration.Ref && !declaration.Character && !declaration.UnknownArray {
+			if node, ok := reader.Expr(target.Expr); ok && (node.Kind == model.ExprName || node.Kind == model.ExprArray && int(node.Count) < rank) {
+				a.addRuntimeConfigCandidate(at, "ERA156", argument.Source, fmt.Sprintf("array %q requires %d indices", argument.Actual.Name, rank))
+			}
+		}
 		if a.runtimeStringAssignmentDenied(argument, operator) {
 			a.addRuntimeConfigCandidate(at, "ERA156", argument.Source,
 				"plain string assignment is disabled by SystemIgnoreStringSet")
 		}
 		a.validateRuntimeConfigOperand(reader, target, at)
-		if operator == "=" {
-			if declaration, known := a.runtimeArgumentDeclaration(argument); known && declaration.String {
-				evaluateValues = false
-			}
-		}
+		evaluateValues = operator != "=" || !known || !declaration.String
 	}
 	if evaluateValues {
 		if value, valueOK := reader.Operand(assignment.Value); valueOK {
@@ -190,17 +200,10 @@ func (a *projectAnalyzer) unaryValueType(reader model.IRReader, id model.ExprID)
 func (a *projectAnalyzer) binaryValueType(reader model.IRReader, node model.ExprNode) (bool, bool) {
 	leftString, leftKnown := a.expressionReaderValueType(reader, node.Left)
 	rightString, rightKnown := a.expressionReaderValueType(reader, node.Right)
-	if !leftKnown || !rightKnown || leftString != rightString {
+	if !leftKnown || !rightKnown {
 		return false, false
 	}
-	op := reader.Symbol(node.Symbol())
-	if op == "+" {
-		return leftString, true
-	}
-	if leftString && op != "==" && op != "!=" && op != "<>" {
-		return false, false
-	}
-	return false, true
+	return contracts.BinaryType(reader.Symbol(node.Symbol()), leftString, rightString)
 }
 func (a *projectAnalyzer) conditionalValueType(reader model.IRReader, node model.ExprNode) (bool, bool) {
 	conditionString, conditionKnown := a.expressionReaderValueType(reader, node.Left)

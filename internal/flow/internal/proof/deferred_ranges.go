@@ -323,7 +323,7 @@ func returnGuardMatches(value flowvalue.Value, operator string, literal pkvalue.
 	if operator == "==" {
 		return equal
 	}
-	if operator == "!=" || operator == "<>" {
+	if operator == "!=" {
 		return !equal
 	}
 	if literal.Kind != pkvalue.IntegerValue || !value.IsConstant() {

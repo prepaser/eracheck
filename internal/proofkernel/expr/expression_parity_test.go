@@ -447,13 +447,13 @@ func TestIntegerBinaryOperatorsAndOverflow(t *testing.T) {
 	}{
 		{"+", 2, 3, 5, true}, {"-", 2, 3, -1, true}, {"*", 2, 3, 6, true},
 		{"/", 7, 2, 3, true}, {"%", 7, 3, 1, true},
-		{"==", 2, 2, 1, true}, {"!=", 2, 2, 0, true}, {"<>", 2, 3, 1, true},
+		{"==", 2, 2, 1, true}, {"!=", 2, 2, 0, true},
 		{"<", 2, 3, 1, true}, {"<=", 3, 3, 1, true}, {">", 3, 2, 1, true}, {">=", 3, 3, 1, true},
 		{"&&", 1, 0, 0, true}, {"||", 1, 0, 1, true}, {"^^", 1, 0, 1, true},
 		{"!&", 1, 1, 0, true}, {"!|", 0, 0, 1, true},
 		{"&", 6, 3, 2, true}, {"|", 4, 1, 5, true}, {"^", 6, 3, 5, true},
 		{"<<", 1, 2, 4, true}, {">>", 4, 2, 1, true},
-		{"/", 1, 0, 0, false}, {"<<", 1, -1, 0, false}, {"?", 1, 1, 0, false},
+		{"/", 1, 0, 0, false}, {"<<", 1, -64, 1, true}, {"?", 1, 1, 0, false},
 		{"+", maxInt(), 1, 0, false}, {"-", minInt(), 1, 0, false}, {"*", maxInt(), 2, 0, false},
 	}
 	for _, test := range tests {

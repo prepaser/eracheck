@@ -108,7 +108,7 @@ func comparisonConstraintFor(x flowir.Expr, consts map[string]int) (exactCompari
 		return exactComparisonConstraint{}, false
 	}
 	switch comparison.Op {
-	case "<", "<=", ">", ">=", "==", "!=", "<>":
+	case "<", "<=", ">", ">=", "==", "!=":
 	default:
 		return exactComparisonConstraint{}, false
 	}
@@ -140,7 +140,7 @@ func comparisonConstraintFor(x flowir.Expr, consts map[string]int) (exactCompari
 		}
 	case "==":
 		constraint.min, constraint.max = bound, bound
-	case "!=", "<>":
+	case "!=":
 		constraint.exclude = &bound
 	}
 	return constraint, true
@@ -163,7 +163,7 @@ func negatedComparisonConstraintFor(x flowir.Expr, consts map[string]int) (exact
 		comparison.Op = "<"
 	case "==":
 		comparison.Op = "!="
-	case "!=", "<>":
+	case "!=":
 		comparison.Op = "=="
 	default:
 		return exactComparisonConstraint{}, false

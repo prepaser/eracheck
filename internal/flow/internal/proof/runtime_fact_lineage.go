@@ -45,16 +45,19 @@ type runtimeFactLineageVerifier struct {
 }
 
 type runtimeLineageScratch struct {
-	stable           bool
-	activeFacts      map[string]bool
-	sources          []graph.Node
-	facts            []*runtimeLineageFactCache
-	formattedIndexed bool
-	formattedTargets map[string][]int
-	formattedUnknown []int
-	formattedNeeds   map[string][]int
-	mutations        map[int]pklineage.RuntimeFactMutationPreservation
-	locations        map[flowir.Location]int
+	formTargets            map[int]verifiedFormBinding
+	stable                 bool
+	activeFacts            map[string]bool
+	sources                []graph.Node
+	facts                  []*runtimeLineageFactCache
+	formattedIndexed       bool
+	formattedTargets       map[string][]int
+	formattedUnknown       []int
+	formattedNeeds         map[string][]int
+	mutations              map[int]pklineage.RuntimeFactMutationPreservation
+	locations              map[flowir.Location]int
+	characterWritesIndexed bool
+	characterWrites        []int
 }
 
 type runtimeLineageFactCache struct {
@@ -74,6 +77,8 @@ type runtimeLineageFactCache struct {
 	session               pklineage.RuntimeFactLineageSession
 }
 
+const maxCachedFacts = 32
+
 func (s *runtimeLineageScratch) fact(name string) *runtimeLineageFactCache {
 	for i, cached := range s.facts {
 		if cached != nil && cached.name == name {
@@ -83,7 +88,6 @@ func (s *runtimeLineageScratch) fact(name string) *runtimeLineageFactCache {
 		}
 	}
 	cached := &runtimeLineageFactCache{name: name}
-	const maxCachedFacts = 32
 	if len(s.facts) < maxCachedFacts {
 		s.facts = append(s.facts, nil)
 	}
@@ -133,6 +137,9 @@ func (v runtimeFactLineageVerifier) VerifyCertificateOrigins(
 		seen[node.Symbol] = true
 		fact := flowvalue.StateFactNameWithOwner(certificate.NamePolicy, node.Symbol, certificate.Owner)
 		if len(excluded) != 0 && (fact == excluded[0] || fact == flowvalue.AbstractArrayPrefix+excluded[0]+":0") {
+			continue
+		}
+		if v.lineage != nil && v.lineage.formTargets[at].proves(fact, node.Value) {
 			continue
 		}
 		needsOrigin, blocked := v.NeedsOrigin(at, fact)
@@ -287,7 +294,7 @@ func (v runtimeFactLineageVerifier) TraceIncomingFactWithReason(
 	if floweval.CharacterArrayIdentityFact(fact) && !v.VerifyCharacterObservation(at, fact) {
 		return false, flowreport.ProofLineageUncertainAliasEffectControl, pklineage.RuntimeFactLineageResult{}
 	}
-	value, found := state.LookupFact(flowstate.NewFactKey(fact))
+	value, found := flowstate.LookupAbstractWriteFact(state, fact)
 	if !found || !value.Tracked() {
 		return false, flowreport.ProofLineageMissingFact, pklineage.RuntimeFactLineageResult{}
 	}
@@ -352,7 +359,7 @@ func (v runtimeFactLineageVerifier) VerifyIncomingFactWithReason(
 	if floweval.CharacterArrayIdentityFact(fact) && !v.VerifyCharacterObservation(at, fact) {
 		return false, flowreport.ProofLineageUncertainAliasEffectControl
 	}
-	value, found := state.LookupFact(flowstate.NewFactKey(fact))
+	value, found := flowstate.LookupAbstractWriteFact(state, fact)
 	if !found || !value.Tracked() {
 		return false, flowreport.ProofLineageMissingFact
 	}
@@ -431,7 +438,7 @@ func (v runtimeFactLineageVerifier) ExactAssignedOriginValue(index int, fact str
 		value, exact := floweval.ExactNamedSetterValue(ir.CachedOperands(), effect)
 		return value, exact
 	}
-	if _, found := directAssignmentRuntimeEffect(ir, fact); !found {
+	if _, found := v.directAssignmentRuntimeEffect(ir, fact); !found {
 		return flowvalue.Value{}, false
 	}
 	assignment, ok := ir.CachedAssignment()

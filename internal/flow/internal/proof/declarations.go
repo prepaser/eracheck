@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
@@ -1048,131 +1047,6 @@ func isCharacterVariable(name string) bool {
 	return model.IsCharacterVariable(name)
 }
 
-func typedFormCall(ir flowir.Statement, command string, constants map[string]int) (string, string, bool, []string, bool) {
-	target, parts, arguments, ok := ir.CachedFormTarget()
-	if !ok || target.Operation == model.FormOperationGoto || !target.Complete || target.Ambiguous {
-		return "", "", false, nil, false
-	}
-	name, ok := resolveTypedFormName(ir, parts, constants)
-	if !ok {
-		return "", "", false, nil, false
-	}
-	op := ""
-	switch target.Operation {
-	case model.FormOperationCall:
-		op = "CALL"
-	case model.FormOperationCallF:
-		op = "CALLF"
-	case model.FormOperationJump:
-		op = "JUMP"
-	default:
-		return "", "", false, nil, false
-	}
-	if strings.HasPrefix(command, "TRY") {
-		op = "TRY" + op
-	}
-	args := make([]string, 0, arguments.Len())
-	arguments.Each(func(operand flowir.OperandIR) bool {
-		args = append(args, operand.Source())
-		return true
-	})
-	return name, op, target.Optional, args, true
-}
-
-func typedFormGoto(ir flowir.Statement, constants map[string]int) (string, bool, bool) {
-	target, parts, _, ok := ir.CachedFormTarget()
-	if !ok || target.Operation != model.FormOperationGoto || !target.Complete || target.Ambiguous {
-		return "", false, false
-	}
-	name, ok := resolveTypedFormName(ir, parts, constants)
-	return name, target.Optional, ok
-}
-
-func resolveTypedFormName(ir flowir.Statement, parts []model.FormPartRecord, constants map[string]int) (string, bool) {
-	if ir.Model == nil {
-		return "", false
-	}
-	var out strings.Builder
-	for _, part := range parts {
-		if part.Expression == 0 {
-			out.WriteString(ir.Model.Reader.Text(part.Text))
-			continue
-		}
-		operand, ok := ir.Model.Reader.Operand(part.Expression)
-		if !ok || !operand.Parsed() {
-			return "", false
-		}
-		value, ok := flowir.EvalConstID(ir.Model.Arena, operand.Expr, constants)
-		if !ok {
-			return "", false
-		}
-		out.WriteString(strconv.Itoa(value))
-	}
-	name := flowir.FirstTargetSource(out.String())
-	return name, name != ""
-}
-
-func formNameParts(source string) (string, string) {
-	scanner := formNameScanner{}
-	for i, c := range source {
-		if c == '%' && floweval.FormModuloPercent(source, i) {
-			continue
-		}
-		if scanner.Consume(c) {
-			continue
-		}
-		if c == '(' || c == ',' || unicode.IsSpace(c) {
-			return strings.TrimSpace(source[:i]), source[i:]
-		}
-	}
-	return strings.TrimSpace(source), ""
-}
-
-type formNameScanner struct {
-	depth                    int
-	percent, quoted, escaped bool
-}
-
-func (s *formNameScanner) Consume(c rune) bool {
-	if s.quoted {
-		return s.ConsumeQuoted(c)
-	}
-	if c == '"' {
-		s.quoted = true
-		return true
-	}
-	if c == '%' && s.depth == 0 {
-		s.percent = !s.percent
-		return true
-	}
-	if s.percent {
-		return true
-	}
-	if c == '{' {
-		s.depth++
-		return true
-	}
-	if c == '}' && s.depth > 0 {
-		s.depth--
-		return true
-	}
-	return s.depth > 0
-}
-
-func (s *formNameScanner) ConsumeQuoted(c rune) bool {
-	if s.escaped {
-		s.escaped = false
-		return true
-	}
-	if c == '\\' {
-		s.escaped = true
-		return true
-	}
-	if c == '"' {
-		s.quoted = false
-	}
-	return true
-}
 func IsSIFStatement(st flowir.SyntaxStatement, cmd string) bool {
 	if st.Kind == model.StatementFunction || st.Kind == model.StatementLabel || strings.HasPrefix(cmd, "#") || flowir.IsPartialCommand(cmd) {
 		return false

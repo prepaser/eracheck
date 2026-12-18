@@ -53,7 +53,7 @@ func CaseClausesMatch(clauses []flowir.CaseClauseIR, selected int) (bool, bool) 
 				return false, false
 			}
 			switch clause.Operator {
-			case "=", "==", "!=", "<>", "<", "<=", ">", ">=":
+			case "=", "==", "!=", "<", "<=", ">", ">=":
 			default:
 				return false, false
 			}

@@ -274,7 +274,7 @@ func TestSourceCaseHelpers(t *testing.T) {
 		{"1, 2, 3", 2, true, true},
 		{"1 TO 3", 4, false, true},
 		{"IS >= 2", 2, true, true},
-		{"IS <> 2", 2, false, true},
+		{"IS <> 2", 2, false, false},
 		{"IS ? 2", 2, false, false},
 		{"UNKNOWN", 2, false, false},
 	} {
@@ -287,7 +287,7 @@ func TestSourceCaseHelpers(t *testing.T) {
 		t.Fatal("sourceCaseEmpty classified ranges incorrectly")
 	}
 	for operator, want := range map[string]bool{
-		"=": true, "==": true, "!=": false, "<>": false,
+		"=": true, "==": true, "!=": false,
 		"<": false, "<=": true, ">": false, ">=": true, "?": false,
 	} {
 		if got := compareSourceCase(2, 2, operator); got != want {

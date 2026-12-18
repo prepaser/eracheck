@@ -60,7 +60,49 @@ func (p sourceParser) RequiresID(line Line) bool {
 	}
 }
 
-func sourceDeclarationsWithPolicy(file File, policy pkpolicy.NamePolicy) []Declaration {
+type builtinResolver func(string, []int) (int, bool)
+type constantResolver func(string) (pkvalue.Value, bool)
+
+type sourceDeclarationHead struct {
+	name                                   string
+	constant, global, characterData, other bool
+}
+
+func parseSourceDeclarationHead(source string, names pkpolicy.NamePolicy) (sourceDeclarationHead, bool) {
+	fields := syntax.Fields(source, pkpolicy.DefaultSyntaxPolicy())
+	if len(fields) == 0 {
+		return sourceDeclarationHead{}, false
+	}
+	name, known := names.Normalize(pkpolicy.NameVariables, fields[len(fields)-1])
+	if !known || name == "" {
+		return sourceDeclarationHead{}, false
+	}
+	head := sourceDeclarationHead{name: name}
+	for _, modifier := range fields[:len(fields)-1] {
+		key, known := names.Normalize(pkpolicy.NameVariables, modifier)
+		if !known {
+			return sourceDeclarationHead{}, false
+		}
+		switch key {
+		case "CONST":
+			if head.constant {
+				return sourceDeclarationHead{}, false
+			}
+			head.constant = true
+		case "GLOBAL":
+			head.global, head.other = true, true
+		case "CHARADATA":
+			head.global, head.characterData, head.other = true, true, true
+		case "DYNAMIC", "STATIC", "SAVEDATA":
+			head.other = true
+		default:
+			return sourceDeclarationHead{}, false
+		}
+	}
+	return head, true
+}
+
+func sourceDeclarationsWithPolicy(file File, policy pkpolicy.NamePolicy, builtin builtinResolver, external constantResolver) []Declaration {
 	parser := sourceParser{policy: policy}
 	result := make([]Declaration, 0)
 	scope := ""
@@ -69,9 +111,16 @@ func sourceDeclarationsWithPolicy(file File, policy pkpolicy.NamePolicy) []Decla
 	var ownerID uint64
 	var ownerStart, ownerEnd uint32
 	ownerDigest := ""
-	globalConstants := map[string]int{}
-	knownConstants := map[string]int{}
-	localConstants := map[string]struct{}{}
+	localConstants := map[string]pkvalue.Value{}
+	lookup := func(name string) (pkvalue.Value, bool) {
+		if value, ok := localConstants[name]; ok {
+			return value, value.Tracked()
+		}
+		if external == nil {
+			return pkvalue.Unknown(), false
+		}
+		return external(name)
+	}
 	for index, line := range file.Lines {
 		header, found := parser.Header(line, index)
 		if found {
@@ -80,13 +129,6 @@ func sourceDeclarationsWithPolicy(file File, policy pkpolicy.NamePolicy) []Decla
 			scope = header.Name
 			if header.Ambiguous || header.Name == "" {
 				scope = "\x00ambiguous"
-			}
-			for name := range localConstants {
-				if value, ok := globalConstants[name]; ok {
-					knownConstants[name] = value
-				} else {
-					delete(knownConstants, name)
-				}
 			}
 			clear(localConstants)
 			continue
@@ -136,33 +178,14 @@ func sourceDeclarationsWithPolicy(file File, policy pkpolicy.NamePolicy) []Decla
 		if len(fields) == 0 {
 			continue
 		}
-		head := syntax.Fields(fields[0], pkpolicy.DefaultSyntaxPolicy())
-		if len(head) == 0 {
+		head, valid := parseSourceDeclarationHead(fields[0], policy)
+		if !valid || scope == "\x00ambiguous" {
 			continue
 		}
-		name := head[len(head)-1]
-		constant, global, characterData := false, scope == "", false
-		valid := true
-		for _, modifier := range head[:len(head)-1] {
-			switch strings.ToUpper(modifier) {
-			case "CONST":
-				if constant {
-					valid = false
-				}
-				constant = true
-			case "GLOBAL":
-				global = true
-			case "CHARADATA":
-				global, characterData = true, true
-			case "DYNAMIC", "STATIC", "SAVEDATA":
-				// Storage modifiers do not change declaration shape.
-			default:
-				valid = false
-			}
-		}
-		name, nameOK := policy.Normalize(pkpolicy.NameVariables, name)
-		if !valid || !nameOK || name == "" || scope == "\x00ambiguous" {
-			continue
+		name, constant, characterData := head.name, head.constant, head.characterData
+		global := scope == "" || head.global
+		if scope != "" && !global {
+			localConstants[name] = pkvalue.Unknown()
 		}
 		ambiguous := sourceSharpAmbiguous(line.Text) || placementAmbiguous || line.Ambiguous || line.ConditionalDepth != 0
 		newDeclaration := func(kind DeclarationKind, physicalLine bool) Declaration {
@@ -181,41 +204,29 @@ func sourceDeclarationsWithPolicy(file File, policy pkpolicy.NamePolicy) []Decla
 			}
 			continue
 		}
-		if constant && initializer != "" && len(fields) == 1 {
-			value, ok := sourceConstantWithConstants(sourceTrimSpace(initializer), policy, knownConstants)
-			if ok && (command == "#DIMS") == (value.Kind == pkvalue.StringKind) {
-				declaration := newDeclaration(DeclarationConst, false)
-				declaration.Value = value
-				result = append(result, declaration)
-				if !ambiguous && value.Kind == pkvalue.Integer && value.Constant() {
-					if scope == "" {
-						globalConstants[name] = value.Min
-					} else {
-						localConstants[name] = struct{}{}
-					}
-					knownConstants[name] = value.Min
-				}
-				arrayDeclaration := newDeclaration(DeclarationArray, true)
-				arrayDeclaration.Dimensions = []int{1}
-				result = append(result, arrayDeclaration)
-				if global {
-					globalDeclaration := newDeclaration(DeclarationGlobal, true)
-					globalDeclaration.Value = value
-					result = append(result, globalDeclaration)
-				}
-				continue
-			}
-		}
-		dimensions, ok := sourceDeclarationDimensions(fields[1:], initializer, command == "#DIMS", policy, knownConstants, constant)
+		dimensions, value, ok := sourceDeclarationValuesWithLookup(fields[1:], initializer, command == "#DIMS", policy, lookup, constant, builtin)
 		if !ok {
 			continue
+		}
+		scalarConstant := constant && value.Tracked() && !characterData
+		if scalarConstant {
+			declaration := newDeclaration(DeclarationConst, false)
+			declaration.Value = value
+			result = append(result, declaration)
+			if !ambiguous && scope != "" && !global {
+				localConstants[name] = value
+			}
 		}
 		declaration := newDeclaration(DeclarationArray, true)
 		declaration.Dimensions = dimensions
 		result = append(result, declaration)
 		if global {
 			globalDeclaration := newDeclaration(DeclarationGlobal, true)
-			globalDeclaration.Dimensions = append([]int(nil), dimensions...)
+			if scalarConstant {
+				globalDeclaration.Value = value
+			} else {
+				globalDeclaration.Dimensions = append([]int(nil), dimensions...)
+			}
 			result = append(result, globalDeclaration)
 		}
 	}
@@ -234,65 +245,90 @@ func sourceLocalSizeDeclaration(command, rest string) (string, []int, bool, bool
 	return name, []int{size}, stringType, true
 }
 
-func sourceDeclarationDimensions(fields []string, initializer string, stringArray bool, policy pkpolicy.NamePolicy, constants map[string]int, constant bool) ([]int, bool) {
-	if len(fields) == 0 {
-		if initializer == "" {
-			if constant {
-				return nil, false
-			}
-			return []int{1}, true
-		}
-		values := splitTopLevel(initializer, ',')
-		if len(values) == 0 {
-			return nil, false
-		}
-		for _, valueSource := range values {
-			value, ok := sourceConstantWithConstants(sourceTrimSpace(valueSource), policy, constants)
-			if !ok || stringArray != (value.Kind == pkvalue.StringKind) || !stringArray && (value.Kind != pkvalue.Integer || !value.Constant()) {
-				return nil, false
-			}
-		}
-		return []int{len(values)}, true
-	}
+func sourceDeclarationValues(fields []string, initializer string, stringArray bool, policy pkpolicy.NamePolicy, constants map[string]int, constant bool, builtin builtinResolver) ([]int, pkvalue.Value, bool) {
+	lookup := func(name string) (pkvalue.Value, bool) { n, ok := constants[name]; return pkvalue.Constant(n), ok }
+	return sourceDeclarationValuesWithLookup(fields, initializer, stringArray, policy, lookup, constant, builtin)
+}
+
+func sourceDeclarationValuesWithLookup(fields []string, initializer string, stringArray bool, policy pkpolicy.NamePolicy, lookup constantResolver, constant bool, builtin builtinResolver) ([]int, pkvalue.Value, bool) {
 	dimensions := make([]int, len(fields))
 	for index, field := range fields {
-		value, ok := sourceConstantWithConstants(sourceTrimSpace(field), policy, constants)
-		if !ok || value.Kind != pkvalue.Integer || !value.Constant() || value.Min <= 0 {
-			return nil, false
+		value, ok := sourceConstantWithLookup(field, policy, lookup, builtin)
+		if !ok || !value.Constant() || value.Min <= 0 {
+			return nil, pkvalue.Unknown(), false
 		}
 		dimensions[index] = value.Min
 	}
 	if initializer == "" {
-		return dimensions, true
-	}
-	if len(dimensions) != 1 {
-		return nil, false
+		if len(dimensions) == 0 {
+			dimensions = []int{1}
+		}
+		return dimensions, pkvalue.Unknown(), !constant
 	}
 	values := splitTopLevel(initializer, ',')
-	if len(values) == 0 || len(values) > dimensions[0] || constant && len(values) != dimensions[0] {
-		return nil, false
+	if len(values) > 1 && values[len(values)-1] == "" {
+		values = values[:len(values)-1]
 	}
-	for _, valueSource := range values {
-		value, ok := sourceConstantWithConstants(sourceTrimSpace(valueSource), policy, constants)
-		if !ok || stringArray != (value.Kind == pkvalue.StringKind) || !stringArray && (value.Kind != pkvalue.Integer || !value.Constant()) {
-			return nil, false
+	if len(dimensions) == 0 {
+		dimensions = []int{len(values)}
+	}
+	if len(dimensions) != 1 || len(values) > dimensions[0] || constant && len(values) != dimensions[0] {
+		return nil, pkvalue.Unknown(), false
+	}
+	var scalar pkvalue.Value
+	for _, source := range values {
+		value, ok := sourceConstantWithLookup(source, policy, lookup, builtin)
+		if !ok || stringArray != (value.Kind == pkvalue.StringKind) || !stringArray && !value.Constant() {
+			return nil, pkvalue.Unknown(), false
+		}
+		if dimensions[0] == 1 {
+			scalar = value
 		}
 	}
-	return dimensions, true
+	return dimensions, scalar, true
 }
 
 func sourceConstant(expression string, policy pkpolicy.NamePolicy) (pkvalue.Value, bool) {
-	return sourceConstantWithConstants(expression, policy, nil)
+	return sourceConstantWithConstants(expression, policy, nil, nil)
 }
 
-func sourceConstantWithConstants(expression string, policy pkpolicy.NamePolicy, constants map[string]int) (pkvalue.Value, bool) {
+func sourceConstantWithConstants(expression string, policy pkpolicy.NamePolicy, constants map[string]int, builtin builtinResolver) (pkvalue.Value, bool) {
+	lookup := func(name string) (pkvalue.Value, bool) { n, ok := constants[name]; return pkvalue.Constant(n), ok }
+	return sourceConstantWithLookup(expression, policy, lookup, builtin)
+}
+
+func sourceConstantWithLookup(expression string, policy pkpolicy.NamePolicy, lookup constantResolver, builtin builtinResolver) (pkvalue.Value, bool) {
 	arena := syntax.NewArena()
 	ref, parsed := syntax.Parse(arena, expression, policy, pkpolicy.DefaultSyntaxPolicy())
 	if !parsed {
 		return pkvalue.Unknown(), false
 	}
-	result, state := syntax.EvaluateConstant(ref, constants, policy)
-	return result, state == syntax.ConstantKnown
+	var resolve func(syntax.Ref) (pkvalue.Value, bool)
+	resolve = func(term syntax.Ref) (pkvalue.Value, bool) {
+		switch term.Kind() {
+		case syntax.Identifier:
+			name, known := policy.Normalize(pkpolicy.NameVariables, term.Symbol())
+			v, ok := lookup(name)
+			return v, known && ok
+		case syntax.Call:
+			if builtin == nil {
+				return pkvalue.Unknown(), false
+			}
+			args := make([]int, term.Node().Count)
+			for i := range args {
+				v := syntax.EvaluateResolved(term.Arg(i), resolve)
+				if v.State != syntax.ConstantKnown || !v.Value.Constant() {
+					return pkvalue.Unknown(), false
+				}
+				args[i] = v.Value.Min
+			}
+			n, ok := builtin(term.Symbol(), args)
+			return pkvalue.Constant(n), ok
+		}
+		return pkvalue.Unknown(), false
+	}
+	result := syntax.EvaluateResolved(ref, resolve)
+	return result.Value, result.State == syntax.ConstantKnown
 }
 
 func splitTopLevelEqual(source string) (string, string) {

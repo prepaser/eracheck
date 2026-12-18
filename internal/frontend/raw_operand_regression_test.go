@@ -129,6 +129,7 @@ func TestFullWidthSpaceAssignmentControlsRemainStrict(t *testing.T) {
 		{name: "selector", source: "@MAIN\n#DIMS TEXT, 2\nTEXT:　0 = value\nRETURN\n", invalid: true},
 		{name: "formatted expression", source: "@MAIN\n#DIMS TEXT\nTEXT = %TOSTR(1　+ 2)%\nRETURN\n", invalid: true},
 		{name: "explicit string expression", source: "@MAIN\n#DIMS TEXT\nTEXT '= TOSTR(1　+ 2)\nRETURN\n", invalid: true},
+		{name: "shift expression", source: "@MAIN\n#DIM VALUE\nVALUE <<= 1　+ 2\nRETURN\n", invalid: true},
 		{name: "quoted numeric argument", source: "@MAIN\nFLAG = STRLENS(\"a%　b%\")\nRETURN\n", invalid: false},
 		{name: "nested quoted formatted argument", source: "@MAIN\nTEXT = @\"%STRLENS(\"a%　b%\")%\"\nRETURN\n", invalid: false},
 		{name: "unknown target", source: "@MAIN\nUNKNOWN = literal　\nRETURN\n", invalid: false},

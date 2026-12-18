@@ -108,12 +108,10 @@ func containsCertificateExpression(ref syntax.Ref, c ExprCertificate) bool {
 
 func StatementEvaluationOperands(text string, profile value.EngineProfile, syntaxPolicy policy.SyntaxPolicy) ([]string, bool) {
 	if left, right, operator, ok := syntax.AssignmentParts(text, syntaxPolicy); ok {
-		switch operator {
-		case "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=":
-			return []string{left, right}, true
-		default:
+		if !contracts.AssignmentFor(operator).Accepts(false, false) {
 			return nil, false
 		}
+		return []string{left, right}, true
 	}
 	command, rest := cfg.CommandWithPolicy(syntax.TrimSpace(text, syntaxPolicy), syntaxPolicy)
 	switch command {

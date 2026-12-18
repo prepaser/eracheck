@@ -18,6 +18,7 @@ type DeclarationCatalog struct {
 	binarySave          uint8
 	spCharacters        uint8
 	functionNamesOpaque bool
+	builtinOverrideKey  string
 	mu                  sync.Mutex
 	// reader remains live to detect post-compile mutations.
 	sourceIndex         *Catalog
@@ -90,6 +91,8 @@ type forSourceCatalogFile struct {
 type forSourceSnapshotReader struct {
 	catalog             *Catalog
 	policyRevision      string
+	builtinNames        []string
+	builtinKey          string
 	functionNamesOpaque bool
 	binarySave          uint8
 	spCharacters        uint8
@@ -185,7 +188,8 @@ func CompileDeclarationSnapshot(reader Reader, policies ...pkpolicy.NamePolicy) 
 	if index == nil {
 		return nil
 	}
-	snapshot := &forSourceSnapshotReader{catalog: index, policyRevision: policy.Revision(), functionNamesOpaque: functionNamesOpaque(reader), binarySave: binarySaveMode(reader), spCharacters: spCharactersMode(reader)}
+	snapshot := &forSourceSnapshotReader{catalog: index, policyRevision: policy.Revision(), builtinNames: builtinOverrides(reader), functionNamesOpaque: functionNamesOpaque(reader), binarySave: binarySaveMode(reader), spCharacters: spCharactersMode(reader)}
+	snapshot.builtinKey = overrideKey(snapshot.builtinNames)
 	catalog := compileDeclarations(snapshot, index, policy)
 	if catalog == nil {
 		return nil
@@ -210,7 +214,7 @@ func compileDeclarations(reader Reader, sourceIndex *Catalog, policy pkpolicy.Na
 		return nil
 	}
 	catalog := &DeclarationCatalog{
-		namePolicy: policy, binarySave: binarySaveMode(reader), spCharacters: spCharactersMode(reader), functionNamesOpaque: functionNamesOpaque(reader),
+		namePolicy: policy, builtinOverrideKey: builtinOverridesKey(reader), binarySave: binarySaveMode(reader), spCharacters: spCharactersMode(reader), functionNamesOpaque: functionNamesOpaque(reader),
 		reader: reader, files: make(map[string]forSourceCatalogFile, reader.FileCount()),
 		counts: map[string]int{}, blocked: map[string]bool{}, constants: map[string][]forSourceConstDefinition{}, arrays: map[string][]forSourceArrayDefinition{}, globals: map[string][]forSourceGlobalDefinition{}, globalCounts: map[string]int{},
 	}
@@ -305,8 +309,8 @@ func compileDeclarations(reader Reader, sourceIndex *Catalog, policy pkpolicy.Na
 		fileSnapshot.sourceDigest = sourceDigests[file]
 		catalog.files[identity] = fileSnapshot
 	}
-	catalog.digest = digestDeclarationCatalog(identities, headerDigests, policy.Revision(), strconv.Itoa(int(catalog.binarySave)), strconv.Itoa(int(catalog.spCharacters)), strconv.FormatBool(catalog.functionNamesOpaque))
-	catalog.sourceDigest = digestDeclarationCatalog(identities, sourceDigests, policy.Revision(), strconv.Itoa(int(catalog.binarySave)), strconv.Itoa(int(catalog.spCharacters)), strconv.FormatBool(catalog.functionNamesOpaque))
+	catalog.digest = digestDeclarationCatalog(identities, headerDigests, policy.Revision(), strconv.Itoa(int(catalog.binarySave)), strconv.Itoa(int(catalog.spCharacters)), strconv.FormatBool(catalog.functionNamesOpaque), catalog.builtinOverrideKey)
+	catalog.sourceDigest = digestDeclarationCatalog(identities, sourceDigests, policy.Revision(), strconv.Itoa(int(catalog.binarySave)), strconv.Itoa(int(catalog.spCharacters)), strconv.FormatBool(catalog.functionNamesOpaque), catalog.builtinOverrideKey)
 	if sourceIndex == nil {
 		sourceIndex = Compile(reader, policy)
 	}
@@ -380,20 +384,8 @@ func sourceConstDefinition(current Line, line int, scope string, policy pkpolicy
 	if command != "#DIM" && command != "#DIMS" {
 		return forSourceConstDefinition{}, false
 	}
-	separator := sourceTopLevelEqual(rest)
-	if separator < 0 {
-		return forSourceConstDefinition{}, false
-	}
-	fields := strings.Fields(strings.TrimSpace(rest[:separator]))
-	if len(fields) != 2 || key(fields[0]) != "CONST" {
-		return forSourceConstDefinition{}, false
-	}
-	name, ok := policy.Normalize(pkpolicy.NameVariables, fields[1])
-	if !ok || name == "" {
-		return forSourceConstDefinition{}, false
-	}
-	value, known := sourceConstant(strings.TrimSpace(rest[separator+1:]), policy)
-	if !known || !sourceSharpAmbiguous(current.Text) && (command == "#DIMS") != (value.Kind == pkvalue.StringKind) {
+	name, value, known := singleConstValue(rest, command == "#DIMS", policy)
+	if !known {
 		return forSourceConstDefinition{}, false
 	}
 	return forSourceConstDefinition{line: line, sourceLine: current.Line, sourceEndLine: current.EndLine, id: current.ID, scope: scope, name: name, value: value, source: current.Text, digest: TextDigest(current.Text), ambiguous: sourceSharpAmbiguous(current.Text) || scope == "\x00ambiguous" || current.Ambiguous || current.ConditionalDepth != 0}, true
@@ -529,7 +521,6 @@ func digestDeclarationCatalog(identities, digests []string, policies ...string) 
 }
 
 func (r *forSourceSnapshotReader) FunctionNamesOpaque() bool { return r.functionNamesOpaque }
-
 func (r *forSourceSnapshotReader) FileCount() int {
 	if r == nil || r.catalog == nil {
 		return 0
@@ -665,7 +656,7 @@ func (authority ConstDeclarationAuthority) valid(c *DeclarationCatalog, scope, n
 }
 
 func (c *DeclarationCatalog) headersMatchLocked() bool {
-	if c == nil || c.reader == nil || (binarySaveMode(c.reader) != c.binarySave || spCharactersMode(c.reader) != c.spCharacters || functionNamesOpaque(c.reader) != c.functionNamesOpaque) || len(c.files) == 0 {
+	if c == nil || c.reader == nil || (binarySaveMode(c.reader) != c.binarySave || spCharactersMode(c.reader) != c.spCharacters || functionNamesOpaque(c.reader) != c.functionNamesOpaque || builtinOverridesKey(c.reader) != c.builtinOverrideKey) || len(c.files) == 0 {
 		return false
 	}
 	if c.snapshot != nil {
@@ -924,7 +915,7 @@ func sourceCatalogReaderDigestLocked(catalog *DeclarationCatalog) string {
 			return ""
 		}
 	}
-	return digestDeclarationCatalog(identities, digests, catalog.namePolicy.Revision(), strconv.Itoa(int(binarySaveMode(catalog.reader))), strconv.Itoa(int(spCharactersMode(catalog.reader))), strconv.FormatBool(functionNamesOpaque(catalog.reader)))
+	return digestDeclarationCatalog(identities, digests, catalog.namePolicy.Revision(), strconv.Itoa(int(binarySaveMode(catalog.reader))), strconv.Itoa(int(spCharactersMode(catalog.reader))), strconv.FormatBool(functionNamesOpaque(catalog.reader)), builtinOverridesKey(catalog.reader))
 }
 
 func constIdentifier(name string) bool {
@@ -951,27 +942,44 @@ func parseConstDeclaration(source string, policies ...pkpolicy.NamePolicy) (stri
 	if command != "#DIM" {
 		return "", 0, false
 	}
-	equal := syntax.TopLevelEqual(rest)
-	head, initializer := rest, ""
-	if equal >= 0 {
-		head, initializer = rest[:equal], strings.TrimSpace(rest[equal+1:])
+	var name string
+	var value pkvalue.Value
+	var ok bool
+	if syntax.TopLevelEqual(rest) < 0 {
+		name, ok = constName(rest, policy)
+	} else {
+		name, value, ok = singleConstValue(rest, false, policy)
 	}
+	if !ok || !constIdentifier(name) {
+		return "", 0, false
+	}
+	return name, value.Min, true
+}
+
+func constName(head string, names pkpolicy.NamePolicy) (string, bool) {
 	fields := strings.Fields(head)
-	if len(fields) != 2 || key(fields[0]) != "CONST" || !constIdentifier(fields[1]) {
-		return "", 0, false
+	if len(fields) != 2 {
+		return "", false
 	}
-	name, ok := policy.Normalize(pkpolicy.NameVariables, fields[1])
-	if !ok {
-		return "", 0, false
+	modifier, ok := names.Normalize(pkpolicy.NameVariables, fields[0])
+	if !ok || modifier != "CONST" {
+		return "", false
 	}
-	if equal < 0 {
-		return name, 0, true
+	return names.Normalize(pkpolicy.NameVariables, fields[1])
+}
+
+func singleConstValue(rest string, stringArray bool, names pkpolicy.NamePolicy) (string, pkvalue.Value, bool) {
+	head, initializer := splitTopLevelEqual(rest)
+	parts := splitTopLevel(head, ',')
+	name, ok := constName(parts[0], names)
+	if !ok || initializer == "" {
+		return "", pkvalue.Unknown(), false
 	}
-	if initializer == "" {
-		return "", 0, false
+	_, value, ok := sourceDeclarationValues(parts[1:], initializer, stringArray, names, nil, true, nil)
+	if !ok || !value.Tracked() {
+		return "", pkvalue.Unknown(), false
 	}
-	value, ok := constantInteger(initializer, policy)
-	return name, value, ok
+	return name, value, true
 }
 
 func summaryDeclarationName(source string, policies ...pkpolicy.NamePolicy) string {

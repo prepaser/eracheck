@@ -1,6 +1,10 @@
 package model
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/prepaser/eracheck/internal/runtimelex"
+)
 
 func TestTopLevelCursorPreservesSpans(t *testing.T) {
 	source := `A,(B,C),@"%TEXTR("A,B/C")%", D`
@@ -50,6 +54,37 @@ func TestTopLevelCursorDistinguishesCompactModuloFromClosingPercent(t *testing.T
 		}
 		if _, _, _, ok := cursor.Next(); ok {
 			t.Fatalf("source %q has an extra operand", test.source)
+		}
+	}
+}
+
+func TestTopLevelCursorNestedFormattedOperands(t *testing.T) {
+	source := `@"{STRLEN(@"{STRLEN("},")}")}", 1`
+	cursor := NewTopLevelCursor(source)
+	first, _, _, ok := cursor.Next()
+	if !ok || first != `@"{STRLEN(@"{STRLEN("},")}")}"` {
+		t.Fatalf("first operand = %q, %v", first, ok)
+	}
+	second, _, _, ok := cursor.Next()
+	if !ok || second != " 1" {
+		t.Fatalf("second operand = %q, %v", second, ok)
+	}
+}
+
+func TestConditionalCursorBoundaryMatchesFormattedParser(t *testing.T) {
+	for _, source := range []string{
+		`\@1?left#right\@`,
+		`\@1?left\@`,
+		`\@FLAG?left \@0?inner#alt\@#right\@`,
+		`\@STRLEN("?")?{STRLEN("\\@")},left#right\@`,
+		`\@FLAG?%TOSTR(1%2)%#right\@`,
+		`\@?missing#condition\@`,
+		`\@1?missing-close`,
+	} {
+		want := formattedConditionalEndWithPolicy(source, 0, DefaultSyntaxPolicy())
+		end, ok := runtimelex.FormattedConditionalEnd(source, 0, validCursorCondition)
+		if ok != (want >= 0) || ok && end != want+1 {
+			t.Errorf("%q: cursor=(%d, %t) parser=%d", source, end, ok, want)
 		}
 	}
 }

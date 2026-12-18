@@ -7,16 +7,16 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-func TestCheckDeclaredAssignmentType(t *testing.T) {
+func TestCheckAssignmentType(t *testing.T) {
 	at := model.Location{File: semanticTestFile, Line: 2, Column: 1}
-	issues := contracts.CheckDeclaredAssignmentType(at, "VALUE", false, true, true)
+	issues := contracts.CheckAssignmentType(at, "VALUE", "=", false, true, true)
 	if len(issues) != 1 || issues[0].Message != "declared variable VALUE receives a string value; numeric value expected" {
 		t.Fatalf("unexpected mismatch: %+v", issues)
 	}
-	if issues := contracts.CheckDeclaredAssignmentType(at, "VALUE", false, false, true); len(issues) != 0 {
+	if issues := contracts.CheckAssignmentType(at, "VALUE", "=", false, false, true); len(issues) != 0 {
 		t.Fatalf("matching type got %+v", issues)
 	}
-	if issues := contracts.CheckDeclaredAssignmentType(at, "VALUE", false, true, false); len(issues) != 0 {
+	if issues := contracts.CheckAssignmentType(at, "VALUE", "=", false, true, false); len(issues) != 0 {
 		t.Fatalf("unknown type got %+v", issues)
 	}
 }

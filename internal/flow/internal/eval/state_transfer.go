@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"github.com/prepaser/eracheck/internal/contracts"
 	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
 	flowexecution "github.com/prepaser/eracheck/internal/flow/internal/execution"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
@@ -13,6 +14,7 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func TransferCharacterState(ir flowir.Statement, state flowstate.Editor) bool {
@@ -180,6 +182,13 @@ func TransferIncrementState(ir flowir.Statement, state flowstate.Editor) bool {
 	switch node.Kind {
 	case model.ExprName:
 		name = flowcertificate.ScopedVariableName(state, policy, target.Arena.SymbolValue(node.Symbol()))
+		if slot, character, known := flowstate.CharacterScalarTarget(state, name); character {
+			if !known {
+				flowstate.InvalidateAbstractArrayFacts(state, slot)
+				return true
+			}
+			name = slot
+		}
 		if _, declared := flowstate.DeclaredCharacterArrayRank(state, name); declared {
 			clearAbstractVariableState(state, name)
 			return true
@@ -230,6 +239,49 @@ func transferAssignmentState(ir flowir.Statement, state flowstate.Editor, runtim
 		return false
 	}
 	valueIR := assignment.Value
+	assignmentPlan := contracts.AssignmentFor(assignment.Operator)
+	if !assignmentPlan.Valid {
+		return false
+	}
+	binary := assignmentPlan.Binary
+	compound := binary != ""
+	divisorFirst := contracts.BinaryFor(binary).DivisorFirst
+	fastAdd := compoundConstFastPath(assignment, binary)
+	if (binary == "+" || binary == "-") && !fastAdd && ExpressionHasStateMutation(assignment.Target.Arena, assignment.Target.Expression) {
+		stringRHS, known := OperandStringType(valueIR, state)
+		if !known || !stringRHS {
+			if outcome != nil {
+				outcome.InvalidateMutable = true
+			} else {
+				state.ClearMutableFacts()
+			}
+			return true
+		}
+	}
+	var current flowvalue.Value
+	if compound && !fastAdd && !divisorFirst {
+		if len(evaluated) > 1 {
+			current = evaluated[1]
+		} else if len(evaluated) != 0 {
+			if outcome != nil {
+				outcome.InvalidateMutable = true
+			} else {
+				state.ClearMutableFacts()
+			}
+			return true
+		} else {
+			completion := pkexpr.CompletionNormal
+			current = evalAbstractMutableIDWithCompletion(assignment.Target.Arena, assignment.Target.Expression, state, runtime, model.StatementID(ir.Index()), &completion)
+			if completion == pkexpr.CompletionFailed {
+				if outcome != nil {
+					outcome.Completion = completion
+				} else {
+					state.ClearMutableFacts()
+				}
+				return true
+			}
+		}
+	}
 	if !valueIR.Parsed {
 		transferBatchIndexIncrement(ir, state, runtime, assignment)
 	}
@@ -253,9 +305,36 @@ func transferAssignmentState(ir flowir.Statement, state flowstate.Editor, runtim
 	if outcome != nil {
 		outcome.Reached = 1
 	}
+	if divisorFirst && value.IsConstant() && value.Min == 0 {
+		if outcome != nil {
+			outcome.Completion = pkexpr.CompletionFailed
+		} else {
+			state.ClearMutableFacts()
+		}
+		return true
+	}
 	completion := pkexpr.CompletionNormal
+	if compound && divisorFirst {
+		current = evalAbstractMutableIDWithCompletion(assignment.Target.Arena, assignment.Target.Expression, state, runtime, model.StatementID(ir.Index()), &completion)
+		if completion == pkexpr.CompletionFailed {
+			if outcome != nil {
+				outcome.Completion, outcome.Reached = completion, 2
+			} else {
+				state.ClearMutableFacts()
+			}
+			return true
+		}
+	}
 	ctx := Context{Reader: state, Editor: state, RuntimeProof: runtime, Statement: model.StatementID(ir.Index()), completion: &completion}
-	name, prefix, op, valueIR, ok := abstractAssignmentReaderStateIR(ir, ctx)
+	if target, ok := assignment.Target.Node(); ok && target.Kind == model.ExprName && runtime != nil {
+		name := flowcertificate.ScopedVariableName(state, flowstate.ReaderIdentifierPolicy(state), assignment.Target.Arena.SymbolValue(target.Symbol()))
+		owner := flowir.StatementFunctionOwner(ir)
+		if declaration, known := runtime.SummaryArrayDeclaration(owner, name); known && declaration.Dimension > 1 && !declaration.CharacterData {
+			flowstate.InvalidateAbstractArrayFacts(state, flowvalue.AbstractArrayPrefix+name+":")
+			return true
+		}
+	}
+	name, prefix, _, valueIR, ok := abstractAssignmentReaderStateIR(ir, ctx)
 	if completion == pkexpr.CompletionFailed {
 		if outcome != nil {
 			outcome.Completion, outcome.Reached = completion, 2
@@ -267,12 +346,11 @@ func transferAssignmentState(ir flowir.Statement, state flowstate.Editor, runtim
 	if !ok {
 		return false
 	}
-	var current flowvalue.Value
-	if op != "=" && name != "" {
+	if fastAdd && name != "" {
 		current, _ = flowstate.LookupAbstractWriteFact(state, name)
 	}
-	if op != "=" {
-		value = EvalAbstractBinary(strings.TrimSuffix(op, "="), current, value)
+	if compound {
+		value = EvalAbstractBinary(binary, current, value)
 	}
 	InvalidateReferenceWriteAliases(assignment.Target, state, value)
 	if name == "" {
@@ -313,8 +391,27 @@ func transferAssignmentState(ir flowir.Statement, state flowstate.Editor, runtim
 	return true
 }
 
+func compoundConstFastPath(assignment flowir.AssignmentIR, binary string) bool {
+	value := assignment.Value
+	if binary != "+" && binary != "-" || !value.Parsed || !literalExpressionID(value.Arena, value.Expression) {
+		return false
+	}
+	_, known := flowir.EvalConstID(value.Arena, value.Expression, nil)
+	return known
+}
+
+func RawAssignmentLiteral(ir flowir.Statement) flowvalue.Value {
+	assignment, ok := ir.CachedAssignment()
+	if ok && assignment.Operator == "=" && assignment.Value.Parsed {
+		if text, plain := runtimelex.PlainFormText(assignment.Value.Source()); plain {
+			return flowvalue.StringConstant(text)
+		}
+	}
+	return flowvalue.Unknown()
+}
+
 func TransferRawStringAssignmentState(ir flowir.Statement, state flowstate.Editor) bool {
-	return TransferAssignmentState(ir, state, flowvalue.Unknown())
+	return TransferAssignmentState(ir, state, RawAssignmentLiteral(ir))
 }
 
 func syncCharacterAliasWrite(target flowir.OperandIR, state flowstate.Editor, natural string, value flowvalue.Value, dependencies string) {

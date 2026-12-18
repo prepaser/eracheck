@@ -150,7 +150,7 @@ func TestUncertainTryCallTargetsDoNotRestoreCharacterPost(t *testing.T) {
 	}
 }
 
-func TestMissingTryCallFSkipsRuntimeArgumentsOnlyInClosedWorld(t *testing.T) {
+func TestMissingTryCallFDoesNotProveRuntimeFailureInOpenWorld(t *testing.T) {
 	dir := t.TempDir()
 	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(`@MAIN
 #DIM USER_Z
@@ -169,8 +169,8 @@ RETURN
 	if err != nil {
 		t.Fatal(err)
 	}
-	if countResultDiagnostics(open, "ERA146") != 1 {
-		t.Fatalf("open-world missing TRYCALLF stopped evaluating a possible external target: %+v", open.Diagnostics)
+	if countResultDiagnostics(open, "ERA146") != 0 {
+		t.Fatalf("open-world missing TRYCALLF proved failure for a target that may be absent: %+v", open.Diagnostics)
 	}
 }
 
@@ -186,6 +186,20 @@ RETURN
 	}
 	if countResultDiagnostics(result, "ERA146") == 0 {
 		t.Fatalf("load-time literal argument failure was lost: %+v", result.Diagnostics)
+	}
+}
+
+func TestAbsentOptionalCallPreservesFactsRegardlessOfActualShape(t *testing.T) {
+	for _, command := range []string{"TRYCALL", "TRYJUMP", "TRYCALLFORM", "TRYJUMPFORM"} {
+		for _, actual := range []string{"USER_X+1", "USER_A:USER_X", "++USER_X", "ABS(USER_X)"} {
+			source := "@MAIN\n#DIM USER_X\n#DIM USER_A,3\nUSER_X=0\n" + command + " MISSING," + actual + "\nIF USER_X != 0\nPRINTL unexpected\nENDIF\nRETURN\n"
+			for _, world := range []string{"closed", "open"} {
+				result := analyzeSource(t, source, model.Config{World: world, AnalysisLevel: "full"})
+				if got := hasDiagnostic(result, "ERA200", 6); got != (world == "closed") {
+					t.Errorf("%s %s %s: %+v", world, command, actual, result.Diagnostics)
+				}
+			}
+		}
 	}
 }
 
@@ -208,8 +222,8 @@ RETURN
 	if err != nil {
 		t.Fatal(err)
 	}
-	if countResultDiagnostics(open, "ERA146") != 1 {
-		t.Fatalf("open-world missing TRYCALLFORMF stopped evaluating a possible external target: %+v", open.Diagnostics)
+	if countResultDiagnostics(open, "ERA146") != 0 {
+		t.Fatalf("open-world missing TRYCALLFORMF proved failure for a target that may be absent: %+v", open.Diagnostics)
 	}
 }
 

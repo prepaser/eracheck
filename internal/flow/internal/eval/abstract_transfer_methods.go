@@ -3,6 +3,7 @@ package eval
 import (
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 
 	"strconv"
 	"strings"
@@ -264,7 +265,7 @@ func EvalAbstractBinary(op string, left, right flowvalue.Value) flowvalue.Value 
 		return evalAbstractLogical(op, left, right)
 	case "==":
 		return evalAbstractEqual(left, right, true)
-	case "!=", "<>":
+	case "!=":
 		return evalAbstractEqual(left, right, false)
 	case "<":
 		return evalAbstractLess(left, right, false)
@@ -279,6 +280,17 @@ func EvalAbstractBinary(op string, left, right flowvalue.Value) flowvalue.Value 
 }
 
 func evalAbstractStringBinary(op string, left, right flowvalue.Value) flowvalue.Value {
+	if op == "*" {
+		if left.Kind != flowvalue.StringValue {
+			left, right = right, left
+		}
+		if left.Kind == flowvalue.StringValue && right.IsConstant() {
+			if text, ok := pkvalue.RepeatString(left.Text, right.Min, flowvalue.MaxTrackedStringBytes); ok {
+				return flowvalue.StringConstant(text)
+			}
+		}
+		return flowvalue.Unknown()
+	}
 	if left.Kind != flowvalue.StringValue || right.Kind != flowvalue.StringValue {
 		return flowvalue.Unknown()
 	}
@@ -287,7 +299,7 @@ func evalAbstractStringBinary(op string, left, right flowvalue.Value) flowvalue.
 		return concatAbstractStrings(left, right)
 	case "==":
 		return flowvalue.Constant(flowir.BoolInt(left.Text == right.Text))
-	case "!=", "<>":
+	case "!=":
 		return flowvalue.Constant(flowir.BoolInt(left.Text != right.Text))
 	default:
 		return flowvalue.Unknown()

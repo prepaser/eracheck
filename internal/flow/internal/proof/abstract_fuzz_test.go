@@ -215,7 +215,7 @@ func testSwitchCaseComparison(op string, left, right int) bool {
 	switch op {
 	case "=", "==":
 		return left == right
-	case "!=", "<>":
+	case "!=":
 		return left != right
 	case "<":
 		return left < right

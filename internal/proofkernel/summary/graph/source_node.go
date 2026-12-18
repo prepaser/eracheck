@@ -16,13 +16,18 @@ func AuthenticateNodeWithSyntax(node Node, names policy.NamePolicy, tokens polic
 	if len(profiles) > 0 {
 		profile = profiles[0]
 	}
+	return AuthenticateNodeWithOptions(node, proofcfg.AuthOptions{NamePolicy: names, SyntaxPolicy: tokens, Profile: profile})
+}
+
+func AuthenticateNodeWithOptions(node Node, options proofcfg.AuthOptions) Node {
+	names, profile := options.NamePolicy, options.Profile
 	result := ApplySourceNode(node, proofcfg.AuthenticateNode(proofcfg.Node{
 		Source: node.Source, Target: node.Target, DynamicTarget: node.DynamicTarget,
-	}, proofcfg.AuthOptions{NamePolicy: names, SyntaxPolicy: tokens, Profile: profile}))
+	}, options))
 	if result.Command != "" && proofcfg.FormTargetCommand(result.Command) && node.DynamicTarget && node.FormTarget != nil {
 		namespace := syntax.FormTargetNamespace(result.Command)
 		if node.FormTarget.Verify(uint8(namespace), uint8(profile), result.Operand(), node.Target, names.Revision()) {
-			if target, ok := names.Normalize(namespace, node.Target); ok {
+			if target, ok := names.NormalizeLiteral(namespace, node.Target); ok {
 				result.Target, result.DynamicTarget, result.FormTarget = target, true, node.FormTarget
 			}
 		}

@@ -139,10 +139,20 @@ const (
 	FormOperationGoto
 )
 
+type FormBranch uint8
+
+const (
+	FormAlways FormBranch = iota
+	FormCondition
+	FormThen
+	FormElse
+)
+
 type FormPartRecord struct {
 	Text       TextRef
 	Expression OperandID
 	Numeric    bool
+	Branch     FormBranch
 }
 
 func (p FormPartRecord) Dynamic() bool { return p.Expression != 0 }
@@ -159,6 +169,7 @@ type FormTargetRecord struct {
 	Optional     bool
 	HasArguments bool
 	HasSubname   bool
+	Structured   bool
 	Complete     bool
 	Ambiguous    bool
 }

@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func CallNamesRaw(source string, syntax policy.SyntaxPolicy) []string {
@@ -65,13 +66,13 @@ func IsNext(source string, syntax policy.SyntaxPolicy) bool {
 func SplitTopLevel(source string) ([]string, bool) {
 	parts := make([]string, 0, 4)
 	start := 0
-	state := topLevelSplitState{}
-	for index, character := range source {
-		separator, valid := state.consume(character)
+	var state topLevelSplitState
+	for index := 0; index < len(source); index++ {
+		top, valid := state.consume(source, &index)
 		if !valid {
 			return nil, false
 		}
-		if separator {
+		if top && source[index] == ',' {
 			parts = append(parts, source[start:index])
 			start = index + 1
 		}
@@ -82,21 +83,17 @@ func SplitTopLevel(source string) ([]string, bool) {
 	return append(parts, source[start:]), true
 }
 
-// SplitSourceTopLevel preserves the permissive source-expression splitter
-// used by runtime preservation. Unbalanced quotes and delimiters remain in the
-// returned part so a later verifier can reject the malformed expression.
+// SplitSourceTopLevel keeps malformed tails for independent validation.
 func SplitSourceTopLevel(source string, separator byte) []string {
 	var result []string
-	start, depth := 0, 0
-	quoted, escaped := false, false
+	start := 0
+	var state topLevelSplitState
 	for index := 0; index < len(source); index++ {
-		character := source[index]
-		if quoted {
-			quoted, escaped = quotedState(rune(character), escaped)
-			continue
+		top, valid := state.consume(source, &index)
+		if !valid && source[index] == '\\' {
+			break
 		}
-		depth, quoted = nestingState(rune(character), depth)
-		if character == separator && depth == 0 {
+		if top && source[index] == separator {
 			result = append(result, source[start:index])
 			start = index + 1
 		}
@@ -108,74 +105,60 @@ func SplitSourceTopLevel(source string, separator byte) []string {
 }
 
 type topLevelSplitState struct {
-	depth           int
-	quoted, escaped bool
+	depth int
+	quote runtimelex.QuoteState
 }
 
-func (state *topLevelSplitState) topLevel(character byte) bool {
-	if state.quoted {
-		state.consumeQuoted(rune(character))
-		return false
-	}
-	switch character {
-	case '"':
-		state.quoted = true
-	case '(', '[', '{':
-		state.depth++
-	case ')', ']', '}':
-		if state.depth > 0 {
-			state.depth--
-		}
-	default:
-		return state.depth == 0
-	}
-	return false
-}
-
-func (state *topLevelSplitState) consume(character rune) (bool, bool) {
-	if state.quoted {
-		state.consumeQuoted(character)
+// consume returns whether the current byte is outside nested syntax and if the
+// closing delimiters encountered so far are balanced.
+func (state *topLevelSplitState) consume(source string, index *int) (bool, bool) {
+	if state.quote.InQuote() {
+		state.quote.Consume(source, index)
 		return false, true
 	}
-	switch character {
+	switch source[*index] {
+	case '\\':
+		if *index+1 < len(source) && source[*index+1] == '@' {
+			end, ok := runtimelex.FormattedConditionalEnd(source, *index, validSplitCondition)
+			if !ok {
+				return false, false
+			}
+			*index = end - 1
+			return false, true
+		}
+		return state.depth == 0, true
 	case '"':
-		state.quoted = true
+		state.quote.Open(source, *index)
+		return false, true
 	case '(', '[', '{':
 		state.depth++
+		return false, true
 	case ')', ']', '}':
-		state.depth--
-		if state.depth < 0 {
+		if state.depth == 0 {
 			return false, false
 		}
-	}
-	return character == ',' && state.depth == 0, true
-}
-
-func (state *topLevelSplitState) consumeQuoted(character rune) {
-	if state.escaped {
-		state.escaped = false
-		return
-	}
-	if character == '\\' {
-		state.escaped = true
-		return
-	}
-	if character == '"' {
-		state.quoted = false
+		state.depth--
+		return false, true
+	default:
+		return state.depth == 0, true
 	}
 }
 
-func (state topLevelSplitState) complete() bool { return !state.quoted && state.depth == 0 }
+func validSplitCondition(source string) bool {
+	_, ok := ParseExecution(NewArena(), source, policy.DefaultNamePolicy(), policy.DefaultSyntaxPolicy())
+	return ok
+}
+
+func (state topLevelSplitState) complete() bool { return !state.quote.InQuote() && state.depth == 0 }
 
 func TopLevelEqual(source string) int {
-	state := topLevelSplitState{}
-	for index, character := range source {
-		if state.quoted {
-			state.consumeQuoted(character)
-			continue
+	var state topLevelSplitState
+	for index := 0; index < len(source); index++ {
+		top, valid := state.consume(source, &index)
+		if !valid {
+			return -1
 		}
-		state.consume(character)
-		if character == '=' && state.depth == 0 &&
+		if top && source[index] == '=' &&
 			(index == 0 || source[index-1] != '=') &&
 			(index+1 == len(source) || source[index+1] != '=') {
 			return index
@@ -191,15 +174,22 @@ func AssignmentParts(source string, syntax policy.SyntaxPolicy) (left, right, op
 	source = TrimSpace(source, syntax)
 	var scan topLevelSplitState
 	for index := 0; index < len(source); index++ {
-		topLevel := scan.topLevel(source[index])
+		topLevel, valid := scan.consume(source, &index)
+		if !valid {
+			return "", "", "", false
+		}
 		if source[index] != '=' || !topLevel {
 			continue
 		}
-		start := assignmentStart(source, index)
+		start := runtimelex.AssignmentStart(source, index)
 		if start < 0 {
 			continue
 		}
-		return TrimSpace(source[:start], syntax), TrimSpace(source[index+1:], syntax), source[start : index+1], true
+		left := TrimSpace(source[:start], syntax)
+		if start == index && strings.HasSuffix(left, "'") {
+			return "", "", "", false
+		}
+		return left, TrimSpace(source[index+1:], syntax), source[start : index+1], true
 	}
 	for _, candidate := range []string{"++", "--"} {
 		if strings.HasPrefix(source, candidate) {
@@ -218,43 +208,32 @@ func AssignmentParts(source string, syntax policy.SyntaxPolicy) (left, right, op
 	return "", "", "", false
 }
 
-func assignmentStart(source string, at int) int {
-	if at+1 < len(source) && source[at+1] == '=' || at > 0 && source[at-1] == '=' {
-		return -1
+func AssignmentWritesName(source, name string, names policy.NamePolicy, syntax policy.SyntaxPolicy) bool {
+	left, _, _, ok := AssignmentParts(source, syntax)
+	if !ok {
+		return false
 	}
-	if at == 0 {
-		return at
-	}
-	previous := source[at-1]
-	if strings.ContainsRune("+-*/%&|^'", rune(previous)) {
-		return at - 1
-	}
-	if at >= 2 && (previous == '<' || previous == '>') && source[at-2] == previous {
-		return at - 2
-	}
-	if strings.ContainsRune("!<>", rune(previous)) {
-		return -1
-	}
-	return at
+	base, _, _ := strings.Cut(left, ":")
+	name, _, _ = strings.Cut(name, ":")
+	return names.Equal(policy.NameVariables, TrimSpace(base, syntax), TrimSpace(name, syntax))
 }
 
 func SplitRange(source string) (string, string, bool) {
-	depth, quoted, escaped := 0, false, false
-	for index := 0; index < len(source); {
-		character, size := utf8.DecodeRuneInString(source[index:])
-		if quoted {
-			quoted, escaped = quotedState(character, escaped)
-			index += size
+	var state topLevelSplitState
+	for index := 0; index < len(source); index++ {
+		top, valid := state.consume(source, &index)
+		if !valid {
+			return source, "", false
+		}
+		if !top || index+2 > len(source) || !strings.EqualFold(source[index:index+2], "TO") {
 			continue
 		}
-		depth, quoted = nestingState(character, depth)
-		if depth == 0 && index+2 <= len(source) && strings.EqualFold(source[index:index+2], "TO") &&
-			(index == 0 || rangeSpace(rune(source[index-1]))) &&
-			(index+2 == len(source) || rangeSpace(rune(source[index+2]))) {
+		before, _ := utf8.DecodeLastRuneInString(source[:index])
+		after, _ := utf8.DecodeRuneInString(source[index+2:])
+		if (index == 0 || rangeSpace(before)) && (index+2 == len(source) || rangeSpace(after)) {
 			left, right := strings.TrimSpace(source[:index]), strings.TrimSpace(source[index+2:])
 			return left, right, left != "" && right != ""
 		}
-		index += size
 	}
 	return source, "", false
 }
@@ -264,27 +243,23 @@ func rangeSpace(character rune) bool {
 }
 
 func Comparison(source string) (string, string) {
-	for _, operator := range []string{"==", "!=", "<>", "<=", ">=", "<", ">", "="} {
-		if strings.HasPrefix(source, operator) {
-			return operator, strings.TrimSpace(source[len(operator):])
+	op := runtimelex.CaseOperator(source)
+	switch runtimelex.BinaryPrecedence(op) {
+	case runtimelex.Relational, runtimelex.Equality:
+	default:
+		if op != "=" {
+			return "", ""
 		}
 	}
-	return "", ""
+	return op, strings.TrimSpace(source[len(op):])
 }
 
 func FormName(source string, syntax policy.SyntaxPolicy) string {
-	depth, percent, quoted, escaped := 0, false, false, false
-	for index, character := range source {
-		if quoted {
-			quoted, escaped = quotedState(character, escaped)
-			continue
-		}
-		depth, percent, quoted = formState(character, depth, percent)
-		if !percent && depth == 0 && (character == '(' || character == ',' || SyntaxSpace(character, syntax)) {
-			return TrimSpace(source[:index], syntax)
-		}
+	_, end, ok := runtimelex.ParseFormTarget(source)
+	if !ok {
+		return ""
 	}
-	return TrimSpace(source, syntax)
+	return TrimSpace(source[:end], syntax)
 }
 
 func FormDelimiter(source string, from int, open, close byte) int {
@@ -309,46 +284,4 @@ func FormDelimiter(source string, from int, open, close byte) int {
 		}
 	}
 	return -1
-}
-
-func quotedState(character rune, escaped bool) (bool, bool) {
-	if escaped {
-		return true, false
-	}
-	if character == '\\' {
-		return true, true
-	}
-	return character != '"', false
-}
-
-func nestingState(character rune, depth int) (int, bool) {
-	if character == '"' {
-		return depth, true
-	}
-	if character == '(' {
-		return depth + 1, false
-	}
-	if character == ')' && depth > 0 {
-		return depth - 1, false
-	}
-	return depth, false
-}
-
-func formState(character rune, depth int, percent bool) (int, bool, bool) {
-	if character == '"' {
-		return depth, percent, true
-	}
-	if character == '%' && depth == 0 {
-		return depth, !percent, false
-	}
-	if percent {
-		return depth, percent, false
-	}
-	if character == '{' {
-		return depth + 1, percent, false
-	}
-	if character == '}' && depth > 0 {
-		return depth - 1, percent, false
-	}
-	return depth, percent, false
 }

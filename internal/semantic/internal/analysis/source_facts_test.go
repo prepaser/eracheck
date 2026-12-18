@@ -120,6 +120,56 @@ USER_S = TOSTR(1)
 	}
 }
 
+func TestAssignmentOperatorTypeAndRepeatCount(t *testing.T) {
+	source := `@MAIN
+#DIMS USER_S
+#DIM USER_N
+USER_S '= "ab"
+USER_S *= 3
+USER_S *= 0
+USER_S += "x"
+USER_S *= "x"
+USER_S += 3
+USER_S '= 3
+USER_S -= 3
+USER_N = "ab" * 2
+USER_S *= -1
+USER_S *= 10000
+USER_S *= USER_N
+RESULTS *= "x"
+RESULT *= "x"
+RESULTS *= 3
+RESULT = "x"
+RETURN
+USER_S *= -1
+`
+	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
+		t.Run(engine, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, semanticTestFile), []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := frontend.Analyze(frontend.Request{
+				Root: root, Engine: engine, TypedOperands: contracts.TypedOperandCommands(), ExpressionPolicies: contracts.ExpressionPolicies(),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := Analyze(loaded.Project, model.Config{Engine: engine})
+			lines := map[string][]int{}
+			for _, candidate := range result.Candidates {
+				if candidate.Code == "ERA148" || candidate.Code == "ERA156" {
+					lines[candidate.Code] = append(lines[candidate.Code], candidate.At.Line)
+				}
+			}
+			want := map[string][]int{"ERA148": {8, 9, 10, 11, 12, 16, 17}}
+			if !reflect.DeepEqual(lines, want) {
+				t.Fatalf("diagnostics = %#v, want %#v; candidates = %#v", lines, want, result.Candidates)
+			}
+		})
+	}
+}
+
 func TestNumericAssignmentSyntaxDoesNotTreatRawStringAsExpression(t *testing.T) {
 	root := t.TempDir()
 	write := func(name, source string) {
@@ -145,6 +195,65 @@ func TestNumericAssignmentSyntaxDoesNotTreatRawStringAsExpression(t *testing.T) 
 	}
 	if !reflect.DeepEqual(lines, map[int]string{4: "ERA159", 5: "ERA159"}) {
 		t.Fatalf("syntax diagnostics = %#v; frontend=%#v semantic=%#v", lines, loaded.Candidates, result.Candidates)
+	}
+}
+
+func TestAssignmentExpressionLexicalErrors(t *testing.T) {
+	source := `@MAIN
+#DIM USER_N
+#DIM USER_A,3
+#DIMS USER_S
+USER_N = 0 <> 0
+USER_N += 1..2
+USER_N <<= 1 $ 2
+USER_S *= 0 <> 0
+USER_S '= TOSTR(1..2)
+USER_N = 1 +
+USER_N += 1 + / 2
+USER_N = 1 ? 2
+USER_N = 1 2
+USER_N = 1 + ()
+USER_N = (1 + )
+USER_N = 1 ? # 2
+USER_N = (1)(2)
+USER_A = 1,(1 + ),3
+USER_S '= @"{0 <> 0}"
+USER_N = STRLENS(@"{1..2}")
+RESULTS *= 1 $ 2
+USER_S -= 1..2
+USER_UNKNOWN = 0 <> 0
+USER_A = 1, 2, 3
+USER_S = 1 <> 0
+USER_S '= "1 <> 0"
+USER_S += @"{TOSTR(1)}"
+USER_N = STRLENS(@"x,y")
+USER_N = 1 ? 2 # 3
+USER_N = GETTIME()
+USER_N = STRFIND("abc",,"b")
+`
+	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
+		t.Run(engine, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, semanticTestFile), []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := frontend.Analyze(frontend.Request{
+				Root: root, Engine: engine, TypedOperands: contracts.TypedOperandCommands(), ExpressionPolicies: contracts.ExpressionPolicies(),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := Analyze(loaded.Project, model.Config{Engine: engine})
+			var lines []int
+			for _, candidate := range append(loaded.Candidates, result.Candidates...) {
+				if candidate.Code == "ERA159" {
+					lines = append(lines, candidate.At.Line)
+				}
+			}
+			if !slices.Equal(lines, []int{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21}) {
+				t.Fatalf("syntax diagnostics = %v; frontend=%#v semantic=%#v", lines, loaded.Candidates, result.Candidates)
+			}
+		})
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
+	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 )
 
@@ -53,14 +54,6 @@ type ExprNode struct {
 	ERDName    *ERDNameCapability
 }
 
-type TripleSymbolMode uint8
-
-const (
-	TripleSymbolUnknown TripleSymbolMode = iota
-	TripleSymbolExpand
-	TripleSymbolLiteral
-)
-
 type ExprCertificate struct {
 	SourceRoot             uint32
 	EvaluationSources      EvaluationSourceReader
@@ -87,7 +80,7 @@ type ExprCertificate struct {
 	Alignment              *evidence.AlignmentProof
 	AlignmentNode          uint32
 	UseVerifierContracts   bool
-	TripleSymbolMode       TripleSymbolMode
+	TripleSymbolMode       policy.TripleSymbolMode
 	// FunctionOwner binds qualified LOCAL/ARG source names to canonical facts.
 	FunctionOwner      string
 	zeroDivisionMemo   *zeroDivisionMemo
@@ -635,7 +628,7 @@ func replayBinary(c ExprCertificate, node ExprNode, replay func(uint32) (Value, 
 }
 
 func hasCurrentAlignmentComparison(c ExprCertificate, node ExprNode) bool {
-	if node.Symbol != "==" && node.Symbol != "!=" && node.Symbol != "<>" ||
+	if node.Symbol != "==" && node.Symbol != "!=" ||
 		int(node.Left) >= len(c.Nodes) || int(node.Right) >= len(c.Nodes) {
 		return false
 	}
@@ -761,10 +754,10 @@ func replayCallArgs(c ExprCertificate, node ExprNode, replay func(uint32) (Value
 
 func replayBuiltinCall(c ExprCertificate, node ExprNode, args []Value, replay func(uint32) (Value, bool)) (Value, bool) {
 	if node.Symbol == "STRFORM" && len(args) == 1 && args[0].Kind == StringValue {
-		if c.TripleSymbolMode == TripleSymbolLiteral {
+		if c.TripleSymbolMode == policy.TripleSymbolLiteral {
 			return args[0], true
 		}
-		if c.TripleSymbolMode == TripleSymbolExpand {
+		if c.TripleSymbolMode == policy.TripleSymbolExpand {
 			return Unknown(), false
 		}
 	}
@@ -1236,7 +1229,7 @@ func nodeArgs(c ExprCertificate, node ExprNode) ([]uint32, bool) {
 	if int(node.First) > len(c.Args) || end > len(c.Args) {
 		return nil, false
 	}
-	return c.Args[int(node.First):end], true
+	return c.Args[int(node.First):end:end], true
 }
 
 func validArity(minimum, maximum, count int) bool {
@@ -1437,7 +1430,7 @@ func verifierASCII(text string) bool {
 }
 
 func authenticatedStringComparison(c ExprCertificate, node ExprNode, replay func(uint32) (Value, bool)) (Value, bool) {
-	if node.Symbol != "==" && node.Symbol != "!=" && node.Symbol != "<>" ||
+	if node.Symbol != "==" && node.Symbol != "!=" ||
 		int(node.Left) >= len(c.Nodes) || int(node.Right) >= len(c.Nodes) {
 		return Unknown(), false
 	}

@@ -64,13 +64,7 @@ func (h *runtimeCFGHooks) PreserveFacts(at int, node flowcfg.Node, before flowst
 	preserveForCounterExitState(v.nodes, at, before, after, v.effects, v.invocations, v.proof)
 }
 
-func (h *runtimeCFGHooks) ResolveForm(node flowcfg.Node, state flowstate.Reader, functionName string) (call flowcall.Call, resolved bool) {
-	if proof := h.verifier.proof; proof != nil && functionName != "" && flowir.IsFormCall(node.Command()) && node.TargetName() == "" && compactSummaryFormTarget(node.Operands()) {
-		at := node.Location()
-		if at.File != "" && at.Line > 0 {
-			defer func() { proof.RecordDynamicCall(at, resolved) }()
-		}
-	}
+func (h *runtimeCFGHooks) ResolveForm(node flowcfg.Node, state flowstate.Reader, functionName string) (flowcall.Call, bool) {
 	actuals, scratch, form := h.actuals, h.scratch, h.form
 	if node.Command() == "TRYCALLFORM" {
 		if call, ok := h.resolveFormChoices(node, state, functionName); ok {
@@ -83,19 +77,48 @@ func (h *runtimeCFGHooks) ResolveForm(node flowcfg.Node, state flowstate.Reader,
 	return h.resolveFormChoices(node, state, functionName)
 }
 
-func (h *runtimeCFGHooks) resolveFormChoices(node flowcfg.Node, state flowstate.Reader, functionName string) (flowcall.Call, bool) {
-	actuals := h.actuals
-	if !application.FormChoiceCall(node.Command()) || !strings.Contains(node.Operands(), "%") || h.verifier.proof == nil || h.verifier.proof.CfgAuthority == nil || functionName == "" {
-		return flowcall.Call{}, false
+func (h *runtimeCFGHooks) formChoices(node flowcfg.Node, functionName string) ([]string, []string, bool) {
+	if !application.FormChoiceCall(node.Command()) || !strings.Contains(node.Operands(), "%") || h.verifier.proof == nil || functionName == "" {
+		return nil, nil, false
 	}
 	ir := flowcfg.CfgNodeIR(node)
 	if ir.UncertainOperands() || ir.ConditionalPresence() {
-		return flowcall.Call{}, false
+		return nil, nil, false
 	}
-	targets, args, ok := application.VerifyFormChoiceSet(h.verifier.proof.CfgAuthority, functionName, ir.Statement().Text)
+	return application.VerifyFormChoiceSet(h.verifier.proof.CfgAuthority, functionName, ir.Statement().Text)
+}
+
+// A tentative transfer can miss targets certified later in the same function.
+func (h *runtimeCFGHooks) recordDynamicCalls(v *runtimeFactLineageVerifier, functionName string) {
+	if v.proof == nil || functionName == "" || h.form == nil {
+		return
+	}
+	for i, node := range v.nodes {
+		if !flowir.IsFormCall(node.Command()) || node.TargetName() != "" {
+			continue
+		}
+		if _, reached := v.states.Reader(i); !reached {
+			continue
+		}
+		_, parts, _, typed := flowcfg.CfgNodeIR(node).CachedFormTarget()
+		at := node.Location()
+		if !typed || !formTargetHasDynamicPart(parts) || at.File == "" || at.Line <= 0 {
+			continue
+		}
+		_, resolved := v.lineage.formTargets[i]
+		if !resolved && node.AbsentFormCall == nil {
+			_, _, resolved = h.formChoices(node, functionName)
+		}
+		v.proof.RecordDynamicCall(at, resolved || node.AbsentFormCall != nil)
+	}
+}
+
+func (h *runtimeCFGHooks) resolveFormChoices(node flowcfg.Node, state flowstate.Reader, functionName string) (flowcall.Call, bool) {
+	targets, args, ok := h.formChoices(node, functionName)
 	if !ok {
 		return flowcall.Call{}, false
 	}
+	actuals := h.actuals
 	argStrings, argKnown := floweval.ArgumentTypes(args, nil, nil)
 	if actuals != nil {
 		actuals.NamePolicy = flowstate.ReaderIdentifierPolicy(state)

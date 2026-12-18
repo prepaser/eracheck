@@ -127,7 +127,7 @@ func TestFormCallsResolveRuntimeFunctionIdentifier(t *testing.T) {
 
 func TestFormCallsResolveStringConstTarget(t *testing.T) {
 	root := t.TempDir()
-	source := "@MAIN\n#DIMS CONST USER_TARGET = \"FOO\"\nCALLFORM {USER_TARGET}\n@FOO\nRETURN\n"
+	source := "@MAIN\n#DIMS CONST USER_TARGET = \"FOO\"\nCALLFORM %USER_TARGET%\n@FOO\nRETURN\n"
 	if err := os.WriteFile(filepath.Join(root, "main.erb"), []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -138,5 +138,71 @@ func TestFormCallsResolveStringConstTarget(t *testing.T) {
 	result := Analyze(loaded.Project, model.Config{World: "closed"})
 	if len(result.Calls) != 1 || result.Calls[0].Target != "FOO" {
 		t.Fatalf("string CONST FORM calls = %#v; candidates = %#v", result.Calls, result.Candidates)
+	}
+}
+
+func TestFormCallsPreserveInterpolatedWhitespace(t *testing.T) {
+	root := t.TempDir()
+	source := "@MAIN\nCALLFORM %\"FOO \"%,1\nTRYCALLFORM %\" FOO\"%,1\nCALLFORM %\"FOO\"%\nRETURN\n@FOO\nRETURN\n"
+	if err := os.WriteFile(filepath.Join(root, "main.erb"), []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
+		loaded, err := frontend.Analyze(frontend.Request{Root: root, Engine: engine})
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := Analyze(loaded.Project, model.Config{Engine: engine, World: "closed"})
+		want := map[int]string{2: "ERA100", 3: "ERA202"}
+		for _, candidate := range result.Candidates {
+			if want[candidate.At.Line] != candidate.Code {
+				t.Fatalf("%s: unexpected candidate %+v", engine, candidate)
+			}
+			delete(want, candidate.At.Line)
+		}
+		if len(want) != 0 {
+			t.Fatalf("%s: missing candidates %v", engine, want)
+		}
+	}
+}
+
+func TestFormTargetDivisionConstruction(t *testing.T) {
+	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
+		for _, command := range []string{"CALLFORM", "TRYCALLFORM", "GOTOFORM", "TRYGOTOFORM"} {
+			for _, tc := range []struct {
+				expression string
+				fault      bool
+			}{
+				{"1 ? 1 # (1/0)", true}, {"1 || ABS(1/0)", true}, {"USER_A ? 1 # (1/0)", true}, {"ARG ? 1 # (1/0)", true},
+				{"1 ? ABS(1) # (1/0)", true}, {"ARG || (1/0)", true}, {"1 ? MAX(ARG,1) # (1/0)", true}, {"1 ? ABS(ARG) # (1/0)", true}, {"1 ? ABS(SIGN(USER_A)) # (1/0)", true},
+				{"1 ? USER_A+1 # (1/0)", true}, {"1 ? 1 # (ARG/0)", false},
+				{"1 ? 1 # (USER_A/0)", false}, {"1 ? 1 # ABS(1/USER_A)", false},
+			} {
+				t.Run(engine+"/"+command+"/"+tc.expression, func(t *testing.T) {
+					root := t.TempDir()
+					source := "@MAIN\n#DIM USER_A\n" + command + " L{" + tc.expression + "}\nRETURN\n"
+					if err := os.WriteFile(filepath.Join(root, "main.erb"), []byte(source), 0600); err != nil {
+						t.Fatal(err)
+					}
+					loaded, err := frontend.Analyze(frontend.Request{Root: root, Engine: engine})
+					if err != nil {
+						t.Fatal(err)
+					}
+					result := Analyze(loaded.Project, model.Config{World: "closed", Engine: engine})
+					found := false
+					for _, check := range result.RuntimeChecks {
+						if check.Candidate.Code == "ERA146" && !check.Suppressed && check.OnConstruction {
+							found = true
+						}
+					}
+					if found != tc.fault {
+						t.Fatalf("construction fault = %t, checks = %+v", found, result.RuntimeChecks)
+					}
+					if tc.fault && (len(result.Calls) != 0 || len(result.Jumps) != 0 || len(result.Forms) != 0) {
+						t.Fatalf("failed target retained: calls=%+v jumps=%+v forms=%+v", result.Calls, result.Jumps, result.Forms)
+					}
+				})
+			}
+		}
 	}
 }

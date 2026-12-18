@@ -482,7 +482,7 @@ func refineComparisonWithClone(
 ) (flowvalue.Env, bool) {
 	value, ok := flowvalue.AbstractLookup(in, name)
 	if !ok || !value.Known() {
-		if !flowvalue.ImmutableAbstractName(name) && (!ok || !value.Tracked()) && (op == "==" && truth || (op == "!=" || op == "<>") && !truth) && limit.IsConstant() {
+		if !flowvalue.ImmutableAbstractName(name) && (!ok || !value.Tracked()) && (op == "==" && truth || op == "!=" && !truth) && limit.IsConstant() {
 			out := clone(in)
 			out[name] = flowvalue.WithAbstractDependency(limit, flowvalue.AbstractRangeProof, name)
 			return out, true
@@ -510,7 +510,7 @@ func comparisonRefinement(
 	switch op {
 	case "==":
 		return equalityComparisonRefinement(value, limit, truth)
-	case "!=", "<>":
+	case "!=":
 		return inequalityComparisonRefinement(value, limit, truth)
 	case "<":
 		return lessComparisonRefinement(value, limit, truth)

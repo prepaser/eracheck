@@ -44,7 +44,7 @@ func certificatePrefixCompletesAt(c ExprCertificate, id uint32, active []bool) (
 		rightKind, rightKnown := zeroDivisionActualKind(c, n.Right)
 		if leftKnown && rightKnown && leftKind == StringValue && rightKind == StringValue {
 			switch n.Symbol {
-			case "+", "==", "!=", "<>", "<", "<=", ">", ">=":
+			case "+", "==", "!=", "<", "<=", ">", ">=":
 				return child(n.Left) && child(n.Right)
 			}
 		}
@@ -56,7 +56,7 @@ func certificatePrefixCompletesAt(c ExprCertificate, id uint32, active []bool) (
 				return false
 			}
 			value, valid := verifyRoot(c, count)
-			return valid && value.Known() && value.Min >= 0 && value.Max < 10000 && child(n.Left) && child(n.Right)
+			return valid && value.Known() && value.Min >= 0 && value.Max < contracts.StringRepeatLimit && child(n.Left) && child(n.Right)
 		}
 		if !leftKnown || !rightKnown || leftKind != IntegerValue || rightKind != IntegerValue {
 			return false

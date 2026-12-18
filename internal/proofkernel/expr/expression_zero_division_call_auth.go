@@ -363,7 +363,7 @@ func zeroDivisionActualKindDepth(c ExprCertificate, id uint32, depth int) (kind 
 			}
 		}
 		switch key(node.Symbol) {
-		case "SQRT", "CBRT", "LOG", "LOG10", "EXPONENT", "BARSTR":
+		case "SQRT", "CBRT", "LOG", "LOG10", "EXPONENT", "BARSTR", "MAX", "MIN", "LIMIT", "INRANGE":
 			if node.Provenance == BuiltinProvenance && validZeroDivisionCallNodeAt(c, id, node) {
 				if contracts.MethodReturnTypes[key(node.Symbol)] == contracts.StateResultString {
 					return StringValue, true
@@ -521,7 +521,7 @@ func zeroDivisionBinaryTypesValid(c ExprCertificate, node ExprNode) bool {
 	left, leftKnown := zeroDivisionActualKind(c, node.Left)
 	right, rightKnown := zeroDivisionActualKind(c, node.Right)
 	switch node.Symbol {
-	case "+", "==", "!=", "<>", "<", "<=", ">", ">=":
+	case "+", "==", "!=", "<", "<=", ">", ">=":
 		return !leftKnown || !rightKnown || left == right
 	case "*":
 		return !leftKnown || !rightKnown || left == IntegerValue || right == IntegerValue

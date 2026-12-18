@@ -5,6 +5,7 @@ import (
 	"github.com/prepaser/eracheck/internal/flow/internal/execution"
 	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
+	pkform "github.com/prepaser/eracheck/internal/proofkernel/form"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
@@ -23,6 +24,7 @@ import (
 // cfg is deliberately small: it models only source-level control transfer.
 // Semantic checks can add edges without changing parsing or diagnostics code.
 type Node struct {
+	FormLabel                 *pkform.Binding       `json:"-"`
 	Binding                   execution.Binding     `json:"-"`
 	Source                    *flowir.Source        `json:"-"`
 	SourceIndex               uint32                `json:"-"`
@@ -278,13 +280,13 @@ func (context cfgBuildContext) ApplyTopologyEdge(edges *flowgraph.EdgeSet, node 
 			return
 		}
 		edges.Clear()
-	case "GOTO", "GOTOFORM":
-		edges.Clear()
-		context.AddGotoEdge(edges, target, cmd == "GOTOFORM")
-	case "TRYGOTO", "TRYGOTOFORM":
-		context.AddOptionalGotoEdge(edges, target, strings.HasSuffix(cmd, "FORM"))
-	case "TRYCGOTO", "TRYCGOTOFORM":
-		context.AddGotoEdge(edges, target, strings.HasSuffix(cmd, "FORM"))
+	case "GOTO", "GOTOFORM", "TRYGOTO", "TRYGOTOFORM", "TRYCGOTO", "TRYCGOTOFORM":
+		var targets flowgraph.EdgeSet
+		next, handler := context.addJumpTargets(&targets, node)
+		if cmd == "GOTO" || cmd == "GOTOFORM" || (cmd == "TRYGOTO" || cmd == "TRYGOTOFORM") && !next && !handler {
+			edges.Clear()
+		}
+		edges.AddAll(targets.Targets())
 	case "TRYJUMP", "TRYJUMPFORM":
 		if context.FunctionTargetExists(target) {
 			edges.Clear()
@@ -303,29 +305,8 @@ func (context cfgBuildContext) TerminalAvailable(command string) bool {
 }
 
 func (context cfgBuildContext) FunctionTargetExists(target string) bool {
-	name, ok := context.namePolicy.Normalize(pkpolicy.NameFunctions, target)
+	name, ok := context.namePolicy.NormalizeLiteral(pkpolicy.NameFunctions, target)
 	return ok && name != "" && context.available != nil && context.available[name]
-}
-
-func (context cfgBuildContext) AddOptionalGotoEdge(edges *flowgraph.EdgeSet, target string, dynamic bool) {
-	if dynamic && target == "" {
-		context.addAllLabelEdges(edges)
-		return
-	}
-	var possible flowgraph.EdgeSet
-	definite := context.addLabelTargets(&possible, target)
-	if definite {
-		edges.Clear()
-	}
-	edges.AddAll(possible.Targets())
-}
-
-func (context cfgBuildContext) AddGotoEdge(edges *flowgraph.EdgeSet, target string, dynamic bool) {
-	if dynamic && target == "" {
-		context.addAllLabelEdges(edges)
-		return
-	}
-	context.addLabelTargets(edges, target)
 }
 
 func (context cfgBuildContext) addAllLabelEdges(edges *flowgraph.EdgeSet) {

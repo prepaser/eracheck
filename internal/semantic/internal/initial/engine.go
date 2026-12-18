@@ -189,7 +189,7 @@ func (e *Engine) SetLoaderIgnoreTripleSymbol(value model.TriState) {
 }
 
 func (e *Engine) SetLoaderVariableSizeFacts(facts model.VariableSizeFacts) {
-	e.loaderVariableSizeFacts = model.VariableSizeFacts{Bounds: make(map[string][]int, len(facts.Bounds)), Forbidden: maps.Clone(facts.Forbidden), Unknown: maps.Clone(facts.Unknown)}
+	e.loaderVariableSizeFacts = model.VariableSizeFacts{Bounds: make(map[string][]int, len(facts.Bounds)), Forbidden: maps.Clone(facts.Forbidden), Unknown: maps.Clone(facts.Unknown), Ambiguous: maps.Clone(facts.Ambiguous)}
 	for name, dimensions := range facts.Bounds {
 		e.loaderVariableSizeFacts.Bounds[name] = slices.Clone(dimensions)
 	}

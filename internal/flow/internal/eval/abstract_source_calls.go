@@ -54,7 +54,7 @@ func formattedExpressionEffectSourcesResolved(source string, depth int, resolve 
 			if observe != nil && len(out) > count {
 				observe(out[len(out)-1])
 			}
-		case source[i] == '%' && !FormModuloPercent(source, i):
+		case source[i] == '%':
 			count := len(out)
 			i, out = appendPercentExpression(source, i, out)
 			if observe != nil && len(out) > count {
@@ -252,29 +252,7 @@ func matchingDelimiter(source string, start int, open, close byte) int {
 }
 
 func nextFormPercent(source string, start int) int {
-	quoted := false
-	escaped := false
-	for i := start; i < len(source); i++ {
-		if quoted {
-			switch {
-			case escaped:
-				escaped = false
-			case source[i] == '\\':
-				escaped = true
-			case source[i] == '"':
-				quoted = false
-			}
-			continue
-		}
-		if source[i] == '"' {
-			quoted = true
-			continue
-		}
-		if source[i] == '%' && !FormModuloPercent(source, i) {
-			return i
-		}
-	}
-	return -1
+	return model.FormattedInterpolationEnd(source, start)
 }
 
 func topLevelQuestion(source string) int {
@@ -338,7 +316,7 @@ func selectFormattedBody(source string, resolve func(string) (bool, bool), obser
 			i = end
 			continue
 		}
-		if source[i] == '%' && !FormModuloPercent(source, i) {
+		if source[i] == '%' {
 			end := nextFormPercent(source, i+1)
 			if end < 0 {
 				return "", false

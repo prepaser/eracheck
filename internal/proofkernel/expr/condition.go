@@ -182,7 +182,7 @@ func exactConditionConstraint(c ExprCertificate, id uint32, negated bool) (condi
 		operator = invertedComparison(operator)
 	}
 	switch operator {
-	case "<", "<=", ">", ">=", "==", "!=", "<>":
+	case "<", "<=", ">", ">=", "==", "!=":
 	default:
 		return conditionConstraint{}, false
 	}
@@ -216,7 +216,7 @@ func exactConditionConstraint(c ExprCertificate, id uint32, negated bool) (condi
 		}
 	case "==":
 		constraint.min, constraint.max = bound, bound
-	case "!=", "<>":
+	case "!=":
 		excluded := bound
 		constraint.exclude = &excluded
 	}
@@ -496,7 +496,7 @@ func invertedComparison(operator string) string {
 		return "<"
 	case "==":
 		return "!="
-	case "!=", "<>":
+	case "!=":
 		return "=="
 	default:
 		return ""

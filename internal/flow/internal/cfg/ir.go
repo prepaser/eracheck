@@ -316,16 +316,11 @@ func (s *Frame) RawStringAssignmentOperands(ir flowir.Statement, debug bool) flo
 		})
 	}
 	if !cached {
-		if eq := flowir.AssignmentEqual(ir.Statement().Text); eq >= 0 {
-			for _, raw := range floweval.FormattedExpressionEffectSources(ir.Statement().Text[eq+1:]) {
-				if strings.TrimSpace(raw) == "" {
-					continue
-				}
-				if flowir.SameAssignmentSource(raw, assignment.Value) {
-					continue
-				}
-				values = flowir.AppendUniqueExpressionOperand(values, s.Operand(raw))
+		for _, raw := range floweval.FormattedExpressionEffectSources(assignment.Value.Source()) {
+			if strings.TrimSpace(raw) == "" || flowir.SameAssignmentSource(raw, assignment.Value) {
+				continue
 			}
+			values = flowir.AppendUniqueExpressionOperand(values, s.Operand(raw))
 		}
 	}
 	return s.AppendOperands(values)

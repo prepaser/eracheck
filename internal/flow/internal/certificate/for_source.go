@@ -23,8 +23,9 @@ type ForSourceView struct {
 }
 
 type ProjectSourceReader struct {
-	Sources []model.SourceFile    `json:"-"`
-	Runtime model.RuntimeSettings `json:"-"`
+	Sources        []model.SourceFile    `json:"-"`
+	CustomBuiltins map[string]bool       `json:"-"`
+	Runtime        model.RuntimeSettings `json:"-"`
 }
 
 func (r ProjectSourceReader) BinarySaveEnabled() (bool, bool) {
@@ -39,6 +40,16 @@ func (r ProjectSourceReader) SPCharactersEnabled() (bool, bool) {
 		return false, false
 	}
 	return r.Runtime.SPCharacters == model.TriEnabled, r.Runtime.SPCharacters.Known()
+}
+
+func (r ProjectSourceReader) BuiltinOverrides() []string {
+	var names []string
+	for name, enabled := range r.CustomBuiltins {
+		if enabled {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func (r ProjectSourceReader) FileCount() int { return len(r.Sources) }

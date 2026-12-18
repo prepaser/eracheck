@@ -283,7 +283,7 @@ func proofEvalStringBinary(op string, left, right flowvalue.Value) flowvalue.Val
 		return proofEvalStringConcat(left, right)
 	case "==":
 		return constant(flowir.BoolInt(left.Text == right.Text))
-	case "!=", "<>":
+	case "!=":
 		return constant(flowir.BoolInt(left.Text != right.Text))
 	}
 	return unknown()
@@ -316,7 +316,7 @@ func proofEvalIntervalBinary(op string, left, right flowvalue.Value) flowvalue.V
 		return proofEvalIntervalModulo(left, right)
 	case "&&", "||", "^^", "!&", "!|":
 		return proofEvalIntervalLogical(op, left, right)
-	case "==", "!=", "<>", "<", "<=":
+	case "==", "!=", "<", "<=":
 		return proofEvalIntervalCompare(op, left, right)
 	case ">":
 		return proofEvalBinary("<", right, left)
@@ -433,7 +433,7 @@ func proofEvalIntervalCompare(op string, left, right flowvalue.Value) flowvalue.
 		if left.Max < right.Min || right.Max < left.Min {
 			return constant(0)
 		}
-	case "!=", "<>":
+	case "!=":
 		if left.Max < right.Min || right.Max < left.Min {
 			return constant(1)
 		}
@@ -493,7 +493,7 @@ func proofIndependentCheckedIntBinary(op string, left, right int) (int, bool) {
 		return int(int64(left) | int64(right)), true
 	case "==":
 		return flowir.BoolInt(left == right), true
-	case "!=", "<>":
+	case "!=":
 		return flowir.BoolInt(left != right), true
 	case "<":
 		return flowir.BoolInt(left < right), true

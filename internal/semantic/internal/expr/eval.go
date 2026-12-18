@@ -1,12 +1,11 @@
 package expr
 
 import (
-	"math"
-	"strconv"
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 type Reader interface {
@@ -221,9 +220,9 @@ func Binary(op string, left, right int) (int, bool) {
 	case "/", "%":
 		return integerDivide(op, left, right)
 	case "<<":
-		return integerShiftLeft(left, right)
+		return pkvalue.Shift(left, right, true)
 	case ">>":
-		return integerShiftRight(left, right)
+		return pkvalue.Shift(left, right, false)
 	case "&":
 		return left & right, true
 	case "|":
@@ -232,7 +231,7 @@ func Binary(op string, left, right int) (int, bool) {
 		return left ^ right, true
 	case "==":
 		return Bool(left == right), true
-	case "!=", "<>":
+	case "!=":
 		return Bool(left != right), true
 	case "<":
 		return Bool(left < right), true
@@ -257,78 +256,7 @@ func Binary(op string, left, right int) (int, bool) {
 }
 
 func Call(name string, values []int) (int, bool) {
-	switch normalizeBuiltin(name) {
-	case "ABS":
-		return integerAbs(values)
-	case "SIGN":
-		return integerSign(values)
-	case "MAX", "MIN":
-		return integerMinMax(normalizeBuiltin(name), values)
-	case "LIMIT":
-		if len(values) == 3 {
-			if values[0] < values[1] {
-				return values[1], true
-			}
-			if values[0] > values[2] {
-				return values[2], true
-			}
-			return values[0], true
-		}
-	case "GETBIT":
-		if len(values) == 2 && values[1] >= 0 && values[1] <= 63 {
-			return values[0] >> values[1] & 1, true
-		}
-	case "INRANGE":
-		if len(values) == 3 {
-			return Bool(values[0] >= values[1] && values[0] <= values[2]), true
-		}
-	case "SQRT":
-		if len(values) == 1 && values[0] >= 0 {
-			return int(math.Sqrt(float64(values[0]))), true
-		}
-	case "POWER":
-		return exactPower(values)
-	}
-	return 0, false
-}
-
-func exactPower(values []int) (int, bool) {
-	if len(values) != 2 {
-		return 0, false
-	}
-	base, exponent := values[0], values[1]
-	switch {
-	case exponent == 0:
-		return 1, true
-	case base == 0:
-		if exponent > 0 {
-			return 0, true
-		}
-		return 0, false
-	case base == 1:
-		return 1, true
-	case base == -1:
-		if exponent < -(1<<53) || exponent > 1<<53 {
-			return 0, false
-		}
-		if exponent&1 == 0 {
-			return 1, true
-		}
-		return -1, true
-	case exponent < 0:
-		return 0, true
-	case exponent > 53:
-		return 0, false
-	}
-	result := 1
-	for range exponent {
-		var ok bool
-		result, ok = integerMultiply(result, base)
-		if !ok || result < -(1<<53) || result > 1<<53 {
-			return 0, false
-		}
-	}
-	return result, true
+	return pkvalue.IntegerBuiltin(normalizeBuiltin(name), values)
 }
 
 func integerAdd(left, right int) (int, bool) {
@@ -364,50 +292,6 @@ func integerDivide(op string, left, right int) (int, bool) {
 		return left / right, true
 	}
 	return left % right, true
-}
-
-func integerShiftLeft(left, right int) (int, bool) {
-	if right < 0 || right >= strconv.IntSize {
-		return 0, false
-	}
-	value := left << right
-	return value, value>>right == left
-}
-
-func integerShiftRight(left, right int) (int, bool) {
-	if right < 0 || right >= strconv.IntSize {
-		return 0, false
-	}
-	return left >> right, true
-}
-
-func integerAbs(values []int) (int, bool) {
-	if len(values) != 1 || values[0] == MinInteger() {
-		return 0, false
-	}
-	return max(values[0], -values[0]), true
-}
-
-func integerSign(values []int) (int, bool) {
-	if len(values) != 1 {
-		return 0, false
-	}
-	return Bool(values[0] > 0) - Bool(values[0] < 0), true
-}
-
-func integerMinMax(name string, values []int) (int, bool) {
-	if len(values) == 0 {
-		return 0, false
-	}
-	result := values[0]
-	for _, value := range values[1:] {
-		if normalizeBuiltin(name) == "MAX" {
-			result = max(result, value)
-		} else {
-			result = min(result, value)
-		}
-	}
-	return result, true
 }
 
 func Bool(value bool) int {

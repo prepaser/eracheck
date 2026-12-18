@@ -75,7 +75,7 @@ func abstractFunctionOwnerEnv(values flowvalue.Env) string {
 
 func ClearQualifiedLocalFacts(out flowstate.Editor, summary flowcall.Summary) {
 	var stale []flowstate.FactKey
-	out.RangeFacts(func(fact flowstate.FactKey, _ flowvalue.Value) bool {
+	flowstate.RangeQualifiedFacts(out, func(fact flowstate.FactKey, _ flowvalue.Value) bool {
 		name, _, _ := strings.Cut(strings.TrimPrefix(fact.Name, flowvalue.AbstractArrayPrefix), ":")
 		if flowir.IsQualifiedLocalName(name) && !summary.PreservationToken.PreservesScopedLocalFact(fact.Name, summary.SourceRevision) {
 			stale = append(stale, fact)

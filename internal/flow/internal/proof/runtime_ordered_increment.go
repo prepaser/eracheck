@@ -3,6 +3,7 @@ package proof
 import (
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/contracts"
 	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
 	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
@@ -15,6 +16,7 @@ import (
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 type orderedIncrementCacheEntry struct {
@@ -86,8 +88,10 @@ func (v runtimeFactLineageVerifier) RuntimeFactOrderedIncrementTransition(index 
 		if actual.Kind != model.ActualName && actual.Kind != model.ActualElement || actual.Name == "" {
 			return pklineage.RuntimeFactTransition{}, false
 		}
-		effect.Target = actual
-		statement.Declarations = append(statement.Declarations, v.proof.Evidence.Declarations(effect)...)
+		if !v.proof.NamePolicy.Equal(pkpolicy.NameVariables, actual.Name, fact) {
+			effect.Target = actual
+			statement.Declarations = append(statement.Declarations, v.proof.Evidence.Declarations(effect)...)
+		}
 	} else if node.Command() == "POWER" {
 		operands := cfgNodeAllOperands(node)
 		if len(operands) != 3 {
@@ -152,6 +156,24 @@ func (v runtimeFactLineageVerifier) RuntimeFactOrderedIncrementTransition(index 
 		}
 		return pklineage.RuntimeFactTransition{}, false
 	}
+	if next, ok := compoundSelfIncrementValue(ir, fact, previous.Min, v.proof.NamePolicy); ok {
+		witness.Value = flowcertificate.KernelProofValue(flowvalue.Constant(next))
+		if pklineage.VerifyRuntimeFact(witness) {
+			return pklineage.RuntimeFactTransition{Node: index, Witness: witness}, true
+		}
+	}
+	if assignment, assigned := ir.CachedAssignment(); assigned && assignment.Operator != "=" && assignment.Target.Array {
+		for _, delta := range []int{-2, 2} {
+			next, ok := flowir.AddChecked(previous.Min, delta)
+			if !ok {
+				continue
+			}
+			witness.Value = flowcertificate.KernelProofValue(flowvalue.Constant(next))
+			if pklineage.VerifyRuntimeFact(witness) {
+				return pklineage.RuntimeFactTransition{Node: index, Witness: witness}, true
+			}
+		}
+	}
 	increments := strings.Count(source, "++")
 	decrements := strings.Count(source, "--")
 	for delta := -decrements; delta <= increments; delta++ {
@@ -165,6 +187,45 @@ func (v runtimeFactLineageVerifier) RuntimeFactOrderedIncrementTransition(index 
 		}
 	}
 	return pklineage.RuntimeFactTransition{}, false
+}
+
+func compoundSelfIncrementValue(ir flowir.Statement, fact string, previous int, policy pkpolicy.NamePolicy) (int, bool) {
+	assignment, assigned := ir.CachedAssignment()
+	if !assigned || !assignment.Target.Parsed || !assignment.Value.Parsed {
+		return 0, false
+	}
+	plan := contracts.AssignmentFor(assignment.Operator)
+	target, ok := assignment.Target.Node()
+	if !plan.Valid || plan.Binary == "" || !ok || target.Kind != model.ExprName ||
+		!policy.Equal(pkpolicy.NameVariables, assignment.Target.Arena.SymbolValue(target.Symbol()), fact) {
+		return 0, false
+	}
+	rhs, ok := assignment.Value.Node()
+	if !ok || rhs.Kind != model.ExprUnary || !assignment.Value.Arena.Contains(rhs.Left) {
+		return 0, false
+	}
+	increment := assignment.Value.Arena.SymbolValue(rhs.Symbol())
+	operand := assignment.Value.Arena.NodeAt(rhs.Left)
+	if !floweval.IsIncrementOperator(increment) || operand.Kind != model.ExprName ||
+		!policy.Equal(pkpolicy.NameVariables, assignment.Value.Arena.SymbolValue(operand.Symbol()), fact) {
+		return 0, false
+	}
+	delta := 1
+	if strings.HasPrefix(increment, "--") {
+		delta = -1
+	}
+	incremented, valid := flowir.AddChecked(previous, delta)
+	if !valid {
+		return 0, false
+	}
+	value := incremented
+	if strings.HasSuffix(increment, "post") {
+		value = previous
+	}
+	if contracts.BinaryFor(plan.Binary).DivisorFirst {
+		previous = incremented
+	}
+	return pkvalue.IntBinary(plan.Binary, previous, value)
 }
 
 func batchMayIncrementFact(ir flowir.Statement, fact string, policy pkpolicy.NamePolicy) bool {

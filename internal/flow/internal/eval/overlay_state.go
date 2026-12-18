@@ -164,6 +164,9 @@ func (v OverlayStateView) JoinAbstractState(other flowstate.State) flowstate.Sta
 	v.RangeMutable(func(key flowstate.FactKey, left flowvalue.Value) bool {
 		rightValue, exists := right.LookupMutable(key.Name)
 		if !exists {
+			rightValue, exists = flowstate.MatchingWriteAlias(right, key.Name, left)
+		}
+		if !exists {
 			out.DeleteFact(key)
 			return true
 		}
@@ -290,7 +293,7 @@ func RefineAbstractStateCondition(
 	}
 	value, ok := state.LookupFact(flowstate.NewFactKey(name))
 	if !ok || !value.Known() {
-		if !flowvalue.ImmutableAbstractName(name) && (!ok || !value.Tracked()) && (operator == "==" && truth || (operator == "!=" || operator == "<>") && !truth) && limit.IsConstant() {
+		if !flowvalue.ImmutableAbstractName(name) && (!ok || !value.Tracked()) && (operator == "==" && truth || operator == "!=" && !truth) && limit.IsConstant() {
 			state.SetFact(flowstate.NewFactKey(name), flowvalue.WithAbstractDependency(limit, flowvalue.AbstractRangeProof, name))
 		}
 		return state, true

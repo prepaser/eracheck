@@ -44,9 +44,29 @@ func RuntimeFactCallSiteWitness(ir flowir.Statement, command string, invocation 
 		}
 		seed := authenticatedSummaryFormSeedIR(ir, command, invocation)
 		if seed == nil {
-			return application.CallSiteWitness{}, false
+			target, parts, _, ok := ir.CachedFormTarget()
+			if !ok || !target.Complete || target.Ambiguous {
+				return application.CallSiteWitness{}, false
+			}
+			if target.Structured {
+				if !ir.ConstantConditionalForm(target, syntaxPolicy) {
+					return application.CallSiteWitness{}, false
+				}
+			} else {
+				for _, part := range parts {
+					if part.Expression != 0 {
+						return application.CallSiteWitness{}, false
+					}
+				}
+			}
+			proof := application.NewFormTargetProofInWithProfile(application.FormTargetNamespace(command), ir.Statement().Operands, invocation.Target, nil, witness.Profile, ir.NamePolicy())
+			if !application.VerifyFormTargetProofInWithProfile(application.FormTargetNamespace(command), ir.Statement().Operands, invocation.Target, proof, witness.Profile, ir.NamePolicy()) {
+				return application.CallSiteWitness{}, false
+			}
+			witness.Form = proof
+		} else {
+			witness.Form = seed.Proof
 		}
-		witness.Form = seed.Proof
 		for i, arg := range invocation.Args {
 			if i < len(witness.Actuals) && witness.Actuals[i].Kind == application.CallSiteActualUnknown && application.ConstantIntegerActual(arg, ir.NamePolicy(), syntaxPolicy) {
 				witness.Actuals[i] = application.CallSiteActual{Kind: application.CallSiteActualInvalid}
@@ -122,8 +142,11 @@ func RuntimeFactCallSiteWitness(ir flowir.Statement, command string, invocation 
 		}
 		source := flowir.ExpressionSourceID(expression.Arena, expression.Expression)
 		if raw {
-			text := strings.TrimSpace(ir.Statement().Text)
-			body := strings.TrimSpace(text[flowir.AssignmentEqual(text)+1:])
+			assignment, ok := ir.CachedAssignment()
+			if !ok {
+				return application.CallSiteWitness{}, false
+			}
+			body := strings.TrimSpace(assignment.Value.Source())
 			source = strings.TrimSpace(body[1 : len(body)-1])
 		}
 		witness.Source = "CALL " + source
@@ -186,16 +209,14 @@ func ConditionalRawFormattedCallTarget(ir flowir.Statement) (string, bool) {
 }
 
 func conditionalRawFormattedCall(ir flowir.Statement) (flowir.OperandIR, string, bool) {
-	text := strings.TrimSpace(ir.Statement().Text)
-	equal := flowir.AssignmentEqual(text)
-	if equal < 0 {
-		if flowir.Key(ir.Statement().Command) != "PRINTFORM" {
-			return flowir.OperandIR{}, "", false
-		}
-		text = "=" + ir.Statement().Operands
-		equal = 0
+	var body string
+	if assignment, ok := ir.CachedAssignment(); ok {
+		body = strings.TrimSpace(assignment.Value.Source())
+	} else if flowir.Key(ir.Statement().Command) == "PRINTFORM" {
+		body = strings.TrimSpace(ir.Statement().Operands)
+	} else {
+		return flowir.OperandIR{}, "", false
 	}
-	body := strings.TrimSpace(text[equal+1:])
 	if !strings.HasPrefix(body, `\@`) || !strings.HasSuffix(body, `\@`) || len(body) < 4 {
 		return flowir.OperandIR{}, "", false
 	}
@@ -229,15 +250,14 @@ func conditionalRawFormattedCall(ir flowir.Statement) (flowir.OperandIR, string,
 }
 
 func rawFormattedCall(ir flowir.Statement) (flowir.OperandIR, bool) {
-	text := strings.TrimSpace(ir.Statement().Text)
-	if !strings.HasSuffix(text, "}") {
+	assignment, ok := ir.CachedAssignment()
+	if !ok || assignment.Operator == "'=" {
 		return flowir.OperandIR{}, false
 	}
-	equal := flowir.AssignmentEqual(text)
-	if equal < 0 || equal > 0 && text[equal-1] == '\'' {
+	body := strings.TrimSpace(assignment.Value.Source())
+	if !strings.HasSuffix(body, "}") {
 		return flowir.OperandIR{}, false
 	}
-	body := strings.TrimSpace(text[equal+1:])
 	if len(body) < 3 || body[0] != '{' {
 		return flowir.OperandIR{}, false
 	}
@@ -333,6 +353,9 @@ func runtimeFactCallActualWithOwner(current flowir.ActualIR, policy pkpolicy.Nam
 			return application.CallSiteActual{Kind: application.CallSiteActualInvalid}
 		}
 		return application.CallSiteActual{Kind: application.CallSiteActualUnknown}
+	}
+	if current.Value.Kind == model.ActualInvalid {
+		return application.CallSiteActual{Kind: application.CallSiteActualInvalid}
 	}
 	name := current.Value.Name
 	if flowir.IsQualifiedLocalName(name) {

@@ -153,7 +153,7 @@ func parseReturnGuardPredicateNode(arena *flowir.Arena, id model.ExprID, counter
 		}
 		return &returnGuardPredicate{op: op, left: left, right: right, offset: left.offset, offsets: mergeReturnGuardOffsets(left.AffineOffsets(), right.AffineOffsets()), hasCall: left.hasCall || right.hasCall}, name, true
 	}
-	if op != "==" && op != "!=" && op != "<>" && op != "<" && op != "<=" && op != ">" && op != ">=" {
+	if op != "==" && op != "!=" && op != "<" && op != "<=" && op != ">" && op != ">=" {
 		return nil, "", false
 	}
 	call, literal := n.Left, n.Right
@@ -170,7 +170,7 @@ func parseReturnGuardPredicateNode(arena *flowir.Arena, id model.ExprID, counter
 		return nil, "", false
 	}
 	value, ok := returnGuardLiteral(arena, literal)
-	if ok && op != "==" && op != "!=" && op != "<>" && value.Kind != pkvalue.IntegerValue {
+	if ok && op != "==" && op != "!=" && value.Kind != pkvalue.IntegerValue {
 		return nil, "", false
 	}
 	name, nameOK := policy.Normalize(pkpolicy.NameFunctions, arena.SymbolValue(fn.Symbol()))

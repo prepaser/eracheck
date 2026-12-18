@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
+	"github.com/prepaser/eracheck/internal/proofkernel/form"
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
@@ -50,6 +51,9 @@ type Node struct {
 // lexical authentication alone. Callbacks are intentionally scalar so the CFG
 // package cannot retain or forge a higher-level proof object.
 type AuthOptions struct {
+	FormVariable form.Variable
+	IntegerCall  func(string, []int) (int, bool)
+	RuntimeCall  func(string, int) bool
 	NamePolicy   policy.NamePolicy
 	SyntaxPolicy policy.SyntaxPolicy
 	Profile      value.EngineProfile
@@ -85,19 +89,17 @@ func AuthenticateNode(node Node, options AuthOptions) Node {
 	}
 	if formTargetCommand(command) {
 		namespace := formTargetNamespace(command)
-		if node.DynamicTarget && node.FormTarget.Matches(rest, node.Target, uint8(namespace), uint8(profile)) {
-			if target, ok := namePolicy.Normalize(namespace, node.Target); ok {
-				authenticated.Target, authenticated.DynamicTarget, authenticated.FormTarget = target, true, node.FormTarget
+		resolver := form.Resolver{Names: namePolicy, Tokens: syntaxPolicy, Variable: options.FormVariable, IntegerCall: options.IntegerCall, RuntimeCall: options.RuntimeCall}
+		binding := resolver.Resolve(rest)
+		if node.DynamicTarget && !binding.Literal {
+			if node.FormTarget.Matches(rest, node.Target, uint8(namespace), uint8(profile)) {
+				if target, ok := namePolicy.NormalizeLiteral(namespace, node.Target); ok {
+					authenticated.Target, authenticated.DynamicTarget, authenticated.FormTarget = target, true, node.FormTarget
+				}
 			}
+			return authenticated
 		}
-		if target, ok := literalFormTarget(rest, namespace, namePolicy); ok {
-			authenticated.Target = target
-		} else if namespace == policy.NameLabels {
-			name := formName(rest)
-			if name != "" && !strings.ContainsAny(name, "%{}") && strings.HasPrefix(rest, name) {
-				authenticated.Target = name
-			}
-		}
+		authenticated.Target, _ = resolvedFormTarget(binding, namespace, namePolicy)
 		return authenticated
 	}
 	switch command {
@@ -207,10 +209,6 @@ func TargetWithPolicy(source string, names policy.NamePolicy) string {
 
 func FormTargetCommand(command string) bool { return formTargetCommand(command) }
 
-func LiteralFormTarget(source string, namespace policy.NameNamespace, names policy.NamePolicy) (string, bool) {
-	return literalFormTarget(source, namespace, names)
-}
-
 func authenticatePrefixed(node Node, source string, names policy.NamePolicy, syntaxPolicy policy.SyntaxPolicy) (Node, bool) {
 	switch source[0] {
 	case '@':
@@ -267,12 +265,14 @@ func formTargetNamespace(command string) policy.NameNamespace {
 	}
 }
 
-func literalFormTarget(source string, namespace policy.NameNamespace, names policy.NamePolicy) (string, bool) {
-	name := formName(source)
-	if name == "" || strings.ContainsAny(name, "%{}") || !strings.HasPrefix(source, name) {
+func resolvedFormTarget(binding form.Binding, namespace policy.NameNamespace, names policy.NamePolicy) (string, bool) {
+	if !binding.Exact() {
 		return "", false
 	}
-	return names.Normalize(namespace, name)
+	if namespace == policy.NameLabels {
+		return binding.Target, true
+	}
+	return names.NormalizeLiteral(namespace, binding.Target)
 }
 
 func commandWithPolicy(source string, options policy.SyntaxPolicy) (string, string) {
@@ -365,10 +365,6 @@ func targetWithPolicy(source string, names policy.NamePolicy) string {
 	}
 	value, _ := names.Normalize(policy.NameFunctions, source)
 	return value
-}
-
-func formName(source string) string {
-	return syntax.FormName(source, policy.DefaultSyntaxPolicy())
 }
 
 func forRangeEmpty(source string, names policy.NamePolicy, syntaxPolicy policy.SyntaxPolicy) (bool, bool) {

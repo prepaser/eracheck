@@ -89,6 +89,17 @@ func (v runtimeFactLineageVerifier) SelectorAssignment(index int, fact string) (
 	}
 	arena := assignment.Target.Arena
 	node := arena.NodeAt(assignment.Target.Expression)
+	if node.Kind == model.ExprName && v.proof != nil && v.proof.Runtime.SystemNoTarget == model.TriDisabled {
+		state, reached := v.states.Reader(index)
+		if !reached {
+			return pklineage.RuntimeFactTransition{}, false
+		}
+		name := arena.SymbolValue(node.Symbol())
+		if slot, character, known := flowstate.CharacterScalarTarget(state, name); !character || !known || slot != fact {
+			return pklineage.RuntimeFactTransition{}, false
+		}
+		return v.selectorAssignmentTransition(index, ir, fact, assignment.Value, "TARGET")
+	}
 	if node.Kind != model.ExprArray || node.Count == 0 {
 		return pklineage.RuntimeFactTransition{}, false
 	}
@@ -146,6 +157,10 @@ func (v runtimeFactLineageVerifier) SelectorAssignment(index int, fact string) (
 	} else if implicitSource {
 		selector = "TARGET"
 	}
+	return v.selectorAssignmentTransition(index, ir, fact, assignment.Value, selector)
+}
+
+func (v runtimeFactLineageVerifier) selectorAssignmentTransition(index int, ir flowir.Statement, fact string, rhs flowir.OperandIR, selector string) (pklineage.RuntimeFactTransition, bool) {
 	state, reached := v.states.Reader(index)
 	if !reached {
 		return pklineage.RuntimeFactTransition{}, false
@@ -158,7 +173,7 @@ func (v runtimeFactLineageVerifier) SelectorAssignment(index int, fact string) (
 	if !valid {
 		return pklineage.RuntimeFactTransition{}, false
 	}
-	result := floweval.EvalAbstractID(assignment.Value.Arena, assignment.Value.Expression, nil)
+	result := floweval.EvalAbstractID(rhs.Arena, rhs.Expression, nil)
 	if !result.Tracked() {
 		return pklineage.RuntimeFactTransition{}, false
 	}

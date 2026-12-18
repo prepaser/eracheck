@@ -101,6 +101,9 @@ func runtimeFactCallLineage(
 		return runtimeFactCallRejects, true
 	}
 	if resolved[0].Optional && !runtimeFactOptionalPostStateAuthenticated(node, resolved[0], summary) {
+		if runtimeFactCallPreservationAuthenticated(node, resolved[0], summary, fact, authorities...) {
+			return runtimeFactCallPreserves, true
+		}
 		return runtimeFactCallRejects, true
 	}
 	if runtimeStaticPrivateCandidate(node, resolved[0], summary, fact) {
@@ -564,7 +567,7 @@ func runtimeFlowFactTargetFor(ir flowir.Statement, target model.ActualOperand) s
 	return flowvalue.StateFactNameWithOwner(ir.NamePolicy(), flowcertificate.RuntimeFlowFactTarget(target), flowir.StatementFunctionOwner(ir))
 }
 
-func directAssignmentRuntimeEffect(ir flowir.Statement, fact string) (model.RuntimeEffect, bool) {
+func (v runtimeFactLineageVerifier) directAssignmentRuntimeEffect(ir flowir.Statement, fact string) (model.RuntimeEffect, bool) {
 	assignment, ok := ir.CachedAssignment()
 	target := model.ActualOperand{}
 	if ok {
@@ -579,8 +582,11 @@ func directAssignmentRuntimeEffect(ir flowir.Statement, fact string) (model.Runt
 	if target.Kind == model.ActualName {
 		target.Exact = true
 	}
-	if runtimeFlowFactTargetFor(ir, target) != fact {
-		return model.RuntimeEffect{}, false
+	if written := runtimeFlowFactTargetFor(ir, target); written != fact {
+		if v.proof == nil || v.proof.CfgAuthority == nil || storage.ParseFact(written).Base != storage.ParseFact(fact).Base ||
+			!v.proof.CfgAuthority.OrdinaryZeroAlias(flowir.StatementFunctionIdentity(ir), fact, written) {
+			return model.RuntimeEffect{}, false
+		}
 	}
 	return model.RuntimeEffect{
 		Statement: model.StatementID(ir.Index()), Family: model.RuntimeEffectVariable,
@@ -611,9 +617,10 @@ func runtimeEffectFactWitness(
 	qualified := flowir.IsQualifiedLocalName(base)
 	local, qualifier, _ := flowir.SplitQualifiedLocalName(base)
 	remote := qualified && !policy.Equal(pkpolicy.NameFunctions, qualifier, owner)
-	remoteNumeric := remote && effect.Operation == model.RuntimeEffectDirectAssignment &&
-		(policy.Equal(pkpolicy.NameVariables, local, "LOCAL") || policy.Equal(pkpolicy.NameVariables, local, "ARG"))
-	if qualified && (flowir.ScopedVariableNameWithOwner(policy, base, owner) != base || remoteNumeric) {
+	remoteLocal := remote && effect.Operation == model.RuntimeEffectDirectAssignment &&
+		(policy.Equal(pkpolicy.NameVariables, local, "LOCAL") || policy.Equal(pkpolicy.NameVariables, local, "ARG") ||
+			policy.Equal(pkpolicy.NameVariables, local, "LOCALS") || policy.Equal(pkpolicy.NameVariables, local, "ARGS"))
+	if qualified && (flowir.ScopedVariableNameWithOwner(policy, base, owner) != base || remoteLocal) {
 		identity = flowir.StatementFunctionIdentity(ir)
 	}
 	witnessOwner := ""
@@ -625,7 +632,7 @@ func runtimeEffectFactWitness(
 		FunctionIdentity: identity, FunctionOwner: witnessOwner, NamePolicy: policy, SyntaxPolicy: context.SyntaxPolicy,
 		Previous: flowcertificate.KernelProofValue(previous), Declarations: context.Evidence.Declarations(effect),
 	}
-	if remoteNumeric {
+	if remoteLocal {
 		slot, ok := context.CertificateSystemSlotProof(owner, base, model.StatementID(ir.Index()))
 		if !ok {
 			return pklineage.RuntimeFactWitness{}, false
@@ -635,6 +642,10 @@ func runtimeEffectFactWitness(
 	switch effect.Operation {
 	case model.RuntimeEffectDirectAssignment:
 		witness.Kind = pklineage.RuntimeFactDirectAssignment
+		if fact != runtimeFlowFactTargetFor(ir, effect.Target) {
+			witness.Authority, witness.Profile = context.CfgAuthority, context.Profile
+			witness.FunctionIdentity, witness.FunctionOwner = flowir.StatementFunctionIdentity(ir), owner
+		}
 	case model.RuntimeEffectNamedSetVar, model.RuntimeEffectNamedVarSetEx:
 		witness.MutationKind, _ = flowcertificate.RuntimeMutationKind(effect.Operation)
 		if fact == "RESULT" {

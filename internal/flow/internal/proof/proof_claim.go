@@ -66,6 +66,7 @@ type proofClaim struct {
 	assignmentRHSFailure  bool
 	batchRHSFailure       *batchAssignmentFailureProof
 	compoundDivision      *compoundDivisionProof
+	compoundStringRepeat  *compoundStringRepeatProof
 	firstControlZero      *firstControlZeroProof
 	runtimeFailure        *runtimeFailureProof
 	cvarsetIndex          *cvarsetIndexProof
@@ -81,6 +82,7 @@ type proofClaim struct {
 	limit                 int
 	characterEnd          bool
 	characterNarrow       bool
+	characterImplicit     bool
 	characterMethod       string
 	characterArgument     int
 	characterCopySource   string
@@ -174,6 +176,7 @@ func verifyProofClaimWithFailure(claim proofClaim) (bool, proofVerificationFailu
 	case flowreport.ProofRuntimeFailure:
 		if claim.batchRHSFailure != nil && claim.batchRHSFailure.verify(uint32(claim.statement)) ||
 			claim.compoundDivision != nil && claim.compoundDivision.verify(claim) ||
+			claim.compoundStringRepeat != nil && claim.compoundStringRepeat.verify(claim) ||
 			claim.runtimeFailure != nil && claim.runtimeFailure.verify(uint32(claim.statement)) {
 			return true, proofVerificationFailure{}
 		}
@@ -565,7 +568,14 @@ func verifyProofCharacterClaimWithFailure(claim proofClaim) (bool, proofVerifica
 	if claim.expressionSource == "" {
 		return false, proofVerificationFailure{stage: "source", reason: "missing-expression-source"}
 	}
-	value, valid, failure := verifyProofCertificateWithFailure(floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(claim.expression, claim.state, claim.expressionSource, claim.summaryDeclarations, claim.summaryOwner))
+	certificate := floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(claim.expression, claim.state, claim.expressionSource, claim.summaryDeclarations, claim.summaryOwner)
+	if claim.characterImplicit {
+		if !implicitCharacterAssignmentTarget(claim, certificate) {
+			return false, proofVerificationFailure{stage: "source", reason: "implicit-character-target-not-bound"}
+		}
+		certificate = flowcertificate.BuildProofFactCertificateWithOwner("TARGET", claim.state, claim.summaryOwner)
+	}
+	value, valid, failure := verifyProofCertificateWithFailure(certificate)
 	if !valid {
 		return false, failure
 	}
@@ -846,8 +856,19 @@ func KernelCFGCertificate(
 		kernelNode.Condition.SyntaxPolicy = certificate.SyntaxPolicy
 		kernelNode.Condition.NamePolicy = certificate.NamePolicy
 		if typedForm && form.Operation != model.FormOperationNone {
-			kernelCFGFormTarget(&kernelNode, node, formParts, state, certificate.invocations[node.Location()], certificate.lineage)
+			bound := false
+			if certificate.lineage != nil {
+				sources := certificate.lineage.SourceNodes()
+				if i < len(sources) && sources[i].DynamicTarget {
+					kernelNode.Target, kernelNode.DynamicTarget, kernelNode.FormTarget = sources[i].Target, true, sources[i].FormTarget
+					bound = true
+				}
+			}
+			if !bound && form.Operation != model.FormOperationGoto {
+				kernelCFGFormTarget(&kernelNode, node, formParts, state, certificate.invocations[node.Location()], certificate.lineage)
+			}
 		}
+
 		nodes[i] = kernelNode
 	}
 	out := graph.CFGCertificate{

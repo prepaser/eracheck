@@ -336,6 +336,23 @@ func TestLineageTransitionCacheSkipsNestedVerification(t *testing.T) {
 	}
 }
 
+func TestArrayLineageTransitionCacheSkipsRecursiveFacts(t *testing.T) {
+	const name = "$ARRAY:TABLE:0"
+	scratch := &runtimeLineageScratch{activeFacts: map[string]bool{name: true, "OTHER": true}}
+	cached := scratch.fact(name)
+	cached.transitions = []pklineage.RuntimeFactTransition{{Node: 99, Preserve: true}}
+	verifier := runtimeFactLineageVerifier{nodes: []flowcfg.Node{cfgPrivateProofNode("ENDIF")}, lineage: scratch, proof: &flowcertificate.SourceAuthorities{}}
+	got := verifier.RuntimeFactLineageTransitions(name)
+	if len(got) != 1 || got[0].Node != 0 || cached.transitions[0].Node != 99 {
+		t.Fatalf("recursive transitions = %+v, cache = %+v", got, cached.transitions)
+	}
+	delete(scratch.activeFacts, "OTHER")
+	got = verifier.RuntimeFactLineageTransitions(name)
+	if len(got) != 1 || &got[0] != &cached.transitions[0] {
+		t.Fatalf("top-level transitions = %+v, cache = %+v", got, cached.transitions)
+	}
+}
+
 func TestLineageFactCacheRetainsRecentFacts(t *testing.T) {
 	scratch := &runtimeLineageScratch{}
 	first := scratch.fact("A")

@@ -66,7 +66,7 @@ func CounterRelation(operator string, value int) ([]Interval, bool) {
 	switch operator {
 	case "==":
 		return []Interval{{value, value}}, true
-	case "!=", "<>":
+	case "!=":
 		return ComplementIntervals([]Interval{{value, value}}), true
 	case "<":
 		if value == math.MinInt {

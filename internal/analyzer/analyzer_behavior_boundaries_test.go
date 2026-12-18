@@ -242,7 +242,7 @@ func TestLiteralRuntimeChecksRespectReturnAtShallowDepth(t *testing.T) {
 func TestRuntimeSpecificFormArgumentTypeStaysUnknown(t *testing.T) {
 	for _, call := range []string{
 		`CALL TARGET, DT_CELL_GETS("t",0,"c")`,
-		`CALLFORM {USER_NAME}, DT_CELL_GETS("t",0,"c")`,
+		`CALLFORM %USER_NAME%, DT_CELL_GETS("t",0,"c")`,
 	} {
 		result := analyzeFixture(t, map[string]string{facadeTestFile: "@TARGET(ARG)\nRETURN\n@MAIN\n#DIMS USER_NAME\nUSER_NAME '= \"TARGET\"\n" + call + "\n"}, Options{
 			Engine: "emuera-1824", Builtins: map[string]bool{"DT_CELL_GETS": true},

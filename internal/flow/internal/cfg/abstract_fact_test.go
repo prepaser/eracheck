@@ -1,6 +1,7 @@
 package cfg
 
 import (
+	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"testing"
 
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
@@ -17,7 +18,7 @@ func TestJoinWidenEnvInPlaceMatchesAllocatedJoin(t *testing.T) {
 	var wantWidening, gotWidening FactWideningTracker
 	want := wantWidening.Env(3, left, flowvalue.JoinEnv(left, right))
 	got := flowvalue.CloneEnv(left)
-	if !joinWidenEnvInPlace(&gotWidening, 3, got, right) {
+	if !joinWidenEnvInPlace(&gotWidening, 3, got, right, policy.DefaultNamePolicy()) {
 		t.Fatal("changed join reported no change")
 	}
 	if !flowvalue.EqualEnv(got, want) {

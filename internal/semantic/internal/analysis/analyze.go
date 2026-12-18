@@ -81,7 +81,7 @@ func (loading *LoadingResult) AnalyzeBodies(bodies model.Project) model.Semantic
 		var calls []model.CallReference
 		for _, call := range analyzer.result.Calls {
 			name := analyzer.names.Function(call.Target)
-			if call.TargetDefined || (!config.Builtins[name] && !availableCallableBuiltin(name, config.Engine)) {
+			if call.TargetDefined || call.Target != model.TrimSyntaxSpace(call.Target, model.DefaultSyntaxPolicy()) || (!config.Builtins[name] && !availableCallableBuiltin(name, config.Engine)) {
 				calls = append(calls, call)
 			}
 		}

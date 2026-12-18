@@ -3,6 +3,7 @@ package cfg
 import (
 	"testing"
 
+	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
 
@@ -31,7 +32,9 @@ func TestStructuredLabelIndex(t *testing.T) {
 			if index != test.index || found != test.found || ambiguous != test.ambiguous {
 				t.Fatalf("list = %d, %t, %t", index, found, ambiguous)
 			}
-			definite, declared := ctx.definiteLabelTarget(test.target)
+			var targets flowgraph.EdgeSet
+			definite := ctx.addLabelTargets(&targets, test.target)
+			declared := targets.Len() != 0
 			if definite != test.definite || declared != test.declared {
 				t.Fatalf("catch = %t, %t", definite, declared)
 			}

@@ -14,6 +14,7 @@ import (
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 
 	"math"
+	"slices"
 
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 
@@ -93,6 +94,7 @@ func (v runtimeFactLineageVerifier) CharacterDataElementLineageWitness(
 	if !value.IsConstant() || value.Proof == flowvalue.AbstractUnknownProof {
 		return pklineage.RuntimeFactLineageWitness{}, false
 	}
+	transitions = slices.Clone(transitions)
 	for index := range transitions {
 		transition := &transitions[index]
 		origin := transition.Node
@@ -134,19 +136,55 @@ func (v runtimeFactLineageVerifier) CharacterDataWritePreservations(
 	transitions []pklineage.RuntimeFactTransition,
 	countTemplate *pklineage.RuntimeFactLineageWitness,
 ) []pklineage.RuntimeFactTransition {
-	policy := v.CharacterDataNamePolicy()
-	_, coordinates, exactArrayFact := floweval.CharacterDataFactCoordinates(fact, policy)
-	charCount := policy.Equal(pkpolicy.NameVariables, fact, "CHARANUM")
-	if !charCount && !exactArrayFact {
+	var indexes []int
+	if v.lineage != nil && v.lineage.characterWritesIndexed {
+		indexes = v.lineage.characterWrites
+	} else {
+		for index := range v.nodes {
+			if _, _, _, _, ok := v.CharacterDataArrayWrite(index); ok {
+				indexes = append(indexes, index)
+			}
+		}
+		if v.lineage != nil {
+			v.lineage.characterWrites = indexes
+			v.lineage.characterWritesIndexed = true
+		}
+	}
+	return v.preserveCharacterWrites(at, fact, cfg, transitions, countTemplate, indexes)
+}
+
+func (v runtimeFactLineageVerifier) preserveCharacterWrites(at int, fact string, cfg graph.CFGCertificate, transitions []pklineage.RuntimeFactTransition, countTemplate *pklineage.RuntimeFactLineageWitness, indexes []int) []pklineage.RuntimeFactTransition {
+	if len(indexes) == 0 {
 		return transitions
 	}
-	for index := range v.nodes {
+	policy := v.CharacterDataNamePolicy()
+	base, coordinates, exactArrayFact := floweval.CharacterDataFactCoordinates(fact, policy)
+	charCount := policy.Equal(pkpolicy.NameVariables, fact, "CHARANUM")
+	var shape proofsource.VariableShapeCapability
+	var factDecl *proofsource.ArrayDeclarationWitness
+	if !charCount {
+		statement := model.StatementID(flowcfg.CfgNodeIR(v.nodes[at]).Index())
+		owner := v.proof.Evidence.Owner(statement)
+		if exactArrayFact {
+			if decl, found := v.proof.SummaryArrayDeclaration(owner, base); found {
+				factDecl = &decl
+			}
+		} else {
+			var found bool
+			shape, found = v.proof.CertificateVariableShape(owner, fact)
+			if !found || !shape.IsNumericScalar() && !shape.IsStringScalar() {
+				return transitions
+			}
+			base = fact
+		}
+	}
+	cloned := false
+	for _, index := range indexes {
 		writeFact, declaration, source, _, ok := v.CharacterDataArrayWrite(index)
 		if !ok {
 			continue
 		}
 		if !charCount {
-			base, _, _ := floweval.CharacterDataFactCoordinates(fact, policy)
 			writeBase, _, _ := floweval.CharacterDataFactCoordinates(writeFact, policy)
 			if base == writeBase && floweval.SlicesEqualInts(coordinates, floweval.CharacterDataFactCoords(writeFact, policy)) {
 				continue
@@ -164,16 +202,17 @@ func (v runtimeFactLineageVerifier) CharacterDataWritePreservations(
 				continue
 			}
 			preservation.CharacterCount = &count
-			if factBase, _, exact := floweval.CharacterDataFactCoordinates(fact, policy); exact && !policy.Equal(pkpolicy.NameVariables, factBase, declaration.Name) {
-				statement := model.StatementID(flowcfg.CfgNodeIR(v.nodes[at]).Index())
-				owner := v.proof.Evidence.Owner(statement)
-				if factDeclaration, found := v.proof.SummaryArrayDeclaration(owner, factBase); found {
-					preservation.FactDeclaration = &factDeclaration
-				}
+			preservation.FactShape = shape
+			if !policy.Equal(pkpolicy.NameVariables, base, declaration.Name) {
+				preservation.FactDeclaration = factDecl
 			}
 		}
 		transition := pklineage.RuntimeFactTransition{
 			Node: index, CharacterDataPreservation: &preservation,
+		}
+		if !cloned {
+			transitions = slices.Clone(transitions)
+			cloned = true
 		}
 		transitions = floweval.ReplaceRuntimeFactTransition(transitions, transition)
 	}
@@ -266,7 +305,7 @@ func (v runtimeFactLineageVerifier) CharacterDataArrayWrite(index int) (string, 
 	}
 	ir := flowcfg.CfgNodeIR(v.nodes[index])
 	assignment, ok := ir.CachedAssignment()
-	if !ok || assignment.Operator != "=" || !assignment.Target.Parsed || assignment.Target.Arena == nil {
+	if !ok || assignment.Operator != "=" && assignment.Operator != "'=" || !assignment.Target.Parsed || assignment.Target.Arena == nil {
 		return "", proofsource.ArrayDeclarationWitness{}, "", "", false
 	}
 	node, ok := assignment.Target.Node()

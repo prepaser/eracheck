@@ -62,7 +62,7 @@ func CompileUnreachableWitnesses(certificate CFGCertificate) *UnreachableWitness
 		emptyCase = Compile(withUnknownEmptyCases(certificate))
 	}
 	graphs := witnessGraphs{exact, conservative, transferFree, optionalFallback, emptyCase}
-	potential := mergedWitnessEdges(graphs, len(nodes))
+	potential := mergedWitnessEdges(graphs, nodes)
 	return &UnreachableWitnessCompiler{
 		nodes:     nodes,
 		reachable: reachable,
@@ -179,12 +179,16 @@ func withUnknownEmptyCases(certificate CFGCertificate) CFGCertificate {
 	return certificate.WithUnknownEmptyCases()
 }
 
-func mergedWitnessEdges(graphs witnessGraphs, count int) [][]int {
+func mergedWitnessEdges(graphs witnessGraphs, nodes []Node) [][]int {
+	count := len(nodes)
 	result := make([][]int, count)
 	for source := 0; source < count; source++ {
 		result[source] = appendCompiledTargets(result[source], graphs.exact, source, count)
 		result[source] = appendCompiledTargets(result[source], graphs.conservative, source, count)
-		result[source] = appendCompiledTargets(result[source], graphs.transferFree, source, count)
+		// Replacing transfers invalidates source-bound label resolution elsewhere in the replay.
+		if explicitTransfer(nodes[source].Command) {
+			result[source] = appendCompiledTargets(result[source], graphs.transferFree, source, count)
+		}
 		result[source] = appendCompiledTargets(result[source], graphs.optionalFallback, source, count)
 		if graphs.emptyCase != graphs.exact {
 			result[source] = appendCompiledTargets(result[source], graphs.emptyCase, source, count)

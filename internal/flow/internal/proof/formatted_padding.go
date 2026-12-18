@@ -259,9 +259,8 @@ func (c abstractCheckContext) formattedPaddingSource(at int, node flowcfg.Node, 
 	ir := flowcfg.CfgNodeIR(node)
 	statement := ir.Statement()
 	if node.RawStringAssignment {
-		equal := flowir.AssignmentEqual(statement.Text)
-		if equal >= 0 {
-			return statement.Text[equal+1:], true
+		if assignment, ok := ir.CachedAssignment(); ok {
+			return assignment.Value.Source(), true
 		}
 		return "", false
 	}

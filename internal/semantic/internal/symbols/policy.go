@@ -35,7 +35,9 @@ func (p Policy) labelVariants(raw string) ([]string, bool) {
 
 // NameVariants returns all possible keys and whether there is one certain spelling.
 func (p Policy) NameVariants(namespace model.NameNamespace, raw string) ([]string, bool) {
-	raw = model.TrimSyntaxSpace(raw, model.DefaultSyntaxPolicy())
+	if namespace != model.NameLabels {
+		raw = model.TrimSyntaxSpace(raw, model.DefaultSyntaxPolicy())
+	}
 	if normalized, known := p.runtime.Normalize(namespace, raw); known {
 		return []string{normalized}, true
 	}
@@ -56,8 +58,6 @@ func (p Policy) NameVariants(namespace model.NameNamespace, raw string) ([]strin
 }
 
 func (p Policy) LabelRelation(left, right string) (bool, bool) {
-	left = model.TrimSyntaxSpace(left, model.DefaultSyntaxPolicy())
-	right = model.TrimSyntaxSpace(right, model.DefaultSyntaxPolicy())
 	if left == "" || right == "" {
 		return false, false
 	}

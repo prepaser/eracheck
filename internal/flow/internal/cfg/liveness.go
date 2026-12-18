@@ -11,6 +11,7 @@ import (
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 
+	"slices"
 	"strings"
 
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
@@ -55,14 +56,33 @@ func (l *AbstractLiveness) AddReads(reads map[int][]string, edges []flowgraph.Ed
 	if l == nil || len(reads) == 0 {
 		return
 	}
-	l.arrayDead = nil
+	var extra map[string]bool
 	for index, names := range reads {
 		if index < 0 || index >= len(l.live) {
 			continue
 		}
 		for _, name := range names {
-			setLiveBit(l.live[index], l.index, livenessVariableName(l.policy, name))
+			base, ok := livenessFactBase(l.policy, name)
+			if !ok {
+				l.arrayDead = nil
+				continue
+			}
+			if extra == nil {
+				extra = make(map[string]bool)
+			}
+			extra[base] = true
+			setLiveBit(l.live[index], l.index, base)
 		}
+	}
+	if len(extra) == 0 {
+		return
+	}
+	// A callee can read the whole array even when the caller uses only literal indices.
+	for at, expired := range l.arrayDead {
+		l.arrayDead[at] = slices.DeleteFunc(expired, func(key string) bool {
+			base, ok := livenessFactBase(l.policy, key)
+			return !ok || extra[base]
+		})
 	}
 	propagateLiveness(l.live, edges)
 }
@@ -82,9 +102,9 @@ func livenessIndexWithPolicy(nodes []Node, initial flowvalue.Env, policy pkpolic
 		}
 	}
 	for _, node := range nodes {
-		if first, ok := node.Statement().LeadingToken(); flowir.AssignmentEqual(node.Text()) >= 0 &&
-			ok && first.Kind == model2.TokenWord {
-			if name := livenessVariableName(policy, first.Text); name != "" {
+		if first, ok := node.Statement().LeadingToken(); ok && first.Kind == model2.TokenWord {
+			_, assigned := CfgNodeIR(node).CachedAssignment()
+			if name := livenessVariableName(policy, first.Text); assigned && name != "" {
 				candidates[name] = true
 			}
 		}
@@ -126,6 +146,17 @@ func livenessSeedWithPolicy(nodes []Node, index map[string]int, policy pkpolicy.
 		forEachNodeSymbol(nodes[i], func(word string) {
 			name := livenessVariableName(policy, word)
 			setLiveBit(live[i], index, name)
+			_, characterArray := pkexpr.RuntimeCharacterVariableRankWithPolicy(word, policy)
+			if !characterArray && reader != nil {
+				_, characterArray = flowstate.DeclaredCharacterArrayRank(reader, name)
+			}
+			if characterArray {
+				setLiveBit(live[i], index, "CHARANUM")
+			}
+			if _, character := flowstate.CharacterScalarStorage(reader, name); character {
+				setLiveBit(live[i], index, "TARGET")
+				setLiveBit(live[i], index, "CHARANUM")
+			}
 			if flowcertificate.AggregateName(flowir.Key(name)) {
 				setLiveBit(live[i], index, "CHARANUM")
 			}
@@ -161,18 +192,6 @@ func livenessSeedWithPolicy(nodes []Node, index map[string]int, policy pkpolicy.
 		}
 		if nodeUsesImplicitCharacterSelector(nodes[i], reader) {
 			setLiveBit(live[i], index, "TARGET")
-		}
-		if assignment, ok := CfgNodeIR(nodes[i]).CachedAssignment(); ok && !assignment.Value.Parsed {
-			if target, parsed := assignment.Target.Node(); parsed && target.Kind == model2.ExprArray {
-				name := assignment.Target.Arena.SymbolValue(target.Symbol())
-				rank, known := pkexpr.RuntimeCharacterVariableRankWithPolicy(name, policy)
-				if !known && reader != nil {
-					rank, known = flowstate.DeclaredCharacterArrayRank(reader, livenessVariableName(policy, name))
-				}
-				if known && int(target.Count) == rank+1 {
-					setLiveBit(live[i], index, "CHARANUM")
-				}
-			}
 		}
 		if character, implicit := arrayCommandCharacterTarget(nodes[i], reader); character {
 			setLiveBit(live[i], index, "CHARANUM")
@@ -364,9 +383,10 @@ func forEachNodeSymbol(node Node, visit func(string)) {
 	}
 	visitOperandSymbolsWithPolicy(node.Expression, emit, policy, syntax)
 	if node.RawStringAssignment {
-		text := ir.Statement().Text
-		if equal := flowir.AssignmentEqual(text); equal >= 0 && (strings.ContainsAny(text[equal+1:], "{%") || strings.Contains(text[equal+1:], `\@`)) {
-			visitFormattedSymbols(text[equal+1:], emit, policy, syntax, 0)
+		assignment, assigned := ir.CachedAssignment()
+		body := assignment.Value.Source()
+		if assigned && (strings.ContainsAny(body, "{%") || strings.Contains(body, `\@`)) {
+			visitFormattedSymbols(body, emit, policy, syntax, 0)
 		}
 	}
 	for _, operand := range node.Scratch.Span(node.Evaluated, ir) {
@@ -430,7 +450,7 @@ func visitUnmodeledNodeSymbols(node Node, visit func(string)) {
 }
 
 func visitFormTargetSymbolsWithPolicy(ir flowir.Statement, visit func(string), policy pkpolicy.NamePolicy, syntax pkpolicy.SyntaxPolicy) {
-	_, parts, _, ok := ir.CachedFormTarget()
+	_, parts, arguments, ok := ir.CachedFormTarget()
 	if !ok {
 		return
 	}
@@ -442,6 +462,10 @@ func visitFormTargetSymbolsWithPolicy(ir flowir.Statement, visit func(string), p
 			visitOperandSymbolsWithPolicy(flowir.ModelOperandIR(ir.Model.Arena, operand), visit, policy, syntax)
 		}
 	}
+	arguments.Each(func(operand flowir.OperandIR) bool {
+		visitOperandSymbolsWithPolicy(operand, visit, policy, syntax)
+		return true
+	})
 }
 
 func VisitOperandSymbols(operand flowir.OperandIR, visit func(string)) {

@@ -43,6 +43,12 @@ func (a *projectAnalyzer) checkUnknownCommand(reader model.IRReader, record mode
 	if _, exists := contracts.BuiltinView(name); exists {
 		return
 	}
+	if strings.HasPrefix(statement.Operands, "'") {
+		if _, declared := a.variable(statement.First); declared {
+			a.result.Candidates = append(a.result.Candidates, model.DiagnosticCandidate{At: at, Code: "ERA159", Message: "invalid string assignment operator, expected '="})
+			return
+		}
+	}
 	code := "ERA104"
 	if strings.EqualFold(strings.TrimSpace(a.config.World), "closed") {
 		code = "ERA103"

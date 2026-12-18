@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func MacroDeclaration(line string) (string, string, bool) {
@@ -256,8 +257,8 @@ func lexMacroAtoms(source string, policy model.SyntaxPolicy, preserveSingleQuote
 		}
 		i += size
 		if i < len(source) && size == 1 {
-			switch source[start : i+1] {
-			case "==", "!=", "<=", ">=", "&&", "||", "^^", "!&", "!|", "<<", ">>", "<>", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=":
+			pair := source[start : i+1]
+			if runtimelex.ExpressionPair(pair) || runtimelex.AssignmentStart(pair, 1) == 0 {
 				i++
 			}
 		}

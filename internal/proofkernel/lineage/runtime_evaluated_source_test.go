@@ -159,7 +159,7 @@ func TestEvaluatedSourceNamedDeclaration(t *testing.T) {
 func TestEvaluatedSourceAuthenticatedVariableString(t *testing.T) {
 	lineage := RuntimeFactLineageWitness{
 		CFG: CFGCertificate{Nodes: []Node{
-			{Source: `NAME = "plain"`},
+			{Source: `NAME '= "plain"`},
 			{Source: "IF 1"},
 			{Source: "ENDIF"},
 			{Source: "PRINTFORMS NAME"},
@@ -167,7 +167,7 @@ func TestEvaluatedSourceAuthenticatedVariableString(t *testing.T) {
 		Node: 3, Fact: "NAME", Value: String("plain"),
 		Transitions: []RuntimeFactTransition{
 			{Node: 0, Witness: RuntimeFactWitness{
-				Kind: RuntimeFactDirectAssignment, Source: `NAME = "plain"`, Fact: "NAME", Target: "NAME",
+				Kind: RuntimeFactDirectAssignment, Source: `NAME '= "plain"`, Fact: "NAME", Target: "NAME",
 				Value: String("plain"), Declarations: []MutationDeclaration{{Name: "NAME", Source: "#DIMS NAME"}},
 			}},
 			{Node: 1, Preserve: true},
@@ -183,11 +183,11 @@ func TestEvaluatedSourceAuthenticatedVariableString(t *testing.T) {
 	}
 	getLineage := lineage
 	getLineage.CFG.Nodes = append([]Node(nil), lineage.CFG.Nodes...)
-	getLineage.CFG.Nodes[0].Source = `NAME = "TEXT"`
+	getLineage.CFG.Nodes[0].Source = `NAME '= "TEXT"`
 	getLineage.CFG.Nodes[3].Source = `IF GETVARS(NAME)`
 	getLineage.Value = String("TEXT")
 	getLineage.Transitions = append([]RuntimeFactTransition(nil), lineage.Transitions...)
-	getLineage.Transitions[0].Witness.Source = `NAME = "TEXT"`
+	getLineage.Transitions[0].Witness.Source = `NAME '= "TEXT"`
 	getLineage.Transitions[0].Witness.Value = String("TEXT")
 	getWitness := w
 	getWitness.Source = `IF GETVARS(NAME)`

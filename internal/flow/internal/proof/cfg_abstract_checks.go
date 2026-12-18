@@ -81,7 +81,7 @@ func comparisonCanMatchInterval(clause flowir.CaseClauseIR, selected flowvalue.V
 	switch clause.Operator {
 	case "=", "==":
 		return selected.Min <= n && n <= selected.Max, true
-	case "!=", "<>":
+	case "!=":
 		return !selected.IsConstant() || selected.Min != n, true
 	case "<":
 		return selected.Min < n, true
@@ -118,7 +118,6 @@ type abstractCheckContext struct {
 	closedProfile         bool
 	skipDisplay           []flowcfg.SkipDisplayState
 	uncertainInputGuard   []bool
-	hooks                 flowcfg.Hooks
 	authority             *runtimeFactLineageVerifier
 	dataTableOptionsCache *dataTableOptionsVerifierCache
 	caseOwners            []int
@@ -271,6 +270,9 @@ func applySequentialDiagnosticExpression(
 ) flowvalue.Value {
 	if state == nil || state.invalidExpr || arena == nil || !arena.Contains(id) {
 		return flowvalue.Unknown()
+	}
+	if n := arena.NodeAt(id); n.Kind == model.ExprInteger || n.Kind == model.ExprString && !n.FormattedDynamic() {
+		return floweval.EvalAbstractReaderID(arena, id, state)
 	}
 	if !state.mutated {
 		if state.unsafeArena != arena || state.unsafeRevision != state.revision {

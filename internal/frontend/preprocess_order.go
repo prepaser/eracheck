@@ -325,17 +325,12 @@ func parseRenameScalarAssignment(line string, policy model.SyntaxPolicy) (rename
 	if statement.Kind != model.StatementCommand {
 		return renameScalarAssignment{}, false
 	}
-	equal := assignmentEqual(statement.Text)
-	if equal < 0 {
+	parts, ok := model.ParseAssignmentParts(statement.Text, policy)
+	if !ok {
 		return renameScalarAssignment{}, false
 	}
-	start := equal
-	if start > 0 && statement.Text[start-1] == '+' {
-		start--
-	}
-	op := statement.Text[start : equal+1]
-	target := model.TrimSyntaxSpace(statement.Text[:start], policy)
-	value := model.TrimSyntaxSpace(statement.Text[equal+1:], policy)
+	target := model.TrimSyntaxSpace(statement.Text[:parts.Start], policy)
+	value := model.TrimSyntaxSpace(statement.Text[parts.Equal+1:], policy)
 	store := model.NewExprStore()
 	targetID, targetOK := model.ParseExpressionWithPolicy(&store, target, policy)
 	targetNode, targetFound := store.Node(targetID)
@@ -345,7 +340,7 @@ func parseRenameScalarAssignment(line string, policy model.SyntaxPolicy) (rename
 		!valueOK || !valueFound || valueNode.Kind != model.ExprInteger || valueNode.Grouped() {
 		return renameScalarAssignment{}, false
 	}
-	return renameScalarAssignment{name: target, op: op, value: int64(valueNode.Data)}, true
+	return renameScalarAssignment{name: target, op: parts.Operator, value: int64(valueNode.Data)}, true
 }
 
 func applyRenamePredecessor(request Request, source, text string) string {

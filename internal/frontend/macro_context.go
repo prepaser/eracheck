@@ -9,6 +9,7 @@ import (
 )
 
 type MacroExpansionContext struct {
+	assignment             *lineAssignment
 	tokenCache             map[string][]macroAtom
 	Statement              model.Statement
 	Policy                 model.ExpressionPolicy
@@ -51,7 +52,12 @@ func ExpandStatementMacros(line string, macros map[string]string, context MacroE
 	if context.PolicyKnown && context.Policy.Mode == model.ExpressionEvaluationFirst && statement.Command == "TIMES" {
 		return expandMacroSpansWithOptions(line, rawExpressionMacroSpans(statement, context.Policy, policy), macros, policy, context.OrdinalIgnoreCase, context.CommonFold, false, context.tokenCache)
 	}
-	if equal := assignmentEqual(line); equal >= 0 && strings.HasPrefix(strings.TrimSpace(line[equal+1:]), `\@`) {
+	var local lineAssignment
+	if context.assignment == nil {
+		context.assignment = &local
+	}
+	assignment := context.assignment.scan(line, policy)
+	if equal := assignment.Equal; assignment.Operator != "" && strings.HasPrefix(strings.TrimSpace(line[equal+1:]), `\@`) {
 		spans := formattedExpressionSpans(line[equal+1:])
 		for index := range spans {
 			spans[index].start += equal + 1
@@ -79,14 +85,12 @@ func ExpandStatementMacros(line string, macros map[string]string, context MacroE
 		}
 		return expandMacroSpans(line, formattedExpressionSpans(line), macros, policy, context.OrdinalIgnoreCase, context.CommonFold, preserveSingleQuote, true, context.tokenCache)
 	}
-	if rawAssignment(line) {
+	if assignment.Operator != "" && assignment.Operator != "'=" {
 		spans := formattedAssignmentSpans(line)
 		if len(spans) == 0 {
 			return expandMacrosWithOptions(line, macros, policy, context.OrdinalIgnoreCase, context.CommonFold, context.tokenCache)
 		}
-		if equal := assignmentEqual(line); equal >= 0 {
-			spans = append(spans, expressionSpan{start: 0, end: equal})
-		}
+		spans = append(spans, expressionSpan{start: 0, end: assignment.Equal})
 		return expandMacroSpans(line, spans, macros, policy, context.OrdinalIgnoreCase, context.CommonFold, false, true, context.tokenCache)
 	}
 	if spans := formattedArgumentMacroSpans(line, policy); len(spans) != 0 {

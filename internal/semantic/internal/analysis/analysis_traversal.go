@@ -170,6 +170,7 @@ func (a *projectAnalyzer) commandStatement(source model.SourceFile, statementID 
 	commandInput := check.CommandInput{Source: source, Record: record, Statement: statement, StatementID: statementID, At: at}
 	a.applyCheckReport(commandChecker.Check(commandInput))
 	a.expressionReferences(source, statementID, record, statement, at)
+	runtimeChecks := len(a.result.RuntimeChecks)
 	a.applyCheckReport(a.newSourceChecker().Division(check.SourceInput{
 		Source: source, Record: record, StatementID: statementID, At: at, Command: statement.Command,
 	}))
@@ -178,7 +179,24 @@ func (a *projectAnalyzer) commandStatement(source model.SourceFile, statementID 
 	a.result.Candidates = append(a.result.Candidates, commandChecker.Context(commandInput,
 		statement.Command == "ADDDEFCHARA" && a.current != nil && a.invalidSystemTitleContext(a.current.Name),
 	)...)
-	a.reference(source, record, statement, at)
+	failedConstruction := false
+	if target, ok := statementFormTarget(source.IR, record); ok && target.Complete {
+		for _, result := range a.result.RuntimeChecks[runtimeChecks:] {
+			if !result.OnConstruction || result.Suppressed || result.Candidate.Code != "ERA146" {
+				continue
+			}
+			for _, part := range source.IR.FormParts(target.Parts) {
+				operand, ok := source.IR.Operand(part.Expression)
+				if ok && containedCallSpan(operand.Text, result.ConstructionOperand) {
+					failedConstruction = true
+					break
+				}
+			}
+		}
+	}
+	if !failedConstruction {
+		a.reference(source, record, statement, at)
+	}
 	a.recordDefaultCharacterEffect(statementID, statement, candidateStart)
 }
 

@@ -29,7 +29,7 @@ func TestSyntaxPolicyDefaultsAndRevision(t *testing.T) {
 	if !policy.Effective().AllowFullWidthSpace || policy.Revision() == "" {
 		t.Fatalf("default syntax policy: %#v", policy)
 	}
-	if SyntaxSpaceRevision := SyntaxPolicyRevision(false, false, false, SourceMarkersNone, false); SyntaxSpaceRevision != KnownSyntaxPolicyRevisionDeny {
+	if SyntaxSpaceRevision := (SyntaxPolicy{Configured: true}).Revision(); SyntaxSpaceRevision != KnownSyntaxPolicyRevisionDeny {
 		t.Fatalf("known syntax revision: %s", SyntaxSpaceRevision)
 	}
 }

@@ -1,10 +1,12 @@
 package analysis
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/proofkernel/form"
+	"github.com/prepaser/eracheck/internal/proofkernel/value"
+	"github.com/prepaser/eracheck/internal/proofpolicy"
 )
 
 func isStaticCall(command string) bool {
@@ -41,65 +43,42 @@ func statementFormTarget(reader model.IRReader, statement model.StatementRecord)
 	return reader.FormTarget(detail.FormTarget)
 }
 
-func (a *projectAnalyzer) resolveTypedFormTarget(reader model.IRReader, target model.FormTargetRecord) (string, bool) {
-	if !target.Complete || target.Ambiguous {
-		return "", false
+func (a *projectAnalyzer) resolveFormTarget(reader model.IRReader, record model.StatementRecord) (name, prefix string) {
+	source := reader.Text(record.Text.Slice(record.OperandStart, record.OperandLen))
+	resolver := form.Resolver{
+		Names: proofpolicy.Names(a.loader.Runtime), Tokens: proofpolicy.Syntax(a.loader.Runtime, a.loader.Debug),
+		Variable: a.formVariable, IntegerCall: a.resolveIntegerCall,
 	}
-	var out strings.Builder
-	for _, part := range reader.FormParts(target.Parts) {
-		if part.Expression == 0 {
-			out.WriteString(reader.Text(part.Text))
-			continue
-		}
-		operand, ok := reader.Operand(part.Expression)
-		if !ok || !operand.Parsed() {
-			return "", false
-		}
-		value, ok := a.readerConstant(reader, operand.Expr)
-		if !ok {
-			return "", false
-		}
-		out.WriteString(value)
+	binding := resolver.Resolve(source)
+	if !binding.Exact() {
+		return "", binding.Prefix
 	}
-	resolved := model.TrimSyntaxSpace(out.String(), model.DefaultSyntaxPolicy())
-	if resolved == "" {
-		return "", false
+	name = binding.Target
+	if name == model.TrimSyntaxSpace(name, model.DefaultSyntaxPolicy()) && !model.IsFunctionIdentifier(name) {
+		return "", ""
 	}
-	if !model.IsFunctionIdentifier(resolved) {
-		return "", false
-	}
-	return resolved, true
+	return name, ""
 }
 
-func (a *projectAnalyzer) readerConstant(reader model.IRReader, id model.ExprID) (string, bool) {
-	node, ok := reader.Expr(id)
-	if !ok {
-		return "", false
+func (a *projectAnalyzer) formVariable(name string) (value.Value, bool) {
+	decl, known := a.namedDeclaration(name)
+	if !known || decl.Ref || decl.Character || decl.UnknownArray {
+		return value.Unknown(), false
 	}
-	if node.Kind == model.ExprString {
-		return reader.Symbol(node.Symbol()), true
+	if !decl.Constant {
+		return value.Unknown(), true
 	}
-	if node.Kind == model.ExprName {
-		if value, known := a.stringConstants[a.names.Variable(reader.Symbol(node.Symbol()))]; known {
-			return value, true
+	if len(decl.Dimensions) != 1 || decl.Dimensions[0] != 1 {
+		return value.Unknown(), false
+	}
+	if decl.String {
+		if text, ok := a.stringConstants[name]; ok {
+			return value.String(text), false
 		}
+	} else if n, ok := a.constants[name]; ok {
+		return value.Constant(n), false
 	}
-	value, known := a.readerInteger(reader, id, a.constants)
-	if !known {
-		return "", false
-	}
-	return strconv.Itoa(value), true
-}
-
-func formTargetPrefix(reader model.IRReader, target model.FormTargetRecord) string {
-	var out strings.Builder
-	for _, part := range reader.FormParts(target.Parts) {
-		if part.Expression != 0 {
-			break
-		}
-		out.WriteString(reader.Text(part.Text))
-	}
-	return strings.Trim(model.TrimSyntaxSpace(out.String(), model.DefaultSyntaxPolicy()), "\"")
+	return value.Unknown(), false
 }
 
 func splitTopLevel(source string) []string {

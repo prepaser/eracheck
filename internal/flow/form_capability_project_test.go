@@ -9,14 +9,14 @@ import (
 
 func TestDiscoveredFormCalleeReceivesCapability(t *testing.T) {
 	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@STOP\nQUIT\n@WRAP\n#DIMS USER_TARGET\nUSER_TARGET '= \"STOP\"\nCALLFORM {USER_TARGET}\n@MAIN\nCALL WRAP\nPRINTL observed\n"), 0o600)
+	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@STOP_1\nQUIT\n@WRAP\n#DIM USER_TARGET\nUSER_TARGET = 1\nCALLFORM STOP_{USER_TARGET}\n@MAIN\nCALL WRAP\nPRINTL observed\n"), 0o600)
 	for _, level := range []string{"heavy", "full"} {
 		t.Run(level, func(t *testing.T) {
 			project, err := analyzeProject(root, Options{AnalysisLevel: level})
 			if err != nil {
 				t.Fatal(err)
 			}
-			stop := project.functionSummaries["STOP"]
+			stop := project.functionSummaries["STOP_1"]
 			wrapper := project.functionSummaries["WRAP"]
 			if got := stop.Capability.Valid(); got != (level == "full") {
 				t.Fatalf("callee capability=%v, callee control=%v, wrapper control=%v", got, flowcall.SummaryProvenNonReturning(stop), flowcall.SummaryProvenNonReturning(wrapper))

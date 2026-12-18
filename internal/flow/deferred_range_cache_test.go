@@ -5,6 +5,7 @@ import (
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowproof "github.com/prepaser/eracheck/internal/flow/internal/proof"
 	proofloop "github.com/prepaser/eracheck/internal/proofkernel/loop"
+	"github.com/prepaser/eracheck/internal/proofpolicy"
 
 	"fmt"
 	"os"
@@ -32,7 +33,7 @@ func gateCacheFixture(tb testing.TB) *projectIR {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	policy := flowir.ProofNamePolicy(loaded.Project.LoaderFacts().Runtime)
+	policy := proofpolicy.Names(loaded.Project.LoaderFacts().Runtime)
 	p := &projectIR{
 		loadedSources:     loaded.Project.SourceView(),
 		namePolicy:        policy,

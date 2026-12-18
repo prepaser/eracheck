@@ -65,15 +65,16 @@ func TestExistingFormTargetProofBindsSourceAndFacts(t *testing.T) {
 			node.Location(): {{Target: current.Target, FormSeed: current.FormSeed}},
 		},
 	}
-	if verifier.ExistingFormTargetProof(node, "STOP", facts) == nil {
+	batch := formProofBatch{verifier: &verifier}
+	if batch.existing(0, "STOP", facts) == nil {
 		t.Fatal("unchanged target proof was not reused")
 	}
 	facts[0].Value = pkvalue.String("OTHER")
-	if verifier.ExistingFormTargetProof(node, "STOP", facts) != nil || verifier.ExistingFormTargetProof(node, "OTHER", current.FormSeed.Proof.Facts) != nil {
+	if batch.existing(0, "STOP", facts) != nil || batch.existing(0, "OTHER", current.FormSeed.Proof.Facts) != nil {
 		t.Fatal("changed target or facts reused an earlier proof")
 	}
 	current.FormSeed.Proof.Facts[0].Value = pkvalue.String("OTHER")
-	if verifier.ExistingFormTargetProof(node, "STOP", current.FormSeed.Proof.Facts) != nil {
+	if batch.existing(0, "STOP", current.FormSeed.Proof.Facts) != nil {
 		t.Fatal("mutated certificate was reused")
 	}
 }
@@ -102,13 +103,10 @@ func TestExactFormSummaryWitnessSupportsEveryCallVariant(t *testing.T) {
 		"CALLFORM", "CALLFORMF", "JUMPFORM", "TRYCALLFORM", "TRYCALLFORMF",
 		"TRYCCALLFORM", "TRYCCALLFORMF", "TRYJUMPFORM", "TRYCJUMPFORM",
 	} {
-		for _, target := range []string{"%TARGET%", "{TARGET}"} {
-			t.Run(command+target, func(t *testing.T) {
-				assertExactFormSummaryCall(t, command+" "+target, "STOP", flowvalue.Env{
-					"TARGET": flowvalue.StringConstant("STOP"),
-				})
-			})
-		}
+		t.Run(command, func(t *testing.T) {
+			assertExactFormSummaryCall(t, command+" %USER_TARGET%", "STOP", flowvalue.Env{"USER_TARGET": flowvalue.StringConstant("STOP")})
+			assertExactFormSummaryCall(t, command+" STOP_{TARGET}", "STOP_1", flowvalue.Env{"TARGET": flowvalue.Constant(1)})
+		})
 	}
 }
 

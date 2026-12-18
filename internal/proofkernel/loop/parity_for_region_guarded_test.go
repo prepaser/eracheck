@@ -12,7 +12,6 @@ func TestGuardedReturnRegionAcceptsNegationAndParenthesizedAccess(t *testing.T) 
 		`ITEM_LABEL(LOCAL) != "" && (ITEM_VALUES:(LOCAL))`,
 		`(ITEM_LABEL(LOCAL) == "item" || ITEM_LABEL(LOCAL) == "other") && ITEM_VALUES:LOCAL`,
 		`!(ITEM_LABEL(LOCAL) == "" || ITEM_LABEL(LOCAL) == "other") && ITEM_VALUES:LOCAL`,
-		`ITEM_LABEL(LOCAL) <> "" && ITEM_VALUES:LOCAL`,
 	} {
 		w := regionForFixture([]string{"SIF " + condition, "LOCAL:3++"}, "32")
 		w.Guard.Source = condition

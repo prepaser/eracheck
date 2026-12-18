@@ -1,10 +1,11 @@
 package check
 
 import (
+	"strings"
+
 	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
 	"github.com/prepaser/eracheck/internal/semantic/internal/expr"
-	"strings"
 )
 
 type SourceContext interface {
@@ -147,17 +148,27 @@ func (c *Checker) checkDeclaredAssignmentType(reader model.IRReader, detail mode
 		return
 	}
 	name := c.names.VariableReference(reader.Symbol(targetSymbol))
+	operator := reader.Symbol(assignment.Operator)
 	declaration, declared := c.variable(name)
-	if !declared || declaration.Scope == model.VariableParameter && !declaration.TypeKnown ||
-		declaration.String && reader.Symbol(assignment.Operator) == "=" {
+	targetString := declaration.String
+	if !declared {
+		if operator == "=" || operator == "'=" {
+			return
+		}
+		var known bool
+		targetString, known = c.variableValueType(name)
+		if !known {
+			return
+		}
+	} else if declaration.Scope == model.VariableParameter && !declaration.TypeKnown {
 		return
 	}
 	actualString, known := false, false
-	if value.Parsed() {
+	if value.Parsed() && !(targetString && operator == "=") {
 		actualString, known = c.expressionReaderValueType(reader, value.Expr)
 	}
-	c.result.Candidates = append(c.result.Candidates, contracts.CheckDeclaredAssignmentType(
-		at, name, declaration.String, actualString, known,
+	c.result.Candidates = append(c.result.Candidates, contracts.CheckAssignmentType(
+		at, name, operator, targetString, actualString, known,
 	)...)
 }
 
@@ -288,7 +299,7 @@ func nextComparisonQuote(source string, at int) int {
 
 func comparisonOperator(token string) bool {
 	switch token {
-	case "==", "!=", "<>", "<", ">", "<=", ">=":
+	case "==", "!=", "<", ">", "<=", ">=":
 		return true
 	}
 	return false

@@ -31,7 +31,7 @@ func TestCounterRelationBoundaries(t *testing.T) {
 		{"<", math.MinInt, nil},
 		{">", math.MaxInt, nil},
 		{"!=", math.MinInt, []Interval{{math.MinInt + 1, math.MaxInt}}},
-		{"<>", math.MaxInt, []Interval{{math.MinInt, math.MaxInt - 1}}},
+		{"!=", math.MaxInt, []Interval{{math.MinInt, math.MaxInt - 1}}},
 	} {
 		got, ok := CounterRelation(tc.op, tc.value)
 		if !ok || !reflect.DeepEqual(got, tc.want) {

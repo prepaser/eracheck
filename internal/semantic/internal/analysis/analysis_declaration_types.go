@@ -406,17 +406,10 @@ func (a *projectAnalyzer) declarationExpressionStringType(source string) (bool, 
 		case model.ExprBinary:
 			leftString, leftKnown := visit(node.Left)
 			rightString, rightKnown := visit(node.Right)
-			if !leftKnown || !rightKnown || leftString != rightString {
+			if !leftKnown || !rightKnown {
 				return false, false
 			}
-			op := store.Symbol(node.Symbol())
-			if op == "+" {
-				return leftString, true
-			}
-			if leftString && op != "==" && op != "!=" && op != "<>" {
-				return false, false
-			}
-			return false, true
+			return contracts.BinaryType(store.Symbol(node.Symbol()), leftString, rightString)
 		case model.ExprConditional:
 			conditionString, conditionKnown := visit(node.Left)
 			if !conditionKnown || conditionString {
@@ -461,17 +454,10 @@ func semanticExpressionStringTypeForEngine(store *model.ExprStore, id model.Expr
 	case model.ExprBinary:
 		leftString, leftKnown := semanticExpressionStringTypeForEngine(store, node.Left, engine, resolver...)
 		rightString, rightKnown := semanticExpressionStringTypeForEngine(store, node.Right, engine, resolver...)
-		if !leftKnown || !rightKnown || leftString != rightString {
+		if !leftKnown || !rightKnown {
 			return false, false
 		}
-		op := store.Symbol(node.Symbol())
-		if op == "+" {
-			return leftString, true
-		}
-		if leftString && op != "==" && op != "!=" && op != "<>" {
-			return false, false
-		}
-		return false, true
+		return contracts.BinaryType(store.Symbol(node.Symbol()), leftString, rightString)
 	case model.ExprConditional:
 		conditionString, conditionKnown := semanticExpressionStringTypeForEngine(store, node.Left, engine, resolver...)
 		trueString, trueKnown := semanticExpressionStringTypeForEngine(store, node.Right, engine, resolver...)

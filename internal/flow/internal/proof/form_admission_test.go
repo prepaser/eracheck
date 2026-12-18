@@ -62,7 +62,7 @@ func cfgPrivateTypedFormNode(raw string) flowcfg.Node {
 		}
 		end += start + 1
 		expression := builder.AddOperand(builder.OwnedText(targetSource[start+1 : end]))
-		formParts = append(formParts, model.FormPartRecord{Text: builder.OwnedText(targetSource[start : end+1]), Expression: expression})
+		formParts = append(formParts, model.FormPartRecord{Text: builder.OwnedText(targetSource[start : end+1]), Expression: expression, Numeric: open == '{'})
 		targetSource = targetSource[end+1:]
 	}
 	parts := builder.AddFormParts(formParts)
@@ -108,22 +108,22 @@ func BenchmarkBraceFormProofCache(b *testing.B) {
 }
 
 func TestBraceFormUsesTypedProofCache(t *testing.T) {
-	node := cfgPrivateTypedFormNode("CALLFORM {TARGET}")
+	node := cfgPrivateTypedFormNode("CALLFORM STOP_{TARGET}")
 	scratch := flowcertificate.NewFormContext()
 	arena := flowir.NewExprArena()
-	state := floweval.MapStateView{Values: flowvalue.Env{"TARGET": flowvalue.StringConstant("STOP")}}
+	state := floweval.MapStateView{Values: flowvalue.Env{"TARGET": flowvalue.Constant(1)}}
 	for range 2 {
 		call, ok := abstractFormCallReaderModeWithContext(node, state, cfgPrivateFormOwner, arena, arena, scratch, true)
-		if !ok || call.Target != "STOP" || call.FormSeed == nil {
+		if !ok || call.Target != "STOP_1" || call.FormSeed == nil {
 			t.Fatalf("typed brace target was not certified: %+v, %v", call, ok)
 		}
 	}
 	if len(scratch.FormProofs) != 1 {
 		t.Fatalf("same evidence missed cache: %d", len(scratch.FormProofs))
 	}
-	state.Values["TARGET"] = flowvalue.StringConstant("OTHER")
+	state.Values["TARGET"] = flowvalue.Constant(2)
 	call, ok := abstractFormCallReaderModeWithContext(node, state, cfgPrivateFormOwner, arena, arena, scratch, true)
-	if !ok || call.Target != "OTHER" || len(scratch.FormProofs) != 2 {
+	if !ok || call.Target != "STOP_2" || len(scratch.FormProofs) != 2 {
 		t.Fatal("changed fact reused a stale FORM target")
 	}
 	delete(state.Values, "TARGET")

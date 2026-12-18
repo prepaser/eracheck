@@ -8,6 +8,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
@@ -981,24 +982,17 @@ func cacheStatementOperandValues(store *StatementStore, arena *Arena, operands s
 }
 
 func cachedAssignmentIn(arena *Arena, text string, enabled bool) (AssignmentIR, bool) {
-	eq := AssignmentEqual(text)
-	if !enabled || eq < 0 {
+	if !enabled {
 		return AssignmentIR{}, false
 	}
-	start := eq
-	if start > 0 && strings.ContainsRune("+-*/%&|^", rune(text[start-1])) {
-		start--
-	}
-	target := strings.TrimSpace(text[:start])
-	operator := strings.TrimSpace(text[start : eq+1])
-	if strings.HasSuffix(target, "'") {
-		target = strings.TrimSpace(strings.TrimSuffix(target, "'"))
-		operator = "'" + operator
+	parts, ok := model.ParseAssignmentParts(text, model.DefaultSyntaxPolicy())
+	if !ok {
+		return AssignmentIR{}, false
 	}
 	return AssignmentIR{
-		Target:   NewOperandIRIn(arena, target),
-		Operator: operator,
-		Value:    NewOperandIRIn(arena, text[eq+1:]),
+		Target:   NewOperandIRIn(arena, strings.TrimSpace(text[:parts.Start])),
+		Operator: parts.Operator,
+		Value:    NewOperandIRIn(arena, text[parts.Equal+1:]),
 	}, true
 }
 
@@ -1006,21 +1000,11 @@ func cachedIncrementIn(arena *Arena, source string, enabled bool) (OperandIR, in
 	if !enabled {
 		return OperandIR{}, 0, false
 	}
-	text := strings.TrimSpace(source)
-	var target string
-	var delta int8
-	switch {
-	case strings.HasSuffix(text, "++"):
-		target, delta = strings.TrimSpace(strings.TrimSuffix(text, "++")), 1
-	case strings.HasSuffix(text, "--"):
-		target, delta = strings.TrimSpace(strings.TrimSuffix(text, "--")), -1
-	case strings.HasPrefix(text, "++"):
-		target, delta = strings.TrimSpace(strings.TrimPrefix(text, "++")), 1
-	case strings.HasPrefix(text, "--"):
-		target, delta = strings.TrimSpace(strings.TrimPrefix(text, "--")), -1
-	default:
+	parts, ok := model.ParseIncrement(source, model.DefaultSyntaxPolicy())
+	if !ok {
 		return OperandIR{}, 0, false
 	}
+	target, delta := strings.TrimSpace(source[parts.Start:parts.End]), parts.Delta
 	operand := NewOperandIRIn(arena, target)
 	node, ok := operand.Node()
 	if !ok || node.Kind != model.ExprName && node.Kind != model.ExprArray {
@@ -1164,13 +1148,8 @@ func cutUppercasePrefix(source, prefix string) (string, bool) {
 func parseCaseComparisonIn(arena *Arena, clause CaseClauseIR, tail string) CaseClauseIR {
 	value := strings.TrimSpace(tail)
 	clause.Comparison = true
-	for _, operator := range []string{"==", "!=", "<>", "<=", ">=", "<<", ">>", "&&", "||", "^^", "!&", "!|", "+", "-", "*", "/", "%", "&", "|", "^", "<", ">", "="} {
-		if strings.HasPrefix(value, operator) {
-			clause.Operator = operator
-			value = strings.TrimSpace(value[len(operator):])
-			break
-		}
-	}
+	clause.Operator = runtimelex.CaseOperator(value)
+	value = strings.TrimSpace(value[len(clause.Operator):])
 	clause.Values = []OperandIR{NewOperandIRIn(arena, value)}
 	return clause
 }

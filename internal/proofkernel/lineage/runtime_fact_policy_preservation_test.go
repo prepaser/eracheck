@@ -196,7 +196,7 @@ func TestRuntimeFactSyntaxPolicyAllowsVariableCaseAndQuotedFullWidth(t *testing.
 	syntax := SyntaxPolicy{AllowFullWidthSpace: false, CommandCaseSensitive: true, Configured: true}
 	for _, witness := range []RuntimeFactWitness{
 		{Kind: RuntimeFactDirectAssignment, Source: "v = 1", Fact: "v", Target: "v", Value: Constant(1), SyntaxPolicy: syntax, Declarations: []MutationDeclaration{{Name: "v", Source: "#DIM v"}}},
-		{Kind: RuntimeFactDirectAssignment, Source: "VALUE = \"a\u3000b\"", Fact: "VALUE", Target: "VALUE", Value: String("a\u3000b"), SyntaxPolicy: syntax, Declarations: []MutationDeclaration{{Name: "VALUE", Source: "#DIMS VALUE"}}},
+		{Kind: RuntimeFactDirectAssignment, Source: "VALUE '= \"a\u3000b\"", Fact: "VALUE", Target: "VALUE", Value: String("a\u3000b"), SyntaxPolicy: syntax, Declarations: []MutationDeclaration{{Name: "VALUE", Source: "#DIMS VALUE"}}},
 	} {
 		if !VerifyRuntimeFact(witness) {
 			t.Fatalf("valid syntax was rejected: %#v", witness)

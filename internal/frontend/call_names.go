@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/model"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type callToken struct {
@@ -32,17 +34,18 @@ type callArgumentSpan struct {
 	start, end int
 }
 
-func evaluatedOperandSpansWithSyntaxPolicy(statement model.Statement, policy model.ExpressionPolicy, policyKnown, debug bool, syntaxPolicy model.SyntaxPolicy) []callArgumentSpan {
+func evaluatedOperandSpansWithAssignment(statement model.Statement, policy model.ExpressionPolicy, policyKnown, debug bool, syntaxPolicy model.SyntaxPolicy, assignment model.AssignmentParts) []callArgumentSpan {
 	if policy.DebugOnly && !debug {
 		return nil
 	}
 	if _, arguments, ok := bracketCallSpans(statement, syntaxPolicy); ok {
 		return arguments
 	}
-	if spans := stringAssignmentEvaluatedSpans(statement, syntaxPolicy); len(spans) != 0 {
+	if spans := stringAssignmentEvaluatedSpans(statement, syntaxPolicy, assignment); len(spans) != 0 {
 		return spans
 	}
-	if equal := assignmentEqual(statement.Text); !policyKnown && equal >= 0 && rawNumericAssignment(statement.Text[:equal]) {
+	if !policyKnown && assignment.Operator != "" && assignment.Operator != "'=" {
+		equal := assignment.Equal
 		spans := []callArgumentSpan{{equal + 1, len(statement.Text)}}
 		for _, formatted := range formattedEvaluatedExpressionSpansWithPolicy(statement.Text[equal+1:], syntaxPolicy) {
 			spans = appendUniqueExpressionSpans(spans, []expressionSpan{
@@ -80,16 +83,12 @@ func evaluatedOperandSpansWithSyntaxPolicy(statement model.Statement, policy mod
 	return nil
 }
 
-func stringAssignmentEvaluatedSpans(statement model.Statement, policy model.SyntaxPolicy) []callArgumentSpan {
-	equal := assignmentEqual(statement.Text)
-	if equal < 0 || rawTextBuiltin(statement.Command) {
+func stringAssignmentEvaluatedSpans(statement model.Statement, policy model.SyntaxPolicy, parts model.AssignmentParts) []callArgumentSpan {
+	if parts.Operator != "'=" || rawTextBuiltin(statement.Command) {
 		return nil
 	}
-	leftStart, leftEnd := syntaxTrimBounds(statement.Text, 0, equal, policy)
-	if leftStart >= leftEnd || statement.Text[leftEnd-1] != '\'' {
-		return nil
-	}
-	targetStart, targetEnd := syntaxTrimBounds(statement.Text, leftStart, leftEnd-1, policy)
+	equal := parts.Equal
+	targetStart, targetEnd := syntaxTrimBounds(statement.Text, 0, parts.Start, policy)
 	var spans []callArgumentSpan
 	if targetStart < targetEnd {
 		spans = append(spans, callArgumentSpan{targetStart, targetEnd})
@@ -194,11 +193,6 @@ func syntaxTrimBounds(source string, start, end int, policy model.SyntaxPolicy) 
 	return start, end
 }
 
-func rawNumericAssignment(left string) bool {
-	left = model.TrimSyntaxSpace(left, model.DefaultSyntaxPolicy())
-	return !strings.HasSuffix(left, "'")
-}
-
 func topLevelOperandSpans(source string, base, limit int) []callArgumentSpan {
 	cursor := model.NewTopLevelCursor(source)
 	var spans []callArgumentSpan
@@ -260,7 +254,10 @@ func bracketCallSpans(statement model.Statement, policy model.SyntaxPolicy) ([]c
 			return nil, nil, false
 		}
 	}
-	start, end, rest, complete := formTargetBounds(statement.Operands, policy)
+	if !strings.Contains(statement.Operands, "[") {
+		return nil, nil, false
+	}
+	parts, rest, complete := runtimelex.ParseFormTarget(statement.Operands)
 	for rest < len(statement.Operands) {
 		r, size := utf8.DecodeRuneInString(statement.Operands[rest:])
 		if !model.IsSyntaxSpaceWithPolicy(r, policy) {
@@ -268,7 +265,7 @@ func bracketCallSpans(statement model.Statement, policy model.SyntaxPolicy) ([]c
 		}
 		rest += size
 	}
-	if !complete || start == end || rest >= len(statement.Operands) || statement.Operands[rest] != '[' {
+	if !complete || len(parts) == 0 || rest >= len(statement.Operands) || statement.Operands[rest] != '[' {
 		return nil, nil, false
 	}
 	close := matchingSourceDelimiter(statement.Operands, rest, len(statement.Operands), '[', ']')
@@ -341,7 +338,7 @@ func formCallSuffixInvalid(statement model.Statement, policy model.SyntaxPolicy)
 	if operation == model.FormOperationNone {
 		return false
 	}
-	_, _, rest, complete := formTargetBounds(statement.Operands, policy)
+	_, rest, complete := runtimelex.ParseFormTarget(statement.Operands)
 	if !complete || rest >= len(statement.Operands) {
 		return false
 	}
@@ -354,21 +351,31 @@ func formCallSuffixInvalid(statement model.Statement, policy model.SyntaxPolicy)
 }
 
 func statementCallsWithPolicy(statement model.Statement, policy model.ExpressionPolicy, policyKnown, debug bool, syntaxPolicy model.SyntaxPolicy) []expressionCallSyntax {
+	assignment, _ := model.ParseAssignmentParts(statement.Text, syntaxPolicy)
+	return statementCallsWithAssignment(statement, policy, policyKnown, debug, syntaxPolicy, assignment)
+}
+
+func statementCallsWithAssignment(statement model.Statement, policy model.ExpressionPolicy, policyKnown, debug bool, syntaxPolicy model.SyntaxPolicy, assignment model.AssignmentParts) []expressionCallSyntax {
 	if statement.Kind == model.StatementFunction || policy.DebugOnly && !debug {
 		return nil
 	}
 	if policyKnown && policy.Mode == model.ExpressionEvaluationNone {
 		return nil
 	}
+	changed := false
 	if !rawFormStringCommand(statement.Command) {
-		if source, _, changed := model.NormalizeSourceMarkers(statement.Text, syntaxPolicy); changed {
+		if source, _, normalized := model.NormalizeSourceMarkers(statement.Text, syntaxPolicy); normalized {
 			statement.Text = source
 			statement.Operands = source[operandStart(statement):]
+			changed = true
 		}
 	}
 	if policy.Mode == model.ExpressionEvaluationFirst {
+		if changed {
+			assignment, _ = model.ParseAssignmentParts(statement.Text, syntaxPolicy)
+		}
 		var calls []expressionCallSyntax
-		for _, span := range evaluatedOperandSpansWithSyntaxPolicy(statement, policy, policyKnown, debug, syntaxPolicy) {
+		for _, span := range evaluatedOperandSpansWithAssignment(statement, policy, policyKnown, debug, syntaxPolicy, assignment) {
 			calls = append(calls, expressionCallsWithPolicy(statement.Text[span.start:span.end], span.start, "", false, syntaxPolicy)...)
 			calls = appendUniqueExpressionCalls(calls, formattedStringExpressionCallsWithPolicy(statement.Text[:span.end], syntaxPolicy))
 		}
@@ -378,7 +385,26 @@ func statementCallsWithPolicy(statement model.Statement, policy model.Expression
 		return topLevelExpressionCalls(statement.Operands, int(operandStart(statement)))
 	}
 	if !rawTextCommand(statement.Command) {
-		calls := expressionCalls(statement.Text, 0, statement.Target, true)
+		calls := expressionCallsWithPolicy(statement.Text, 0, "", true, syntaxPolicy)
+		end := -1
+		if staticCallCommand(statement.Command) && statement.Target != "" {
+			_, base := trimCallTarget(statement)
+			end = base + len(statement.Target)
+		} else if operation, _ := formOperation(statement.Command); operation != model.FormOperationNone {
+			if _, offset, valid := runtimelex.ParseFormTarget(statement.Operands); valid {
+				end = int(operandStart(statement)) + offset
+			}
+		}
+		if end >= 0 {
+			filtered := calls[:0]
+			for _, call := range calls {
+				if call.start < end && call.end > end {
+					continue
+				}
+				filtered = append(filtered, call)
+			}
+			calls = filtered
+		}
 		return appendUniqueExpressionCalls(calls, formattedStringExpressionCallsWithPolicy(statement.Text, syntaxPolicy))
 	}
 	base := int(operandStart(statement))
@@ -1196,13 +1222,7 @@ func moduloInteger(left, right int64) (int64, bool) {
 }
 
 func shiftInteger(left, right int64, rightward bool) (int64, bool) {
-	if right < 0 || right >= 64 {
-		return 0, false
-	}
-	if rightward {
-		return left >> uint(right), true
-	}
-	return left << uint(right), true
+	return pkvalue.Shift64(left, right, !rightward), true
 }
 
 func topLevelQuestion(source string) int {

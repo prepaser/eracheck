@@ -384,7 +384,7 @@ func (c abstractCheckContext) ReportAbstractZeroDivisor(
 		if operatorCount == 1 {
 			for _, index := range runtimeCheckIndexes(c.result, statement) {
 				check := c.result.RuntimeChecks[index]
-				if check.Statement == statement && check.OnConstruction && check.Candidate.Code == "ERA146" && !check.Suppressed && (!c.result.RuntimeExcluded[statement] || loadTimeRuntimeDiagnostic(c.result, check)) {
+				if check.Statement == statement && (check.OnConstruction || flowir.IsStaticCall(node.Command()) || flowir.IsFormCall(node.Command())) && check.Candidate.Code == "ERA146" && !check.Suppressed && !check.Unreachable && (!c.result.RuntimeExcluded[statement] || loadTimeRuntimeDiagnostic(c.result, check)) {
 					return
 				}
 			}

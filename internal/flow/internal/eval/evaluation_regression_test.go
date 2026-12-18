@@ -4,8 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	flowexecution "github.com/prepaser/eracheck/internal/flow/internal/execution"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
+	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
 )
 
 func TestTFLAGStaysUnknownUntilDirectAssignment(t *testing.T) {
@@ -145,5 +147,117 @@ func TestForHeaderReadsInitializedCounter(t *testing.T) {
 				t.Fatal("FOR refinement changed the incoming state")
 			}
 		})
+	}
+}
+
+func TestCompoundReadsDestinationBeforeRHS(t *testing.T) {
+	values := flowvalue.Env{"USER_N": flowvalue.Constant(1)}
+	view := MapStateView{Values: values}
+	assignment := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement("USER_N*=USER_N++"))
+	if !TransferAssignmentState(assignment, view) {
+		t.Fatal("assignment was not transferred")
+	}
+	if got := values["USER_N"]; !got.IsConstant() || got.Min != 1 {
+		t.Fatalf("USER_N = %#v, want 1", got)
+	}
+}
+
+func TestCompoundArraySelectorEvaluation(t *testing.T) {
+	for _, tc := range []struct {
+		source               string
+		index, first, second int
+	}{
+		{"USER_A:(USER_I++)*=2", 2, 4, 8},
+		{"USER_A:(USER_I++)/=2", 2, 4, 2},
+		{"USER_A:(USER_I++)+=2", 1, 6, 7},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			values := flowvalue.Env{"USER_I": flowvalue.Constant(0), "$ARRAY:USER_A:0": flowvalue.Constant(4), "$ARRAY:USER_A:1": flowvalue.Constant(7)}
+			view := MapStateView{Values: values}
+			assignment := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement(tc.source))
+			if !TransferAssignmentState(assignment, view) {
+				t.Fatal("assignment was not transferred")
+			}
+			for key, want := range map[string]int{"USER_I": tc.index, "$ARRAY:USER_A:0": tc.first, "$ARRAY:USER_A:1": tc.second} {
+				if got := values[key]; !got.IsConstant() || got.Min != want {
+					t.Errorf("%s = %#v, want %d", key, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestStringCompoundAssignment(t *testing.T) {
+	values := flowvalue.Env{}
+	view := MapStateView{Values: values}
+	for _, source := range []string{`USER_S '= "ab"`, `USER_S *= 3`} {
+		assignment := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement(source))
+		if !TransferAssignmentState(assignment, view) {
+			t.Fatalf("assignment %q was not transferred", source)
+		}
+	}
+	if got := values["USER_S"]; got.Kind != flowvalue.StringValue || got.Text != "ababab" {
+		t.Fatalf("USER_S = %#v, want ababab", got)
+	}
+}
+
+func TestCompoundPreparedInvocationKeepsOriginalOperand(t *testing.T) {
+	values := flowvalue.Env{"USER_N": flowvalue.Constant(7)}
+	view := MapStateView{Values: values}
+	assignment := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement("USER_N*=F()"))
+	if !TransferAssignmentState(assignment, view, flowvalue.Constant(2), flowvalue.Constant(1)) {
+		t.Fatal("assignment was not transferred")
+	}
+	if got := values["USER_N"]; !got.IsConstant() || got.Min != 2 {
+		t.Fatalf("USER_N = %#v, want 2", got)
+	}
+}
+
+func TestStringCompoundArraySelectorEvaluation(t *testing.T) {
+	values := flowvalue.Env{"USER_I": flowvalue.Constant(0), "$ARRAY:USER_S:0": flowvalue.StringConstant("a"), "$ARRAY:USER_S:1": flowvalue.StringConstant("b")}
+	view := MapStateView{Values: values}
+	assignment := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement(`USER_S:(USER_I++)+="c"`))
+	if !TransferAssignmentState(assignment, view) {
+		t.Fatal("assignment was not transferred")
+	}
+	if got := values["$ARRAY:USER_S:1"]; got.Kind != flowvalue.StringValue || got.Text != "ac" {
+		t.Fatalf("USER_S:1 = %#v, want ac", got)
+	}
+	if got := values["USER_I"]; !got.IsConstant() || got.Min != 2 {
+		t.Fatalf("USER_I = %#v, want 2", got)
+	}
+}
+
+func TestCompoundFailureStopsBeforeWriteSelector(t *testing.T) {
+	for _, source := range []string{"USER_A:(USER_I++)/=0", "USER_A:(USER_I++/0)/=2"} {
+		t.Run(source, func(t *testing.T) {
+			values := flowvalue.Env{"USER_I": flowvalue.Constant(0), "$ARRAY:USER_A:0": flowvalue.Constant(4)}
+			view := MapStateView{Values: values}
+			assignment := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement(source))
+			var outcome flowexecution.Outcome
+			if !transferAssignmentState(assignment, view, nil, &outcome) {
+				t.Fatal("assignment was not transferred")
+			}
+			if outcome.Completion != pkexpr.CompletionFailed {
+				t.Fatalf("completion = %v, want failure", outcome.Completion)
+			}
+			if got := values["USER_I"]; !got.IsConstant() || got.Min != 0 {
+				t.Fatalf("USER_I = %#v, want 0", got)
+			}
+		})
+	}
+}
+
+func TestShiftCompoundAssignment(t *testing.T) {
+	values := flowvalue.Env{"USER_N": flowvalue.Constant(5)}
+	view := MapStateView{Values: values}
+	for _, source := range []string{"USER_N<<=2", "USER_N>>=1"} {
+		assignment := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement(source))
+		if !TransferAssignmentState(assignment, view) {
+			t.Fatalf("assignment %q was not transferred", source)
+		}
+	}
+	if got := values["USER_N"]; !got.IsConstant() || got.Min != 10 {
+		t.Fatalf("USER_N = %#v, want 10", got)
 	}
 }

@@ -86,7 +86,7 @@ func (e *terminalRefEvaluator) bindExpression(ref syntax.Ref, depth int) (value.
 			if ref.Symbol() == "+" {
 				return value.StringValue, true
 			}
-			return value.IntegerValue, ref.Symbol() == "==" || ref.Symbol() == "!=" || ref.Symbol() == "<>"
+			return value.IntegerValue, ref.Symbol() == "==" || ref.Symbol() == "!="
 		}
 		return value.IntegerValue, left == value.IntegerValue
 	case syntax.Conditional:

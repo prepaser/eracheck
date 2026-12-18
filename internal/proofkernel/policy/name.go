@@ -146,8 +146,7 @@ func (p NamePolicy) DefinitionAliases(input string) []string {
 // LabelKeys returns every possible lookup key, or false when they cannot be enumerated.
 func (p NamePolicy) LabelKeys(input string) ([]string, bool) {
 	p = p.Effective()
-	input = trimDefaultSyntaxSpace(input)
-	if normalized, known := p.Normalize(NameLabels, input); known {
+	if normalized, known := p.NormalizeLiteral(NameLabels, input); known {
 		return []string{normalized}, true
 	}
 	if p.match(NameLabels) == NameMatchFold && p.CultureSensitive && CultureAmbiguous(input) &&
@@ -161,15 +160,14 @@ func (p NamePolicy) LabelKeys(input string) ([]string, bool) {
 // LabelRelation reports whether two label spellings can or must resolve to the same key.
 func (p NamePolicy) LabelRelation(left, right string) (bool, bool) {
 	p = p.Effective()
-	left, right = trimDefaultSyntaxSpace(left), trimDefaultSyntaxSpace(right)
 	if left == "" || right == "" {
 		return false, false
 	}
 	if left == right {
 		return true, true
 	}
-	l, lok := p.Normalize(NameLabels, left)
-	r, rok := p.Normalize(NameLabels, right)
+	l, lok := p.NormalizeLiteral(NameLabels, left)
+	r, rok := p.NormalizeLiteral(NameLabels, right)
 	if lok && rok {
 		return l == r, l == r
 	}

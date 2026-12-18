@@ -72,9 +72,11 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 	var guardedOperands map[model.TextRef]bool
 	guardedOperandsKnown := false
 	evaluated := source.IR.Operands(detail.Evaluated)
+	formOperands := 0
 	if target, ok := source.IR.FormTarget(detail.FormTarget); ok && target.Complete {
 		parts := formDivisionOperands(source.IR, target)
 		if len(parts) != 0 {
+			formOperands = len(parts)
 			evaluated = append(parts, evaluated...)
 		}
 	}
@@ -132,7 +134,7 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 			if !runtime {
 				risk = constructionRisk
 			}
-			if !risk && !selectorRisk {
+			if !risk && !selectorRisk && !(index < formOperands && constructionRisk) {
 				if construction && reductionPrefixBlockedInPhase(reader, id, a.resolveIntegerCall, a.builtinSpec, true, a.literalArrayReductionFails) {
 					return
 				}
@@ -777,7 +779,7 @@ func literalDivisionNodeKind(reader expr.Reader, id model.ExprID, kind func(mode
 				if left == literalDivisionString || right == literalDivisionString {
 					return literalDivisionString
 				}
-			case "==", "!=", "<>", "<", "<=", ">", ">=":
+			case "==", "!=", "<", "<=", ">", ">=":
 				return literalDivisionInteger
 			default:
 				if left == literalDivisionString || right == literalDivisionString {
@@ -787,26 +789,12 @@ func literalDivisionNodeKind(reader expr.Reader, id model.ExprID, kind func(mode
 			}
 			return literalDivisionUnknown
 		}
-		switch reader.Symbol(node.Symbol()) {
-		case "+":
-			if left == right {
-				return left
-			}
-		case "*":
-			if left == literalDivisionInteger && right == literalDivisionInteger {
-				return literalDivisionInteger
-			}
-			if left == literalDivisionInteger && right == literalDivisionString || left == literalDivisionString && right == literalDivisionInteger {
+		result, valid := contracts.BinaryType(reader.Symbol(node.Symbol()), left == literalDivisionString, right == literalDivisionString)
+		if valid {
+			if result {
 				return literalDivisionString
 			}
-		case "==", "!=", "<>", "<", "<=", ">", ">=":
-			if left == right {
-				return literalDivisionInteger
-			}
-		default:
-			if left == literalDivisionInteger && right == literalDivisionInteger {
-				return literalDivisionInteger
-			}
+			return literalDivisionInteger
 		}
 		return literalDivisionInvalid
 	case model.ExprConditional:

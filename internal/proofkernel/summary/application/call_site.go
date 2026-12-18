@@ -115,12 +115,30 @@ func VerifySummaryActualWitness(w SummaryActualWitness, function string, paramet
 		})
 }
 
+func ReadOnlyExpression(source string, names policy2.NamePolicy, tokens policy2.SyntaxPolicy) bool {
+	return !strings.Contains(source, `@"`) && callSiteWithExpression(source, callSiteExpressionPolicy(names), tokens, readOnlyRefActualExpression)
+}
+
 func readOnlyRefActualExpression(expression syntax.Ref) bool {
+	return readOnlyCallExpression(expression, nil)
+}
+
+func readOnlyCallExpression(expression syntax.Ref, site *CallSiteWitness) bool {
 	switch expression.Kind() {
 	case syntax.Integer, syntax.String, syntax.Identifier:
 		return true
 	case syntax.Array:
 		return callSiteRefArrayAllowed(expression)
+	case syntax.Call:
+		if site == nil || !graph.CanFoldFormBuiltin(site.Authority, site.NamePolicy, site.SyntaxPolicy, site.Profile, expression.Symbol(), int(expression.Node().Count)) {
+			return false
+		}
+		for i := range int(expression.Node().Count) {
+			if !readOnlyCallExpression(expression.Arg(i), site) {
+				return false
+			}
+		}
+		return true
 	case syntax.Unary, syntax.Binary, syntax.Conditional:
 		if expression.Kind() == syntax.Unary {
 			switch expression.Symbol() {
@@ -136,7 +154,7 @@ func readOnlyRefActualExpression(expression syntax.Ref) bool {
 				continue
 			}
 			child := expression.Child(id)
-			if !readOnlyRefActualExpression(child) {
+			if !readOnlyCallExpression(child, site) {
 				return false
 			}
 		}
@@ -686,4 +704,40 @@ func callSiteRefArrayAllowed(ref syntax.Ref) bool {
 		}
 	}
 	return true
+}
+
+// VerifyReadOnlyCall checks a resolved call and its actuals against the source.
+func VerifyReadOnlyCall(site CallSiteWitness) bool {
+	_, args := cfg.CommandWithPolicy(site.Source, site.SyntaxPolicy)
+	var rest string
+	var ok bool
+	if callSiteForm(site.Command) {
+		name := syntax.FormName(args, site.SyntaxPolicy)
+		rest, ok = strings.CutPrefix(args, name)
+		if site.Form == nil || name == "" || strings.Contains(name, "++") || strings.Contains(name, "--") {
+			return false
+		}
+	} else {
+		_, rest, ok = engine.SourceTargetPartsWithPolicy(args, site.NamePolicy)
+	}
+	if !ok || strings.Contains(rest, `@"`) {
+		return false
+	}
+	parts, ok := engine.CallSiteActualParts(rest)
+	if !ok {
+		return false
+	}
+	site.Actuals = make([]CallSiteActual, len(parts))
+	for i, part := range parts {
+		if !callSiteWithExpression(part, callSiteExpressionPolicy(site.NamePolicy), site.SyntaxPolicy, func(ref syntax.Ref) bool {
+			if !readOnlyCallExpression(ref, &site) {
+				return false
+			}
+			site.Actuals[i] = classifyCallSiteExpressionWithPolicy(ref, site.NamePolicy)
+			return true
+		}) {
+			return false
+		}
+	}
+	return VerifyCallSite(site)
 }

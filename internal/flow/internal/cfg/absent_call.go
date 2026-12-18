@@ -1,17 +1,12 @@
 package cfg
 
 import (
-	"strings"
-
 	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
 	pklineage "github.com/prepaser/eracheck/internal/proofkernel/lineage"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
-	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/application"
-	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
-	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
@@ -67,7 +62,7 @@ type AbsentFormCall struct {
 	SourceHash       [32]byte
 	Node             int
 	FunctionIdentity string
-	Shapes           []proofsource.VariableShapeCapability
+	Slots            map[string]pkexpr.SystemSlotProof
 }
 
 func AbsentOptionalCallPreserves(node Node, runtime *flowcertificate.SourceAuthorities) bool {
@@ -76,50 +71,8 @@ func AbsentOptionalCallPreserves(node Node, runtime *flowcertificate.SourceAutho
 	}
 	if form := node.AbsentFormCall; form != nil {
 		return pklineage.CertifiesAbsentOptionalFormCallPreserves(node.Text(), runtime.CfgAuthority, runtime.NamePolicy, runtime.SyntaxPolicy, runtime.Profile,
-			form.Target, form.Proof, form.SourceHash, form.Node, form.FunctionIdentity, form.Shapes)
+			form.Target, form.Proof, form.SourceHash, form.Node, form.FunctionIdentity, form.Slots)
 	}
-	shapes, ok := OptionalCallShapes(node, runtime)
-	return ok && pklineage.CertifiesAbsentOptionalCallPreserves(node.Text(), runtime.CfgAuthority, runtime.NamePolicy, runtime.SyntaxPolicy,
-		runtime.Profile, flowir.StatementFunctionIdentity(CfgNodeIR(node)), shapes)
-}
-
-func OptionalCallShapes(node Node, runtime *flowcertificate.SourceAuthorities) ([]proofsource.VariableShapeCapability, bool) {
-	if runtime == nil {
-		return nil, false
-	}
-	identity := flowir.StatementFunctionIdentity(CfgNodeIR(node))
-	owner, ok := application.CallSiteFunctionOwner(identity, runtime.NamePolicy)
-	if !ok {
-		return nil, false
-	}
-	operands := strings.TrimLeft(node.Operands(), " \t,:")
-	name := engine.SourceTargetWithPolicy(operands, runtime.NamePolicy)
-	if flowir.IsFormCall(node.Command()) {
-		name = pksyntax.FormName(operands, runtime.SyntaxPolicy)
-	}
-	if name == "" || !strings.HasPrefix(operands, name) {
-		return nil, false
-	}
-	actuals, ok := engine.CallSiteActualParts(operands[len(name):])
-	if !ok {
-		return nil, false
-	}
-	var shapes []proofsource.VariableShapeCapability
-	for _, actual := range actuals {
-		if inner, ok := pklineage.OptionalStringActualInner(actual, runtime.NamePolicy, runtime.SyntaxPolicy); ok {
-			actual = inner
-		}
-		names, valid := pkexpr.SourceExpressionIdentifiers(actual)
-		if !valid {
-			return nil, false
-		}
-		for _, name := range names {
-			shape, known := runtime.CertificateVariableShape(owner, name)
-			if !known {
-				return nil, false
-			}
-			shapes = append(shapes, shape)
-		}
-	}
-	return shapes, true
+	return pklineage.CertifiesAbsentOptionalCallPreserves(node.Text(), runtime.CfgAuthority, runtime.NamePolicy, runtime.SyntaxPolicy,
+		runtime.Profile)
 }

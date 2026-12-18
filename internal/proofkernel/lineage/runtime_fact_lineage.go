@@ -5,6 +5,7 @@ import (
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/storage"
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 	"strconv"
 	"strings"
 )
@@ -171,12 +172,14 @@ type RuntimeFactTransition struct {
 }
 
 type RuntimeFactMutationPreserveWitness struct {
-	Source       string
-	Fact         string
-	Target       string
-	Declarations []MutationDeclaration
-	NamePolicy   NamePolicy
-	SyntaxPolicy SyntaxPolicy
+	Source          string
+	Fact            string
+	Target          string
+	Declarations    []MutationDeclaration
+	NamePolicy      NamePolicy
+	SyntaxPolicy    SyntaxPolicy
+	Write           *RuntimeFactWitness
+	CharacterTarget *RuntimeFactLineageWitness
 }
 
 // VerifyRuntimeFactLineage proves a mutable fact at a CFG node from source
@@ -196,30 +199,47 @@ func DiagnoseRuntimeFactLineage(w RuntimeFactLineageWitness) RuntimeFactLineageR
 }
 
 func verifyRuntimeFactLineage(w RuntimeFactLineageWitness, recordTrace bool, session *RuntimeFactLineageSession) RuntimeFactLineageResult {
+	verifier, failure := prepareRuntimeFactLineage(w)
+	if failure.Kind != 0 {
+		return RuntimeFactLineageResult{Failure: failure}
+	}
+	return verifier.verify(w, recordTrace, session)
+}
+
+func prepareRuntimeFactLineage(w RuntimeFactLineageWitness) (runtimeFactLineageVerifier, RuntimeFactLineageFailure) {
 	fact := canonicalRuntimeFactLineageWithPolicy(w.Fact, w.CFG.NamePolicy)
 	if (w.CFG.Authority != nil && !runtimeCFGSourceMatches(w.CFG)) || w.Node < 0 || w.Node >= len(w.CFG.Nodes) || !w.Value.Tracked() || fact == "" {
-		return RuntimeFactLineageResult{Failure: RuntimeFactLineageFailure{Kind: RuntimeFactLineageInvalidClaim, CFGNode: w.Node, Expected: w.Value}}
+		return runtimeFactLineageVerifier{}, RuntimeFactLineageFailure{Kind: RuntimeFactLineageInvalidClaim, CFGNode: w.Node, Expected: w.Value}
 	}
 	transitions, invalidNode, ok := runtimeFactTransitions(w, w.CFG.NamePolicy)
 	if !ok {
-		return RuntimeFactLineageResult{Failure: RuntimeFactLineageFailure{Kind: RuntimeFactLineageInvalidTransition, CFGNode: invalidNode, Expected: w.Value}}
+		return runtimeFactLineageVerifier{}, RuntimeFactLineageFailure{Kind: RuntimeFactLineageInvalidTransition, CFGNode: invalidNode, Expected: w.Value}
 	}
-	conservative := runtimeFactConservativeCFG(w.CFG)
+	verifier := runtimeFactGraph(w.CFG)
+	if verifier.compiled == nil {
+		return runtimeFactLineageVerifier{}, RuntimeFactLineageFailure{Kind: RuntimeFactLineageInvalidCFG, CFGNode: w.Node, Expected: w.Value}
+	}
+	verifier.fact, verifier.transitions = fact, transitions
+	return verifier, RuntimeFactLineageFailure{}
+}
+
+// The source graph and predecessor index are independent of the value being proved.
+func runtimeFactGraph(cfg CFGCertificate) runtimeFactLineageVerifier {
+	conservative := runtimeFactConservativeCFG(cfg)
 	compiled, reachable := compileRuntimeFactCFG(conservative)
-	if compiled == nil {
-		return RuntimeFactLineageResult{Failure: RuntimeFactLineageFailure{Kind: RuntimeFactLineageInvalidCFG, CFGNode: w.Node, Expected: w.Value}}
+	return runtimeFactLineageVerifier{
+		compiled: compiled, nodes: conservative.Nodes, reachable: reachable, reverse: &cfgPredecessorIndex{},
+		functionIdentity: cfg.FunctionIdentity, policy: cfg.NamePolicy, syntax: cfg.SyntaxPolicy, profile: cfg.Profile,
+		authority: cfg.Authority, shadow: runtimeFactLineageShadowAuthority(cfg), requireShadow: cfg.Authority != nil,
 	}
-	if w.Node >= len(reachable) || !reachable[w.Node] {
+}
+
+func (base *runtimeFactLineageVerifier) verify(w RuntimeFactLineageWitness, recordTrace bool, session *RuntimeFactLineageSession) RuntimeFactLineageResult {
+	if w.Node < 0 || w.Node >= len(base.reachable) || !base.reachable[w.Node] {
 		return RuntimeFactLineageResult{Failure: RuntimeFactLineageFailure{Kind: RuntimeFactLineageUnreachable, CFGNode: w.Node, Expected: w.Value}}
 	}
-	verifier := runtimeFactLineageVerifier{
-		compiled: compiled, nodes: conservative.Nodes,
-		reachable: reachable, transitions: transitions,
-		fact: fact, functionIdentity: w.CFG.FunctionIdentity, policy: w.CFG.NamePolicy,
-		syntax: w.CFG.SyntaxPolicy, profile: w.CFG.Profile,
-		authority: w.CFG.Authority,
-		shadow:    runtimeFactLineageShadowAuthority(w.CFG), requireShadow: w.CFG.Authority != nil,
-	}
+	verifier := base
+	verifier.failure = RuntimeFactLineageFailure{}
 	if recordTrace {
 		verifier.trace = &runtimeFactTraceBuilder{ids: map[runtimeFactLineageKey]RuntimeFactTraceID{}}
 	}
@@ -231,7 +251,9 @@ func verifyRuntimeFactLineage(w RuntimeFactLineageWitness, recordTrace bool, ses
 		if verifier.trace != nil {
 			originalTrace.Nodes, originalTrace.Parents = verifier.trace.nodes, verifier.trace.parents
 		}
-		refined := refineRuntimeFactEdges(&verifier, fact)
+		retry := *verifier
+		verifier = &retry
+		refined := refineRuntimeFactEdges(verifier, verifier.fact)
 		if refined.changed {
 			refinedGraph = true
 			verifier.compiled, verifier.reachable = refined.compiled, refined.reachable
@@ -248,7 +270,7 @@ func verifyRuntimeFactLineage(w RuntimeFactLineageWitness, recordTrace bool, ses
 		}
 	}
 	if ok && session != nil && !refinedGraph {
-		session.remember(w, verifier)
+		session.remember(w, *verifier)
 	}
 	trace := RuntimeFactLineageTrace{Fact: verifier.fact, Value: w.Value, Root: root, RefinedEdges: verifier.refinedEdges}
 	if verifier.trace != nil {
@@ -375,6 +397,10 @@ func runtimeFactTransitionContextCompatible(transition RuntimeFactTransition, cf
 		if witness.SystemSlot != nil && (witness.Authority != cfg.Authority || witness.Profile != cfg.Profile) {
 			return false
 		}
+		if witness.Kind == RuntimeFactDirectAssignment && witness.Authority != nil && witness.SystemSlot == nil &&
+			(witness.Authority != cfg.Authority || witness.Profile != cfg.Profile || witness.FunctionIdentity != cfg.FunctionIdentity) {
+			return false
+		}
 		if witness.SourceValue != nil && !checkLineageCFG(witness.SourceValue) {
 			return false
 		}
@@ -411,7 +437,11 @@ func runtimeFactTransitionContextCompatible(transition RuntimeFactTransition, cf
 	case transition.PreserveCall != nil:
 		return checkSite(transition.PreserveCall.Site)
 	case transition.PreserveMutation != nil:
-		return compatiblePolicy(transition.PreserveMutation.NamePolicy) && compatibleSyntax(transition.PreserveMutation.SyntaxPolicy)
+		mutation := transition.PreserveMutation
+		return compatiblePolicy(mutation.NamePolicy) && compatibleSyntax(mutation.SyntaxPolicy) &&
+			(mutation.CharacterTarget == nil || checkLineageCFG(mutation.CharacterTarget) && mutation.CharacterTarget.Node == transition.Node) &&
+			(mutation.Write == nil || mutation.Write.Authority == cfg.Authority && mutation.Write.Profile == cfg.Profile &&
+				mutation.Write.FunctionIdentity == cfg.FunctionIdentity && checkFact(*mutation.Write))
 	case transition.PreserveStatement != nil:
 		statement := transition.PreserveStatement
 		if !compatiblePolicy(statement.NamePolicy) || !compatibleSyntax(statement.SyntaxPolicy) {
@@ -1158,7 +1188,70 @@ func runtimeSourceArgumentSkipped(name string, call summaryExprRef, index int, c
 func VerifyRuntimeFactMutationTargetPreservation(w RuntimeFactMutationPreserveWitness) bool {
 	fact := canonicalRuntimeFactLineageWithPolicy(w.Fact, w.NamePolicy)
 	target := canonicalRuntimeFactTargetWithPolicy(w.Target, w.NamePolicy)
+	if w.CharacterTarget != nil {
+		return verifyRuntimeCharacterScalarWritePreserves(w, fact, target)
+	}
+	if write := w.Write; write != nil {
+		if write.Kind != RuntimeFactDirectAssignment || write.Authority == nil || write.Source != w.Source || write.Target != w.Target || write.NamePolicy != w.NamePolicy ||
+			write.SyntaxPolicy != w.SyntaxPolicy || write.Authority.Profile() != write.Profile ||
+			write.Authority.PolicyRevision() != w.NamePolicy.Revision() || !write.Authority.SyntaxMatches(w.SyntaxPolicy) ||
+			!runtimeFactFunctionOwnerValid(*write) || !VerifyRuntimeFact(*write) {
+			return false
+		}
+		scope := func(name string) string {
+			loc := storage.ParseFact(name)
+			base, ok := storage.ScopedName(w.NamePolicy, loc.Base, write.FunctionOwner)
+			if !ok {
+				return ""
+			}
+			loc.Base = base
+			return loc.String()
+		}
+		if scope(canonicalRuntimeFactLineageWithPolicy(write.Fact, w.NamePolicy)) != scope(target) {
+			return false
+		}
+		fact, target = scope(fact), scope(target)
+	}
 	if fact == "" || target == "" || runtimeFactMutationTargetsOverlap(fact, target, w.Declarations, w.NamePolicy) || !runtimeFactSourceSyntaxValid(w.Source, w.SyntaxPolicy) {
+		return false
+	}
+	if w.Write != nil {
+		return true
+	}
+	return VerifyRuntimeMutation(RuntimeMutationClaim{
+		Source: w.Source, Target: w.Target, Kind: RuntimeMutationDirectAssignment, NamePolicy: w.NamePolicy,
+	}, w.Declarations) == RuntimeMutationCertified
+}
+
+func verifyRuntimeCharacterScalarWritePreserves(w RuntimeFactMutationPreserveWitness, fact, target string) bool {
+	location := storage.ParseFact(fact)
+	contract, known := summarySystemVariableWithPolicy(target, w.NamePolicy)
+	if !known || contract.storage != systemVariableCharacter || contract.rank != 0 || !contract.writable ||
+		location.Base != target || !location.Array || !location.Indexed || !location.ExactIndexes() || strings.Contains(location.Indexes, ":") ||
+		!runtimeFactSourceSyntaxValid(w.Source, w.SyntaxPolicy) {
+		return false
+	}
+	selector := w.CharacterTarget
+	if selector.CFG.Authority == nil || selector.Node < 0 || selector.Node >= len(selector.CFG.Nodes) ||
+		selector.CFG.NamePolicy.Revision() != w.NamePolicy.Revision() || selector.CFG.SyntaxPolicy.Revision() != w.SyntaxPolicy.Revision() ||
+		selector.CFG.Nodes[selector.Node].Source != w.Source || selector.Fact != "TARGET" || !selector.Value.Constant() ||
+		selector.Value.Min < 0 || !VerifyRuntimeFactLineage(*selector) || strconv.Itoa(selector.Value.Min) == location.Indexes {
+		return false
+	}
+	left, right, op, ok := summarySourceAssignmentParts(w.Source)
+	if !ok || canonicalRuntimeFactTargetWithPolicy(left, w.NamePolicy) != target {
+		return false
+	}
+	if op == "'=" {
+		literal, exact := runtimeFactLiteral(right)
+		if !exact || literal.Kind != StringValue {
+			return false
+		}
+	} else if op == "=" {
+		if _, plain := runtimelex.PlainFormText(right); !plain {
+			return false
+		}
+	} else {
 		return false
 	}
 	return VerifyRuntimeMutation(RuntimeMutationClaim{

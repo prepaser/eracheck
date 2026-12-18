@@ -66,6 +66,31 @@ func NewCFGAuthority(context *Context, syntax policy.SyntaxPolicy, profile value
 	return a
 }
 
+type variableShapesKey struct{ authority *CFGAuthority }
+
+func (a *CFGAuthority) VariableShapes() (*source.VariableShapeIndex, bool) {
+	if !a.Valid() || a.Catalog() == nil {
+		return nil, false
+	}
+	key := variableShapesKey{a}
+	cacheable := a.Catalog().HasPrivateSnapshot()
+	if cacheable {
+		if cached, ok := a.Context().LoadPrivateCache(key); ok {
+			shapes, found := cached.(*source.VariableShapeIndex)
+			return shapes, found && a.Valid()
+		}
+	}
+	shapes, ok := source.CompileVariableShapes(a.Catalog().SourceIndex(), a.Context().NamePolicy(), a.SyntaxPolicy(), a.Profile())
+	if ok && cacheable {
+		entry, stored := a.Context().StorePrivateCache(key, shapes)
+		if !stored {
+			return nil, false
+		}
+		shapes, ok = entry.(*source.VariableShapeIndex)
+	}
+	return shapes, ok && a.Valid()
+}
+
 func (a *CFGAuthority) FunctionAvailability() *source.FunctionAvailability {
 	if a == nil {
 		return nil

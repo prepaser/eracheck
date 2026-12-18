@@ -49,7 +49,7 @@ func (r *RecordingStateReader) LookupExistCSV() (proofsource.ExistCSVCapability,
 }
 
 func (r *RecordingStateReader) LookupFact(key flowstate.FactKey) (flowvalue.Value, bool) {
-	value, ok := r.Source.LookupFact(key)
+	value, ok := flowstate.LookupAbstractWriteFact(r.Source, key.Name)
 	r.Record(key, value, ok)
 	return value, ok
 }
@@ -70,7 +70,7 @@ func (r *RecordingStateReader) Proof(source, target string, commands ...string) 
 }
 
 func (r *RecordingStateReader) Record(key flowstate.FactKey, value flowvalue.Value, present bool) {
-	if strings.HasPrefix(key.Name, flowvalue.AbstractUserFunctionPrefix) || strings.HasPrefix(key.Name, flowvalue.AbstractCharacterArrayMetadataPrefix) {
+	if key.Name == "$CONTEXT:NO_IMPLICIT_TARGET" || strings.HasPrefix(key.Name, flowvalue.AbstractUserFunctionPrefix) || strings.HasPrefix(key.Name, flowvalue.AbstractCharacterArrayMetadataPrefix) {
 		return
 	}
 	for i := range r.Facts {
@@ -260,6 +260,10 @@ func (v FactStateView) LookupFact(key flowstate.FactKey) (flowvalue.Value, bool)
 	return flowvalue.Value{}, false
 }
 
+func (v FactStateView) RangeQualifiedFacts(yield func(flowstate.FactKey, flowvalue.Value) bool) {
+	v.State.RangeQualified(v.Interner, yield)
+}
+
 func (v FactStateView) RangeFacts(yield func(flowstate.FactKey, flowvalue.Value) bool) {
 	snapshot := *v.State
 	more := true
@@ -306,6 +310,12 @@ func (v FactStateView) InvalidateFactFamily(family flowstate.FactFamily) {
 }
 
 func (v FactStateView) InvalidateFactPrefix(prefix string) {
+	if array, ok := strings.CutPrefix(prefix, flowvalue.AbstractArrayPrefix); ok {
+		if base, exact := strings.CutSuffix(array, ":"); exact && !strings.Contains(base, ":") {
+			v.State.InvalidateArray(v.Interner, base)
+			return
+		}
+	}
 	v.State.Range(func(id flowstate.FactID, _ flowvalue.Value) bool {
 		name := v.Interner.Name(id)
 		if strings.HasPrefix(name, prefix) && !flowvalue.ImmutableAbstractName(name) {
@@ -329,12 +339,26 @@ func (v FactStateView) CloneAbstractState() flowstate.State {
 	return FactStateView{State: &state, Interner: v.Interner, Authority: v.Authority, NamePolicy: v.NamePolicy}
 }
 
+func JoinFactViews(interner *flowstate.FactInterner, left, right flowstate.FactState) flowstate.FactState {
+	out := flowstate.JoinFactStates(interner, left, right)
+	view := FactStateView{State: &right, Interner: interner, NamePolicy: interner.NamePolicy}
+	left.RangeChanges(right, func(id flowstate.FactID, value flowvalue.Value) bool {
+		if _, found := right.Get(id); !found {
+			if alias, ok := flowstate.MatchingWriteAlias(view, interner.Name(id), value); ok {
+				out.Set(id, flowvalue.JoinValue(value, alias))
+			}
+		}
+		return true
+	})
+	return out
+}
+
 func (v FactStateView) JoinAbstractState(other flowstate.State) flowstate.State {
 	right, ok := other.(FactStateView)
 	if !ok || right.Interner != v.Interner {
 		panic("joining different abstract state backends")
 	}
-	state := flowstate.JoinFactStates(v.Interner, *v.State, *right.State)
+	state := JoinFactViews(v.Interner, *v.State, *right.State)
 	return FactStateView{State: &state, Interner: v.Interner, Authority: sameSummaryAuthority(v.Authority, right.Authority), NamePolicy: v.NamePolicy}
 }
 

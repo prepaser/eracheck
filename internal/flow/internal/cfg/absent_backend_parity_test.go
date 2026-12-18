@@ -1,6 +1,7 @@
 package cfg
 
 import (
+	"github.com/prepaser/eracheck/internal/proofpolicy"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,8 +28,8 @@ func TestAbsentOptionalCallStateParity(t *testing.T) {
 	}
 	files := result.Project.SourceView()
 	file := files[0]
-	names := flowir.ProofNamePolicy(result.Runtime)
-	syntax := flowir.ProofSyntaxPolicy(result.Runtime, false)
+	names := proofpolicy.Names(result.Runtime)
+	syntax := proofpolicy.Syntax(result.Runtime, false)
 	catalog := proofsource.CompileDeclarationSnapshot(flowcertificate.ProjectSourceReader{Sources: files, Runtime: result.Runtime}, names)
 	context := graph.NewContext(catalog)
 	defer context.Release()

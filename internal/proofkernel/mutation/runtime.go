@@ -9,6 +9,7 @@ import (
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/storage"
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
+	"github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 // RuntimeMutationKind is the source-level form of a mutable runtime effect.
@@ -145,7 +146,7 @@ func runtimeMutationHasDeclarationWithPolicy(target string, declarations []Mutat
 	}
 	for _, declaration := range declarations {
 		declarationName, declarationOK := policy.Normalize(pkpolicy.NameVariables, declaration.Name)
-		if declarationOK && declarationName == name {
+		if declarationOK && declarationName == name && !runtimeMutationLocalSizeDeclaration(name, declaration.Source) {
 			return true
 		}
 	}
@@ -160,10 +161,12 @@ func runtimeMutationOperatorMatchesWithPolicy(operator string, declarations []Mu
 	if operator == "++" || operator == "--" {
 		return !stringTarget
 	}
-	if stringTarget {
-		return operator == "=" || operator == "'="
-	}
-	return operator != "'="
+	_, valid := contracts.AssignmentFor(operator).RequiresString(stringTarget)
+	return valid
+}
+
+func OperatorMatchesWithPolicy(operator string, declarations []MutationDeclaration, target string, policy pkpolicy.NamePolicy) bool {
+	return runtimeMutationOperatorMatchesWithPolicy(operator, declarations, target, policy)
 }
 
 func runtimeMutationCommand(kind RuntimeMutationKind) string {
@@ -363,26 +366,43 @@ func runtimeMutationCanonicalTargetWithPolicyAndSyntax(source string, policy pkp
 			return false
 		}
 	})
-	return result, ok
+	if !ok {
+		return "", false
+	}
+	return result, true
 }
 
 func runtimeMutationExactInteger(expression pksyntax.Ref) (int, bool) {
+	if !constantIntegerExpression(expression, 0) {
+		return 0, false
+	}
+	result, status := pksyntax.EvaluateConstant(expression, nil, pkpolicy.DefaultNamePolicy())
+	if status != pksyntax.ConstantKnown || result.Kind != value.IntegerValue || !result.Constant() {
+		return 0, false
+	}
+	return result.Min, true
+}
+
+func constantIntegerExpression(expression pksyntax.Ref, depth int) bool {
+	if !expression.Valid() || depth >= pksyntax.MaxExpressionDepth {
+		return false
+	}
 	node := expression.Node()
-	if node.Kind == pksyntax.Integer {
-		return node.Value, true
+	switch node.Kind {
+	case pksyntax.Integer:
+		return true
+	case pksyntax.Unary:
+		switch expression.Symbol() {
+		case "+", "-", "!", "~":
+			return constantIntegerExpression(expression.Child(node.Left), depth+1)
+		}
+	case pksyntax.Binary:
+		switch expression.Symbol() {
+		case "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>":
+			return constantIntegerExpression(expression.Child(node.Left), depth+1) && constantIntegerExpression(expression.Child(node.Right), depth+1)
+		}
 	}
-	operator := expression.Symbol()
-	if node.Kind != pksyntax.Unary || operator != "-" && operator != "+" {
-		return 0, false
-	}
-	value, ok := runtimeMutationExactInteger(expression.Child(node.Left))
-	if !ok || operator != "-" {
-		return value, ok
-	}
-	if value == -value && value != 0 {
-		return 0, false
-	}
-	return -value, true
+	return false
 }
 
 func runtimeMutationCanonicalClaimTargetWithPolicy(target string, policy pkpolicy.NamePolicy) string {
@@ -457,10 +477,14 @@ func runtimeMutationDeclarationWithPolicy(target string, declarations []Mutation
 		if !declarationOK || declarationName != targetName {
 			continue
 		}
+		if runtimeMutationLocalSizeDeclaration(targetName, declaration.Source) {
+			continue
+		}
 		info, declarationName, ok := runtimeMutationParseDeclaration(declaration.Source)
 		declarationName, declarationOK = policy.Normalize(pkpolicy.NameVariables, declarationName)
+		implicitZero := info.rank == 0 && target == rawTargetName+":0"
 		if !ok || !declarationOK || declarationName != targetName ||
-			indexes > 0 && indexes != info.rank {
+			indexes > 0 && indexes != info.rank && !implicitZero {
 			return runtimeMutationDeclarationInfo{}, false
 		}
 		if found {
@@ -469,6 +493,11 @@ func runtimeMutationDeclarationWithPolicy(target string, declarations []Mutation
 		result, found = info, true
 	}
 	return result, found
+}
+
+func runtimeMutationLocalSizeDeclaration(name, declaration string) bool {
+	command, _ := cfg.CommandWithPolicy(pksyntax.TrimSpace(declaration, pkpolicy.DefaultSyntaxPolicy()), pkpolicy.DefaultSyntaxPolicy())
+	return name == "LOCAL" && command == "#LOCALSIZE" || name == "LOCALS" && command == "#LOCALSSIZE"
 }
 
 func runtimeExactMutationTargetWithPolicy(target string, declarations []MutationDeclaration, policy pkpolicy.NamePolicy) (runtimeMutationDeclarationInfo, bool) {

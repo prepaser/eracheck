@@ -32,9 +32,11 @@ import (
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 	"github.com/prepaser/eracheck/internal/model"
 
+	pkform "github.com/prepaser/eracheck/internal/proofkernel/form"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/application"
 	pksummary "github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
@@ -58,7 +60,6 @@ type cfgAnalysis struct {
 	closedProfile       bool
 	engine              string
 	syntaxPolicy        pkpolicy.SyntaxPolicy
-	hooks               flowcfg.Hooks
 	authority           *runtimeFactLineageVerifier
 }
 
@@ -328,13 +329,6 @@ func (s *cfgStream) ConsumeDeclaration(line flowir.Statement) {
 func (s *cfgStream) BuildNode(sourceIndex int, line flowir.Statement) flowcfg.Node {
 	st := line.Statement()
 	uncertain := line.UncertainOperands()
-	if !uncertain {
-		if target, _, _, _, ok := typedFormCall(line, st.Command, s.consts); ok {
-			st.Target = target
-		} else if target, _, ok := typedFormGoto(line, s.consts); ok {
-			st.Target = target
-		}
-	}
 	var expression flowir.OperandIR
 	if !uncertain {
 		expression = line.CachedExpression()
@@ -395,11 +389,38 @@ func (s *cfgStream) BuildNode(sourceIndex int, line flowir.Statement) flowcfg.No
 		Constant: constant, ConstKnown: known, ForEmpty: forEmpty, ForKnown: forKnown,
 		UncertainOperands: uncertain,
 		Guarded:           guarded, ConditionTrue: -1, ProofFacts: proofFacts,
-		ConfigProof: configProof, OptionalTargetAbsent: floweval.OptionalStaticTargetAbsent(st, s.ClosedProfile, s.Available, s.NamePolicy),
+		ConfigProof:         configProof,
 		RawStringAssignment: rawStringAssignment,
 		StringMayAlias:      s.hasStringReference && s.StringAssignment(line),
 	}
-	node.OptionalTargetAbsent = node.OptionalTargetAbsent || flowcfg.OptionalMethodTargetAbsent(node, s.RuntimeProof)
+	if !uncertain {
+		if form, _, _, ok := line.CachedFormTarget(); ok && form.Complete && !form.Ambiguous && form.Operation != model.FormOperationNone {
+			resolver := pkform.Resolver{
+				Names: s.NamePolicy, Tokens: flowcfg.CfgNodeSyntaxPolicy(node),
+				RuntimeCall: func(name string, arity int) bool {
+					return s.RuntimeProof != nil && graph.CanFoldFormBuiltin(s.RuntimeProof.CfgAuthority, s.NamePolicy, flowcfg.CfgNodeSyntaxPolicy(node), s.RuntimeProof.Profile, name, arity)
+				},
+				IntegerCall: func(name string, args []int) (int, bool) {
+					if s.RuntimeProof == nil {
+						return 0, false
+					}
+					return graph.ConstantFormBuiltin(s.RuntimeProof.CfgAuthority, s.NamePolicy, flowcfg.CfgNodeSyntaxPolicy(node), s.RuntimeProof.Profile, name, args)
+				},
+				Variable: func(name string) (pkvalue.Value, bool) {
+					shape, _ := s.RuntimeProof.CertificateVariableShape(s.functionName, name)
+					return shape.ReadBinding()
+				},
+			}
+			binding := resolver.Resolve(st.Operands)
+			if form.Operation == model.FormOperationGoto {
+				node.FormLabel = &binding
+				node.Target = binding.Target
+			} else if binding.Exact() {
+				node.Target = binding.Target
+			}
+		}
+	}
+	node.OptionalTargetAbsent = floweval.OptionalStaticTargetAbsent(st, s.ClosedProfile, s.Available, s.NamePolicy) || flowcfg.OptionalMethodTargetAbsent(node, s.RuntimeProof)
 	return node
 }
 
@@ -776,6 +797,9 @@ func finishFunctionCFG(config cfgFinishConfig) {
 		functionName := flowvalue.StringConstant(config.displayName)
 		facts := make(flowvalue.Env)
 		facts["$CONTEXT:FUNCTION"] = functionName
+		if config.runtimeProof != nil && config.runtimeProof.Runtime.SystemNoTarget != model.TriDisabled {
+			facts["$CONTEXT:NO_IMPLICIT_TARGET"] = flowvalue.Constant(1)
+		}
 		for i, name := range config.function.ParamNames {
 			if i < len(config.function.ParamRefs) && config.function.ParamRefs[i] {
 				facts["$CONTEXT:HAS_REF"] = flowvalue.Constant(1)
@@ -807,7 +831,14 @@ func finishFunctionCFG(config cfgFinishConfig) {
 		)
 		finishFlow()
 	}
-	*config.calls = append(*config.calls, analysis.formCalls...)
+	// A statically bound target may need local evidence for its selector,
+	// but it already has a call edge in the project summary.
+	for _, call := range analysis.formCalls {
+		if index := analysis.authority.formNodeIndex(call.At); index >= 0 && analysis.nodes[index].TargetName() != "" {
+			continue
+		}
+		*config.calls = append(*config.calls, call)
+	}
 	finished := functionCFGResult{
 		analysis: analysis, at: config.at, displayName: config.displayName, functionName: config.name,
 		expression: config.expression, dimensions: config.dimensions, namedArrays: config.namedArrays,
@@ -1056,15 +1087,21 @@ func analyzeFunctionCFGWithOwnershipMeasured(config cfgAnalysisConfig) cfgAnalys
 		if changed {
 			dirtyOrdinary = nil
 		}
+		candidates := abstractFormCalls(
+			nodes, states, config.functionName, retained, formScratchArena(config.scratch), config.available, config.closedProfile,
+			verifier, formScratchContext(config.scratch),
+		)
 		var ordinaryChanged bool
-		skipContext.TerminalOutputs, ordinaryChanged = ordinaryTerminal.apply(config, verifier, skipDisplay, skipContext.TerminalOutputs, hooks, dirtyOrdinary, terminalCalls)
+		skipContext.TerminalOutputs, ordinaryChanged = ordinaryTerminal.apply(config, verifier, skipDisplay, skipContext.TerminalOutputs, dirtyOrdinary, terminalCalls)
 		changed = changed || ordinaryChanged
+		if !changed && refineFormJumps(config, verifier, terminalForms) {
+			valueSession, displaySession = nil, nil
+			ordinaryTerminal.dirty = nil
+			changed = true
+		}
 		if !changed {
 			hadFormCalls := len(formCalls) > 0
-			formCalls = abstractFormCalls(
-				nodes, states, config.functionName, retained, formScratchArena(config.scratch), config.available,
-				verifier, formScratchContext(config.scratch),
-			)
+			formCalls = candidates
 			if hadFormCalls || len(formCalls) > 0 {
 				resolved := functionInvocations(nodes, config.invocations, formCalls, config.effects, config.namePolicy)
 				nextCalls, nextReads := conditionalTerminalCalls(nodes, config.effects, resolved, config.runtimeProof)
@@ -1087,7 +1124,7 @@ func analyzeFunctionCFGWithOwnershipMeasured(config cfgAnalysisConfig) cfgAnalys
 				terminalCalls = nextCalls
 
 			}
-			if bindAbsentOptionalFormCalls(nodes, formCalls, verifier, config.closedProfile) {
+			if bindAbsentOptionalFormCalls(nodes, formCalls, verifier, config, terminalForms) {
 				changed = true
 			}
 			if applyDynamicNonReturningEdges(nodes, edges, formCalls, config.effects, terminalForms, config.namePolicy) {
@@ -1101,14 +1138,15 @@ func analyzeFunctionCFGWithOwnershipMeasured(config cfgAnalysisConfig) cfgAnalys
 		repropagate()
 		refineDisplay()
 	}
-	if current, ok := hooks.(*runtimeCFGHooks); ok && current != nil {
-		current.verifier.states = states
-	}
 	reachable := flowgraph.ReachableCFGNodes(edges)
 	for i := 0; i < states.Len(); i++ {
 		if !reachable[i] {
 			states.Clear(i)
 		}
+	}
+	if current, ok := hooks.(*runtimeCFGHooks); ok && current != nil {
+		current.verifier.states = states
+		current.recordDynamicCalls(verifier, config.functionName)
 	}
 	localInvocations := functionInvocations(nodes, config.invocations, formCalls, config.effects, config.namePolicy)
 	clear(verifier.lineage.facts[:])
@@ -1123,7 +1161,7 @@ func analyzeFunctionCFGWithOwnershipMeasured(config cfgAnalysisConfig) cfgAnalys
 		outcomes:       &ordinaryTerminal.outcomes,
 		terminalCalls:  terminalCalls,
 		canFallThrough: reachable[len(nodes)-1],
-		available:      config.available, closedProfile: config.closedProfile, engine: config.engine, syntaxPolicy: syntaxPolicy, hooks: hooks, authority: verifier,
+		available:      config.available, closedProfile: config.closedProfile, engine: config.engine, syntaxPolicy: syntaxPolicy, authority: verifier,
 	}
 }
 
@@ -1369,18 +1407,18 @@ func reportFunctionCFG(config cfgReportConfig) {
 		loadTimeReduction: r.LoadTimeReduction,
 		available:         analysis.available, closedProfile: analysis.closedProfile,
 		skipDisplay: guardSkip, uncertainInputGuard: uncertainInputGuard,
-		hooks:     analysis.hooks,
 		authority: analysis.authority, compoundTargetReads: compoundTargetReads,
 		outcomes:              analysis.outcomes,
 		reportedOrderedArrays: reportedOrderedArrays,
 	}.CheckConditions()
 	checkAbstractIndexes(abstractIndexCheckConfig{
-		outcomes: analysis.outcomes,
-		result:   r, nodes: nodes, edges: edges, states: states, dimensions: dimensions,
+		authority: analysis.authority,
+		outcomes:  analysis.outcomes,
+		result:    r, nodes: nodes, edges: edges, states: states, dimensions: dimensions,
 		runtimeProof: runtimeProof, initial: analysis.constants, effects: effects, invocations: invocations,
 		functionName: config.functionName, namePolicy: config.namePolicy, verifyReachable: verifyReachable,
-		available: analysis.available, closedProfile: analysis.closedProfile,
-		hooks: analysis.hooks, skipDisplay: guardSkip, reportedOrderedArrays: reportedOrderedArrays,
+		available:   analysis.available,
+		skipDisplay: guardSkip, reportedOrderedArrays: reportedOrderedArrays,
 	}, compoundTargetReads)
 	checkSkipDisplayInputs(r, nodes, guardSkip, guardUser, skipDisplayReached, analysis.engine, verifyReachable)
 	for _, nested := range nestedGateRegions {

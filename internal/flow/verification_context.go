@@ -16,7 +16,7 @@ func (p *projectIR) VerificationContext() *graph.Context {
 		return p.verificationContext
 	}
 	p.verificationContextReady = true
-	p.verificationContext = graph.NewContext(proofsource.CompileDeclarationSnapshot(flowcertificate.ProjectSourceReader{Sources: p.loadedSources, Runtime: p.runtime}, p.namePolicy))
+	p.verificationContext = graph.NewContext(proofsource.CompileDeclarationSnapshot(flowcertificate.ProjectSourceReader{Sources: p.loadedSources, Runtime: p.runtime, CustomBuiltins: p.options.Builtins}, p.namePolicy))
 	if p.runtimeProof != nil {
 		p.runtimeProof.Context = p.verificationContext
 		catalog := p.verificationContext.SourceCatalog()

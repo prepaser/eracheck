@@ -123,19 +123,11 @@ func sourceAssignmentParts(text string) (string, string, string, bool) {
 }
 
 func sourceWritesCounter(text, counter string, policies ...policy.NamePolicy) bool {
-	text = strings.TrimSpace(text)
 	names := policy.DefaultNamePolicy()
 	if len(policies) != 0 {
 		names = policies[0]
 	}
-	if len(text) < len(counter) || !names.Equal(policy.NameVariables, text[:len(counter)], counter) {
-		return false
-	}
-	rest := strings.TrimSpace(text[len(counter):])
-	if rest == "" || rest[0] == ':' || rest[0] == '(' || rest[0] == '[' {
-		return false
-	}
-	return strings.HasPrefix(rest, "=") || strings.HasPrefix(rest, "+=") || strings.HasPrefix(rest, "-=") || strings.HasPrefix(rest, "++") || strings.HasPrefix(rest, "--")
+	return syntax.AssignmentWritesName(text, counter, names, policy.DefaultSyntaxPolicy())
 }
 
 func sourceCounterAliasCommand(text string) bool {

@@ -3,12 +3,15 @@ package graph
 import (
 	"crypto/sha256"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
 
 	proofcfg "github.com/prepaser/eracheck/internal/proofkernel/cfg"
+	"github.com/prepaser/eracheck/internal/proofkernel/form"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
+	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	"github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
@@ -123,9 +126,40 @@ func BuildTopology(input TopologyInput) *CompiledCFG {
 		return index >= 0 && index < len(input.NodeNonReturning) && input.NodeNonReturning[index]
 	}
 	if input.Authority != nil {
+		resolver := input.Authority.FormResolver(input.FunctionIdentity, input.NamePolicy, input.SyntaxPolicy, input.Profile)
+		options.LabelVariable, options.IntegerCall, options.RuntimeCall = resolver.Variable, resolver.IntegerCall, resolver.RuntimeCall
 		options.FunctionAvailability = func(target string) (bool, bool) {
 			return input.Authority.ResolveFor(input.NamePolicy, target, input.SyntaxPolicy)
 		}
 	}
 	return wrapCompiledGraph(proofcfg.Build(input.Nodes, options))
+}
+
+func (a *CFGAuthority) FormResolver(identity string, names policy.NamePolicy, tokens policy.SyntaxPolicy, profile value.EngineProfile) form.Resolver {
+	resolver := form.Resolver{Names: names, Tokens: tokens}
+	if a != nil {
+		resolver.Variable = func(name string) (value.Value, bool) {
+			_, header, found := strings.Cut(identity, ":@")
+			if !found {
+				return value.Unknown(), false
+			}
+			owner, _, valid := syntax.SignatureHeader("@" + header)
+			shapes, ok := a.VariableShapes()
+			if !valid || !ok {
+				return value.Unknown(), false
+			}
+			shape, known := shapes.LookupAt(owner, name, identity)
+			if !known || !shape.ValidFor(owner, name, names.Revision(), tokens.Revision(), profile) {
+				return value.Unknown(), false
+			}
+			return shape.ReadBinding()
+		}
+		resolver.RuntimeCall = func(name string, arity int) bool {
+			return CanFoldFormBuiltin(a, names, tokens, profile, name, arity)
+		}
+		resolver.IntegerCall = func(name string, args []int) (int, bool) {
+			return ConstantFormBuiltin(a, names, tokens, profile, name, args)
+		}
+	}
+	return resolver
 }

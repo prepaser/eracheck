@@ -48,7 +48,7 @@ func regionPredicateValidNode(expr syntax.Ref, gate ReturnRegionsGate, counter s
 		right, rightCall := regionPredicateValidNode(expr.Child(n.Right), gate, counter)
 		return left && right, leftCall || rightCall
 	}
-	if expr.Symbol() != "==" && expr.Symbol() != "!=" && expr.Symbol() != "<>" && expr.Symbol() != "<" && expr.Symbol() != "<=" && expr.Symbol() != ">" && expr.Symbol() != ">=" {
+	if expr.Symbol() != "==" && expr.Symbol() != "!=" && expr.Symbol() != "<" && expr.Symbol() != "<=" && expr.Symbol() != ">" && expr.Symbol() != ">=" {
 		return false, false
 	}
 	call, literal := expr.Child(n.Left), expr.Child(n.Right)
@@ -71,7 +71,7 @@ func regionPredicateValidNode(expr syntax.Ref, gate ReturnRegionsGate, counter s
 	if !ok || value.Kind != val.StringValue && !value.Constant() {
 		return false, false
 	}
-	return ((operator == "==" || operator == "!=" || operator == "<>") && value.Kind == val.StringValue || value.Kind == val.IntegerValue), true
+	return ((operator == "==" || operator == "!=") && value.Kind == val.StringValue || value.Kind == val.IntegerValue), true
 }
 
 func regionPredicateOffset(expr syntax.Ref, gate ReturnRegionsGate, counter string) (int, bool) {
@@ -251,18 +251,14 @@ func regionPredicateValue(expr syntax.Ref, value val.Value) (bool, bool) {
 		return left || right, lok && rok
 	}
 	literal := expr.Child(n.Right)
-	operator := expr.Symbol()
+	op := expr.Symbol()
 	if literal.Node().Kind == syntax.Call {
 		literal = expr.Child(n.Left)
-		operator = invertReturnRegionRelation(operator)
+		op = invertReturnRegionRelation(op)
 	}
 	other, ok := regionConstant(literal)
 	if !ok || value.Kind != other.Kind {
 		return false, false
-	}
-	op := operator
-	if op == "<>" {
-		op = "!="
 	}
 	if op != "==" && op != "!=" && value.Kind != val.IntegerValue || value.Kind == val.IntegerValue && other.Kind != val.IntegerValue {
 		return false, false

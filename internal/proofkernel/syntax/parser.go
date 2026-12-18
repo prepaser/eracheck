@@ -1,6 +1,9 @@
 package syntax
 
-import "github.com/prepaser/eracheck/internal/proofkernel/policy"
+import (
+	"github.com/prepaser/eracheck/internal/proofkernel/policy"
+	"github.com/prepaser/eracheck/internal/runtimelex"
+)
 
 type expressionParser struct {
 	arena        *Arena
@@ -57,15 +60,15 @@ func (p *expressionParser) conditional() (ID, bool) {
 }
 
 func (p *expressionParser) logical() (ID, bool) {
-	return p.binary(p.bitwise, "&&", "||", "^^", "!&", "!|")
+	return p.binary(p.bitwise, runtimelex.Logical)
 }
 
-func (p *expressionParser) bitwise() (ID, bool)    { return p.binary(p.equality, "&", "|", "^") }
-func (p *expressionParser) equality() (ID, bool)   { return p.binary(p.relational, "==", "!=", "<>") }
-func (p *expressionParser) relational() (ID, bool) { return p.binary(p.shift, "<", "<=", ">", ">=") }
-func (p *expressionParser) shift() (ID, bool)      { return p.binary(p.add, "<<", ">>") }
-func (p *expressionParser) add() (ID, bool)        { return p.binary(p.multiply, "+", "-") }
-func (p *expressionParser) multiply() (ID, bool)   { return p.binary(p.unary, "*", "/", "%") }
+func (p *expressionParser) bitwise() (ID, bool)    { return p.binary(p.equality, runtimelex.Bitwise) }
+func (p *expressionParser) equality() (ID, bool)   { return p.binary(p.relational, runtimelex.Equality) }
+func (p *expressionParser) relational() (ID, bool) { return p.binary(p.shift, runtimelex.Relational) }
+func (p *expressionParser) shift() (ID, bool)      { return p.binary(p.add, runtimelex.Shift) }
+func (p *expressionParser) add() (ID, bool)        { return p.binary(p.multiply, runtimelex.Additive) }
+func (p *expressionParser) multiply() (ID, bool)   { return p.binary(p.unary, runtimelex.Multiplicative) }
 func (p *expressionParser) unary() (ID, bool)      { return p.unaryMode(true, true) }
 
 func (p *expressionParser) unaryMode(allowArray, allowPostfix bool) (ID, bool) {
@@ -220,11 +223,11 @@ func (p *expressionParser) unaryCall(token string) (ID, bool) {
 	}
 }
 
-func (p *expressionParser) binary(next func() (ID, bool), operators ...string) (ID, bool) {
+func (p *expressionParser) binary(next func() (ID, bool), precedence runtimelex.Precedence) (ID, bool) {
 	left, ok := next()
 	for {
 		operator, exists := p.tokens.peek()
-		if !exists || !hasOperator(operators, operator) {
+		if !exists || runtimelex.BinaryPrecedence(operator) != precedence {
 			return left, ok
 		}
 		p.tokens.pop()
@@ -233,13 +236,4 @@ func (p *expressionParser) binary(next func() (ID, bool), operators ...string) (
 		left, addOK = p.appendNode(Node{Kind: Binary, Symbol: p.arena.intern(operator), Left: left, Right: right}, left, right)
 		ok = ok && rightOK && addOK
 	}
-}
-
-func hasOperator(operators []string, want string) bool {
-	for _, operator := range operators {
-		if operator == want {
-			return true
-		}
-	}
-	return false
 }

@@ -317,3 +317,25 @@ func literalFormBindingForTest(source, target string) *evidence.FormTargetBindin
 		},
 	)
 }
+
+func TestSummarySourceOperandPartsFormattedStrings(t *testing.T) {
+	for _, test := range []struct {
+		source string
+		want   []string
+	}{
+		{`@"{STRLEN("a,b")}", 3`, []string{`@"{STRLEN("a,b")}"`, ` 3`}},
+		{`@"%TEXTR("a,b/c")%",`, []string{`@"%TEXTR("a,b/c")%"`, ""}},
+		{"", []string{""}},
+	} {
+		got := summarySourceOperandParts(test.source)
+		if len(got) != len(test.want) {
+			t.Fatalf("%q: got %q want %q", test.source, got, test.want)
+		}
+		for i := range got {
+			if got[i] != test.want[i] {
+				t.Errorf("%q: got %q want %q", test.source, got, test.want)
+				break
+			}
+		}
+	}
+}

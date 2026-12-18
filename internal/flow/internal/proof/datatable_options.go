@@ -156,7 +156,7 @@ func (c abstractCheckContext) dataTableOptionsExecution(at int, node flowcfg.Nod
 	if len(operands) > 2 {
 		operands = operands[:2]
 	}
-	if result := c.evaluateOperands(at, node, operands, state, false); result.Failed() {
+	if result := c.evaluateOperands(at, node, operands, state, skipArrayReads); result.Failed() {
 		return domainOutcome{Outcome: result}
 	}
 	failure := c.dataTableOptionsFailureWithArguments(at, node, state, arguments)
@@ -396,7 +396,7 @@ func (c abstractCheckContext) dataTableOptionsFailureWithArguments(at int, node 
 		if pkexpr.HasLiteralZeroDivision(c.printOperandCertificate(node, operand, sequential)) {
 			return dataTableOptionsFailure{operand: operand, reached: 3 + index}
 		}
-		if c.evaluateOperands(at, node, []flowir.OperandIR{operand}, sequential, false).Failed() {
+		if c.evaluateOperands(at, node, []flowir.OperandIR{operand}, sequential, skipArrayReads).Failed() {
 			return dataTableOptionsFailure{operand: operand, reached: 3 + index}
 		}
 		if index+1 < len(defaults) {

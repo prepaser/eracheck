@@ -1,13 +1,19 @@
 package lineage
 
 import (
+	"fmt"
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
+	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
+	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
+	"github.com/prepaser/eracheck/internal/proofkernel/storage"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/application"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func OptionalStringActualInner(source string, names NamePolicy, syntax SyntaxPolicy) (string, bool) {
@@ -32,7 +38,7 @@ func OptionalLiteralStringActual(source string, names NamePolicy, syntax SyntaxP
 	return parsed && ref.Kind() == pksyntax.String
 }
 
-func CertifiesAbsentOptionalCallPreserves(source string, authority *CFGAuthority, policy NamePolicy, syntax SyntaxPolicy, profile EngineProfile, functionIdentity string, shapes []proofsource.VariableShapeCapability) bool {
+func CertifiesAbsentOptionalCallPreserves(source string, authority *CFGAuthority, policy NamePolicy, syntax SyntaxPolicy, profile EngineProfile) bool {
 	command, operands := sourceCommandWithPolicy(source, syntax)
 	if command != "TRYCALL" && command != "TRYCCALL" && command != "TRYCALLF" && command != "TRYJUMP" && command != "TRYCJUMP" || authority == nil || !authority.Valid() ||
 		authority.PolicyRevision() != policy.Revision() || !authority.SyntaxMatches(syntax) {
@@ -43,13 +49,10 @@ func CertifiesAbsentOptionalCallPreserves(source string, authority *CFGAuthority
 	if target == "" || !strings.HasPrefix(operands, target) {
 		return false
 	}
-	if !optionalTargetMissing(authority, target, command, profile, policy, syntax, operands[len(target):]) {
-		return false
-	}
-	return absentOptionalActualsPreserve(operands[len(target):], authority, policy, syntax, profile, functionIdentity, shapes)
+	return optionalTargetMissing(authority, target, command, profile, policy, syntax, operands[len(target):])
 }
 
-func CertifiesAbsentOptionalFormCallPreserves(source string, authority *CFGAuthority, policy NamePolicy, syntax SyntaxPolicy, profile EngineProfile, target string, proof *application.FormTargetProof, sourceHash [32]byte, node int, functionIdentity string, shapes []proofsource.VariableShapeCapability) bool {
+func CertifiesAbsentOptionalFormCallPreserves(source string, authority *CFGAuthority, policy NamePolicy, syntax SyntaxPolicy, profile EngineProfile, target string, proof *application.FormTargetProof, sourceHash [32]byte, node int, functionIdentity string, slots map[string]pkexpr.SystemSlotProof) bool {
 	command, operands := sourceCommandWithPolicy(source, syntax)
 	if command != "TRYCALLFORM" && command != "TRYCCALLFORM" && command != "TRYCALLFORMF" && command != "TRYJUMPFORM" && command != "TRYCJUMPFORM" || authority == nil || !authority.Valid() ||
 		authority.PolicyRevision() != policy.Revision() || !authority.SyntaxMatches(syntax) || proof == nil || proof.FunctionIdentity() != functionIdentity ||
@@ -60,12 +63,8 @@ func CertifiesAbsentOptionalFormCallPreserves(source string, authority *CFGAutho
 	if form == "" || !strings.HasPrefix(operands, form) {
 		return false
 	}
-	if strings.ContainsAny(form, "{}%") {
-		if len(form) < 3 || form[0] != '%' || form[len(form)-1] != '%' || !withSourceExpressionNamePolicy(form[1:len(form)-1], policy, syntax, func(ref summaryExprRef) bool {
-			return ref.node().kind == sourceIdentifier
-		}) {
-			return false
-		}
+	if !absentFormTargetSafe(source, form, authority, policy, syntax, profile, functionIdentity, proof.Facts, slots) {
+		return false
 	}
 	if !optionalTargetMissing(authority, target, command, profile, policy, syntax, operands[len(form):]) {
 		return false
@@ -76,7 +75,217 @@ func CertifiesAbsentOptionalFormCallPreserves(source string, authority *CFGAutho
 			return false
 		}
 	}
-	return absentOptionalActualsPreserve(operands[len(form):], authority, policy, syntax, profile, functionIdentity, shapes)
+	return true
+}
+
+func absentFormTargetSafe(source, form string, authority *CFGAuthority, names NamePolicy, syntax SyntaxPolicy, profile EngineProfile, identity string, facts []application.FormFact, slots map[string]pkexpr.SystemSlotProof) bool {
+	parts, end, valid := runtimelex.ParseFormTarget(form)
+	if !valid || end != len(form) {
+		return false
+	}
+	dynamic := false
+	for _, part := range parts {
+		if part.Kind != runtimelex.FormLiteral {
+			dynamic = true
+			break
+		}
+	}
+	if !dynamic {
+		return true
+	}
+	owner, ok := application.CallSiteFunctionOwner(identity, names)
+	if !ok || authority.Catalog() == nil || authority.Catalog().SourceIndex() == nil {
+		return false
+	}
+	shapes, ok := authority.VariableShapes()
+	if !ok {
+		return false
+	}
+	known := make(map[string]pkvalue.Value, len(facts))
+	for _, fact := range facts {
+		if fact.Present {
+			known[fact.Name] = fact.Value
+		}
+	}
+	slotInBounds := func(name string, index int) bool {
+		slot, found := slots[name]
+		if !found {
+			return false
+		}
+		statement := slot.Statement()
+		current, valid := engine.CurrentStatementSource(authority, owner, identity, uint64(statement))
+		if !valid || current != source {
+			return false
+		}
+		return slot.MatchesIndex(evidence.SystemSlotProofInput{
+			Name: name, Owner: owner, Identity: identity, StorageIdentity: slot.StorageIdentity(), SourceDigest: authority.SourceDigest(),
+			StatementDigest: evidence.DigestText(source), NameRevision: names.Revision(), SyntaxRevision: syntax.Revision(),
+			Statement: statement, Profile: uint8(profile),
+		}, index)
+	}
+	var resolve func(pksyntax.Ref) (pkvalue.Value, bool)
+	resolve = func(ref pksyntax.Ref) (pkvalue.Value, bool) {
+		name, valid := storage.ScopedName(names, ref.Symbol(), owner)
+		if !valid || name == "" {
+			return pkvalue.Unknown(), false
+		}
+		switch ref.Kind() {
+		case pksyntax.Identifier:
+			if name == "RAND" {
+				return pkvalue.Unknown(), false
+			}
+			if name == "__FUNCTION__" {
+				if _, shadowed := known[name]; !shadowed {
+					v, found := known["$CONTEXT:FUNCTION_VARIABLE"]
+					return v, found
+				}
+			}
+			base, _, qualified := storage.SplitQualifiedName(name)
+			if !qualified {
+				base = name
+			}
+			if spec, system := contracts.SystemVariable(base); system {
+				if spec.Storage == contracts.VariableCharacter || spec.Rank != 0 && !slotInBounds(name, 0) {
+					return pkvalue.Unknown(), false
+				}
+			} else if shape, found := shapes.LookupAt(owner, name, identity); qualified || !found || !shape.IsOrdinaryRankOne() {
+				return pkvalue.Unknown(), false
+			}
+			v, found := known[name]
+			return v, found
+		case pksyntax.Array:
+			if ref.Node().Count == 0 {
+				return pkvalue.Unknown(), false
+			}
+			indexes := make([]int, int(ref.Node().Count))
+			for i := range indexes {
+				index := pksyntax.EvaluateResolved(ref.Arg(i), resolve)
+				if index.State != pksyntax.ConstantKnown || !index.Value.Constant() || index.Value.Min < 0 {
+					return pkvalue.Unknown(), false
+				}
+				indexes[i] = index.Value.Min
+			}
+			if !(len(indexes) == 1 && slotInBounds(name, indexes[0])) && !absentFormArrayIndexInBounds(authority, owner, name, identity, indexes, shapes) {
+				return pkvalue.Unknown(), false
+			}
+			v, found := known[storage.ArrayFact(name, indexes)]
+			if !found && len(indexes) == 1 && indexes[0] == 0 {
+				v, found = known[name]
+			}
+			return v, found
+		}
+		return pkvalue.Unknown(), false
+	}
+	var safeExpr func(pksyntax.Ref) bool
+	safeExpr = func(ref pksyntax.Ref) bool {
+		if !ref.Valid() {
+			return false
+		}
+		node := ref.Node()
+		switch ref.Kind() {
+		case pksyntax.Integer, pksyntax.String:
+			return true
+		case pksyntax.Identifier:
+			_, valid := resolve(ref)
+			return valid
+		case pksyntax.Array:
+			if node.Count == 0 {
+				return false
+			}
+			for i := range int(node.Count) {
+				if !safeExpr(ref.Arg(i)) {
+					return false
+				}
+			}
+			_, valid := resolve(ref)
+			return valid
+		case pksyntax.Unary:
+			switch ref.Symbol() {
+			case "+", "-", "!", "~":
+				return safeExpr(ref.Child(node.Left)) && pksyntax.EvaluateResolved(ref, resolve).State == pksyntax.ConstantKnown
+			}
+		case pksyntax.Binary:
+			return safeExpr(ref.Child(node.Left)) && safeExpr(ref.Child(node.Right)) && pksyntax.EvaluateResolved(ref, resolve).State == pksyntax.ConstantKnown
+		case pksyntax.Conditional:
+			return safeExpr(ref.Child(node.Left)) && safeExpr(ref.Child(node.Right)) && safeExpr(ref.Child(node.Third)) && pksyntax.EvaluateResolved(ref, resolve).State == pksyntax.ConstantKnown
+		}
+		return false
+	}
+	checkExpression := func(text string) (pksyntax.Ref, bool) {
+		if strings.Contains(text, `@"`) {
+			return pksyntax.Ref{}, false
+		}
+		ref, valid := pksyntax.Parse(pksyntax.NewArena(), text, names, syntax)
+		return ref, valid && safeExpr(ref)
+	}
+	var checkParts func([]runtimelex.FormPart) bool
+	checkParts = func(parts []runtimelex.FormPart) bool {
+		for _, part := range parts {
+			switch part.Kind {
+			case runtimelex.FormLiteral:
+			case runtimelex.FormNumeric, runtimelex.FormString:
+				args, valid := pksyntax.SplitTopLevel(part.Text)
+				if !valid || len(args) == 0 {
+					return false
+				}
+				for _, arg := range args {
+					if _, ok := checkExpression(arg); !ok {
+						return false
+					}
+				}
+			case runtimelex.FormConditional:
+				ref, valid := checkExpression(part.Text)
+				if !valid || part.Choice == nil {
+					return false
+				}
+				test := pksyntax.EvaluateResolved(ref, resolve)
+				if test.State != pksyntax.ConstantKnown || !test.Value.Constant() {
+					return false
+				}
+				branch := part.Choice.Yes
+				if test.Value.Min == 0 {
+					branch = part.Choice.No
+				}
+				if !checkParts(branch) {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+		return true
+	}
+	return checkParts(parts)
+}
+
+func absentFormArrayIndexInBounds(authority *CFGAuthority, owner, name, identity string, indexes []int, shapes *proofsource.VariableShapeIndex) bool {
+	if _, ok := shapes.LookupAt(owner, name, identity); !ok {
+		return false
+	}
+	source := authority.Catalog().SourceIndex()
+	declarations := source.Declarations(proofsource.DeclarationArray, owner, name)
+	if len(declarations) == 0 {
+		declarations = source.Declarations(proofsource.DeclarationArray, "", name)
+	}
+	count := 0
+	valid := false
+	for _, declaration := range declarations {
+		if declaration.Scope != "" {
+			prefix := fmt.Sprintf("%s:%d:", declaration.File, declaration.OwnerSourceLine)
+			if !strings.HasPrefix(identity, prefix) || proofsource.TextDigest(strings.TrimPrefix(identity, prefix)) != declaration.OwnerDigest {
+				continue
+			}
+		}
+		count++
+		valid = !declaration.Ambiguous && !declaration.CharacterData && len(declaration.Dimensions) == len(indexes)
+		for axis, index := range indexes {
+			if !valid || index < 0 || index >= declaration.Dimensions[axis] {
+				valid = false
+				break
+			}
+		}
+	}
+	return count == 1 && valid
 }
 
 func optionalTargetMissing(authority *CFGAuthority, target, command string, profile EngineProfile, policy NamePolicy, syntax SyntaxPolicy, actualSource string) bool {
@@ -117,53 +326,4 @@ func optionalTargetMissing(authority *CFGAuthority, target, command string, prof
 		}
 	}
 	return false
-}
-
-func absentOptionalActualsPreserve(actualSource string, authority *CFGAuthority, policy NamePolicy, syntax SyntaxPolicy, profile EngineProfile, functionIdentity string, shapes []proofsource.VariableShapeCapability) bool {
-	owner, valid := application.CallSiteFunctionOwner(functionIdentity, policy)
-	if !valid || authority.Catalog() == nil || authority.Catalog().SourceIndex() == nil {
-		return false
-	}
-	shapeFor := func(name string, numeric, writable bool) bool {
-		for _, shape := range shapes {
-			if shape.CatalogDigest() != authority.Catalog().SourceIndex().SourceDigest() || shape.FunctionIdentity() != "" && shape.FunctionIdentity() != functionIdentity ||
-				!shape.ValidFor(owner, name, policy.Revision(), syntax.Revision(), profile) || writable && shape.IsConstant() {
-				continue
-			}
-			return shape.IsNumericScalar() || !numeric && shape.IsStringScalar()
-		}
-		return false
-	}
-	actuals, ok := engine.CallSiteActualParts(actualSource)
-	if !ok {
-		return false
-	}
-	for _, actual := range actuals {
-		if inner, ok := OptionalStringActualInner(actual, policy, syntax); ok {
-			present, known := authority.FunctionAvailability().Resolve(NameFunctions, "TOSTR")
-			if !known || present {
-				return false
-			}
-			actual = inner
-		}
-		if !withSourceExpressionNamePolicy(actual, policy, syntax, func(ref summaryExprRef) bool {
-			root := ref.node()
-			switch root.kind {
-			case sourceInteger, sourceString:
-				return !strings.Contains(actual, `@"`)
-			case sourceIdentifier:
-				return shapeFor(ref.symbol(), false, false)
-			case sourceUnary:
-				target := ref.child(root.left)
-				return target.valid() && target.node().kind == sourceIdentifier && shapeFor(target.symbol(), true, true) && (ref.symbol() == "++" || ref.symbol() == "--" || ref.symbol() == "++post" || ref.symbol() == "--post")
-			case sourceBinary:
-				left, right := ref.child(root.left), ref.child(root.right)
-				return ref.symbol() == "/" && left.valid() && right.valid() && left.node().kind == sourceInteger && right.node().kind == sourceIdentifier && shapeFor(right.symbol(), true, false)
-			}
-			return false
-		}) {
-			return false
-		}
-	}
-	return true
 }

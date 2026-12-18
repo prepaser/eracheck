@@ -235,3 +235,29 @@ func TestForCounterLineageRejectsIncompleteFunctionScope(t *testing.T) {
 		t.Fatal("function scope omission was accepted")
 	}
 }
+
+func TestForCounterLineageRejectsCompoundWrites(t *testing.T) {
+	for _, source := range []string{
+		"USER_I *= 2", "USER_I /= 2", "USER_I %= 2",
+		"USER_I &= 1", "USER_I |= 1", "USER_I ^= 1",
+		"USER_I <<= 1", "USER_I >>= 1", "++USER_I", "--USER_I",
+		"USER_I:0 = 1", "USER_X = ++USER_I",
+	} {
+		if CertifiesForCounterLineage(counterLineageWitness(source)) {
+			t.Errorf("counter mutation accepted: %q", source)
+		}
+	}
+}
+
+func TestForCounterSourceWriteDetection(t *testing.T) {
+	for _, source := range []string{
+		"USER_I *= 2", "USER_I /= 2", "USER_I %= 2",
+		"USER_I &= 1", "USER_I |= 1", "USER_I ^= 1",
+		"USER_I <<= 1", "USER_I >>= 1", "++USER_I", "--USER_I",
+		"USER_I:0 = 1",
+	} {
+		if !sourceWritesCounter(source, "USER_I") {
+			t.Errorf("counter mutation missed: %q", source)
+		}
+	}
+}

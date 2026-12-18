@@ -74,12 +74,7 @@ func debugOnlyCommand(command string) bool {
 	return false
 }
 
-func rawAssignment(line string) bool {
-	eq := assignmentEqual(line)
-	return eq >= 0 && !strings.HasSuffix(strings.TrimSpace(line[:eq]), "'")
-}
-
-func evaluatedExpressionSyntaxInvalid(statement model.Statement, request Request, policy model.SyntaxPolicy) bool {
+func evaluatedExpressionSyntaxInvalid(statement model.Statement, assignment model.AssignmentParts, request Request, policy model.SyntaxPolicy) bool {
 	expressionPolicy, known := request.ExpressionPolicies[statement.Command]
 	if !known && statement.Command != "FOR" && statement.Command != "CASE" {
 		return false
@@ -93,7 +88,7 @@ func evaluatedExpressionSyntaxInvalid(statement model.Statement, request Request
 	if operation, _ := formOperation(statement.Command); operation != model.FormOperationNone {
 		return false
 	}
-	spans := evaluatedOperandSpansWithSyntaxPolicy(statement, expressionPolicy, true, request.Debug, policy)
+	spans := evaluatedOperandSpansWithAssignment(statement, expressionPolicy, true, request.Debug, policy, assignment)
 	if statement.Command == "FOR" {
 		if len(spans) > 0 {
 			spans = spans[1:]
@@ -147,28 +142,8 @@ func printStringExpressionCommand(command string) bool {
 }
 
 func assignmentEqual(source string) int {
-	quoted, escaped := false, false
-	for i := 0; i < len(source); i++ {
-		if quoted {
-			switch {
-			case escaped:
-				escaped = false
-			case source[i] == '\\':
-				escaped = true
-			case source[i] == '"':
-				quoted = false
-			}
-			continue
-		}
-		if source[i] == '"' {
-			quoted = true
-			continue
-		}
-		if source[i] != '=' || i+1 < len(source) && source[i+1] == '=' ||
-			i > 0 && strings.ContainsRune("=!<>", rune(source[i-1])) {
-			continue
-		}
-		return i
+	if parts, ok := model.ParseAssignmentParts(source, model.DefaultSyntaxPolicy()); ok {
+		return parts.Equal
 	}
 	return -1
 }

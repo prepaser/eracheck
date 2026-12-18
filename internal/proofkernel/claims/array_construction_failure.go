@@ -1,6 +1,7 @@
 package claims
 
 import (
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/expr"
 	"github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
@@ -99,8 +100,7 @@ func certifiedArrayTargetSource(target ExprCertificate, statement uint32, owner 
 		if !ok || syntax.TrimSpace(left, target.SyntaxPolicy) != syntax.TrimSpace(target.Source, target.SyntaxPolicy) {
 			return "", "", false
 		}
-		switch operator {
-		case "=", "'=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "++", "--":
+		if contracts.AssignmentFor(operator).Valid || operator == "++" || operator == "--" {
 			return right, operator, true
 		}
 		return "", "", false

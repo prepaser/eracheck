@@ -424,7 +424,7 @@ func Analyze(request Request) (Result, error) {
 		Runtime: request.Runtime, SourceOrderAmbiguous: discovery.orderAmbiguous, RepeatedSources: discovery.repeatedSources, Debug: request.Debug, RenameTable: rename, CSVNameTables: csvNames, ERDNameTables: erdNames,
 		Lazy: loadLazyManifestWithTracker(request.Root, request.Engine, model.NamePolicyForRuntime(request.Runtime), model.NamePolicyForRuntime(request.Runtime).Match(model.NameFunctions), true, request.Encoding, encodingAmbiguities), AutoConvertArguments: autoConvert,
 		AllowOmittedArguments: allowOmitted, VariableSizes: variableSizes, Aliases: aliases, UserTableSources: erdReader.userTableSources, UserTableSourcesUnknown: erdReader.userTableUnknown,
-		VariableSizeFacts: model.VariableSizeFacts{Bounds: bounds, Forbidden: forbidden, Unknown: unknownVariableSizes},
+		VariableSizeFacts: model.VariableSizeFacts{Bounds: bounds, Forbidden: forbidden, Unknown: unknownVariableSizes, Ambiguous: maps.Clone(csvReader.ambiguousVariableSizes)},
 		SPCharacters:      runtimeFacts.spCharacters, SearchSubdirectories: runtimeFacts.searchSubdirectories,
 		CharacterTemplates: characterTemplates, CharacterCatalog: characterCatalog, GameBaseDefaultChara: gameBaseDefaultChara,
 	})

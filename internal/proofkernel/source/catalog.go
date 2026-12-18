@@ -49,11 +49,6 @@ type Header struct {
 	Ambiguous bool
 }
 
-type headerParser interface {
-	Header(line Line, index int) (Header, bool)
-	RequiresID(line Line) bool
-}
-
 type DeclarationKind uint8
 
 const (
@@ -113,16 +108,12 @@ type declarationKey struct {
 func Compile(reader Reader, namePolicy pkpolicy.NamePolicy) *Catalog {
 	policyRevision := namePolicy.Revision()
 	policy := namePolicy.Effective()
-	return compile(reader, policyRevision, sourceParser{policy: policy}, func(file File) []Declaration {
-		return sourceDeclarationsWithPolicy(file, policy)
-	})
-}
-
-func compile(reader Reader, policyRevision string, parser headerParser, declarations func(File) []Declaration) *Catalog {
-	if reader == nil || reader.FileCount() == 0 || parser == nil {
+	if reader == nil || reader.FileCount() == 0 {
 		return nil
 	}
+	parser := sourceParser{policy: policy}
 	binarySave, spCharacters, opaque := binarySaveMode(reader), spCharactersMode(reader), functionNamesOpaque(reader)
+	builtins := builtinOverridesKey(reader)
 	catalog := &Catalog{
 		policyRevision: policyRevision,
 		files:          make([]File, reader.FileCount()),
@@ -174,24 +165,28 @@ func compile(reader Reader, policyRevision string, parser headerParser, declarat
 				catalog.incomplete = true
 			}
 		}
-		if declarations != nil {
-			for _, declaration := range declarations(file) {
-				declaration = cloneDeclaration(declaration)
-				declaration.File = identity
-				file.Declarations = append(file.Declarations, declaration)
-				key := declarationKey{kind: declaration.Kind, scope: declaration.Scope, name: declaration.Name}
-				catalog.declarations[key] = append(catalog.declarations[key], declaration)
-			}
-		}
 		file.HeaderDigest = digestHeaders(file.Headers)
 		file.SourceDigest = digestLines(identity, lines)
 		catalog.files[index] = file
 		identities[index], headerDigests[index], sourceDigests[index] = identity, file.HeaderDigest, file.SourceDigest
 	}
-	if binarySaveMode(reader) != binarySave || spCharactersMode(reader) != spCharacters || functionNamesOpaque(reader) != opaque {
+	// A later file can shadow a builtin used in an earlier initializer.
+	resolve := catalog.constantBuiltin(reader, policy)
+	globals := collectGlobalConstants(catalog.files, policy, resolve)
+	for i := range catalog.files {
+		file := &catalog.files[i]
+		for _, declaration := range sourceDeclarationsWithPolicy(*file, policy, resolve, globals.lookup) {
+			declaration = cloneDeclaration(declaration)
+			declaration.File = file.Identity
+			file.Declarations = append(file.Declarations, declaration)
+			key := declarationKey{kind: declaration.Kind, scope: declaration.Scope, name: declaration.Name}
+			catalog.declarations[key] = append(catalog.declarations[key], declaration)
+		}
+	}
+	if binarySaveMode(reader) != binarySave || spCharactersMode(reader) != spCharacters || functionNamesOpaque(reader) != opaque || builtinOverridesKey(reader) != builtins {
 		return nil
 	}
-	context := []string{policyRevision, strconv.Itoa(int(binarySave)), strconv.Itoa(int(spCharacters)), strconv.FormatBool(opaque)}
+	context := []string{policyRevision, strconv.Itoa(int(binarySave)), strconv.Itoa(int(spCharacters)), strconv.FormatBool(opaque), builtins}
 	catalog.digest = digestCatalog(identities, headerDigests, context...)
 	catalog.sourceDigest = digestCatalog(identities, sourceDigests, context...)
 	return catalog

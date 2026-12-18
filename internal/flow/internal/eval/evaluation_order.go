@@ -949,7 +949,7 @@ func SelfComparisonTruth(arena *flowir.Arena, node model.ExprNode, reader flowst
 	switch arena.SymbolValue(node.Symbol()) {
 	case "==", "<=", ">=":
 		return true, true
-	case "!=", "<>", "<", ">":
+	case "!=", "<", ">":
 		return false, true
 	}
 	return false, false

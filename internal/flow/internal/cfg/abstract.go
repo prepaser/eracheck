@@ -276,7 +276,7 @@ func propagateAbstractCFGMapEdge(
 			copy = context.stateScratch.AcquireMapState(current)
 			current = copy.State()
 		}
-		changed := joinWidenEnvInPlace(widening, next, current, candidate)
+		changed := joinWidenEnvInPlace(widening, next, current, candidate, context.namePolicy)
 		if record {
 			if changed {
 				recordMapState(context.journal, in, next, in[next], copy)
@@ -460,7 +460,7 @@ func storeAbstractCFGMapEdge(
 	}
 	preserveMapFacts(context, edge.at, context.nodes[edge.at], floweval.MapTransferAccess(in[edge.at], context.namePolicy, context.authority), floweval.MapTransferAccess(edge.candidate, context.namePolicy, context.authority))
 	if in[edge.next] != nil {
-		if !joinWidenEnvInPlace(widening, edge.next, in[edge.next], edge.candidate) {
+		if !joinWidenEnvInPlace(widening, edge.next, in[edge.next], edge.candidate, context.namePolicy) {
 			return nil, false
 		}
 		return in[edge.next], true
@@ -479,6 +479,7 @@ func joinWidenEnvInPlace(
 	widening *FactWideningTracker,
 	node int,
 	current, candidate flowvalue.Env,
+	policy pkpolicy.NamePolicy,
 ) bool {
 	changed := false
 	for name, value := range current {
@@ -486,6 +487,9 @@ func joinWidenEnvInPlace(
 			continue
 		}
 		next, ok := candidate[name]
+		if !ok {
+			next, ok = flowstate.MatchingWriteAlias(floweval.MapStateView{Values: candidate, NamePolicy: policy}, name, value)
+		}
 		if !ok {
 			delete(current, name)
 			changed = true

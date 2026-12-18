@@ -102,6 +102,12 @@ func runtimeSelectorBindingUseWithPolicy(source, selector string, value int, fac
 		if _, literal := runtimeFactLiteral(right); !literal {
 			return false
 		}
+		if selector == "TARGET" {
+			base, valid := policy.Normalize(NameVariables, strings.TrimSpace(left))
+			if contract, known := summarySystemVariableWithPolicy(base, policy); valid && known && contract.storage == systemVariableCharacter && contract.rank == 0 {
+				return contract.writable && fact == runtimeFactArrayPrefix+base+":"+strconv.Itoa(value)
+			}
+		}
 		source = left
 	}
 	command, operands := sourceCommandWithPolicy(strings.TrimSpace(source), syntax)

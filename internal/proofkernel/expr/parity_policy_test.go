@@ -17,7 +17,7 @@ func TestSTRFORMTripleModeIsBoundOutsideFactReader(t *testing.T) {
 		Args: []uint32{1}, Root: 2, Source: `STRFORM("***")`,
 		Facts:     factMap{"$RUNTIME:SYSTEM_IGNORE_TRIPLE_SYMBOL": {Value: Constant(0), Auth: "injected"}},
 		Contracts: contracts.VerifierContracts, Profile: EngineEmueraEM, UseVerifierContracts: true,
-		TripleSymbolMode: TripleSymbolExpand,
+		TripleSymbolMode: policy.TripleSymbolExpand,
 	}
 	if value, ok := Verify(certificate); ok || value.Tracked() {
 		t.Fatalf("expanded STRFORM became a fabricated constant = %#v, %v", value, ok)
@@ -27,7 +27,7 @@ func TestSTRFORMTripleModeIsBoundOutsideFactReader(t *testing.T) {
 		t.Fatalf("fact-reader mutation changed expanded STRFORM = %#v, %v", value, ok)
 	}
 
-	certificate.TripleSymbolMode = TripleSymbolLiteral
+	certificate.TripleSymbolMode = policy.TripleSymbolLiteral
 	value, ok := Verify(certificate)
 	if !ok || value != String("***") {
 		t.Fatalf("fact-reader mutation changed bound STRFORM = %#v, %v", value, ok)

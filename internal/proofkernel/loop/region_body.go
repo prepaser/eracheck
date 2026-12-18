@@ -272,7 +272,7 @@ func returnRegionScalarExpressionSafe(scope Scope, expression syntax.Ref, counte
 		return returnRegionScalarExpressionSafe(scope, expression.Child(node.Left), counter, array)
 	case syntax.Binary:
 		switch expression.Symbol() {
-		case "&&", "||", "^^", "!&", "!|", "==", "!=", "<>", "<", "<=", ">", ">=":
+		case "&&", "||", "^^", "!&", "!|", "==", "!=", "<", "<=", ">", ">=":
 		default:
 			return false
 		}

@@ -87,6 +87,14 @@ Formatted strings retain raw escape provenance across parsing, copying and seria
 
 Proof caches reuse immutable source views, declaration indexes and resource prefixes within their owning context. Both source-index and declaration-catalog digests include namespace completeness and runtime settings; matching visible text alone does not authorize cross-context reuse. Live readers are revalidated and released contexts cannot issue cached proofs.
 
+## Changing an operator
+
+Check the assignment reader, argument builder and operator implementation in both supported runtimes. Record a valid example, an invalid example and an observable result. A downstream condition or divisor can establish the value a statement produced. An empty diagnostic list alone cannot establish that the analyzer executed the assignment.
+
+Update token recognition and precedence in `runtimelex`, then update the operator plans in `internal/analyzer/contractmanifestgen` and regenerate the contracts. Pass parsed operands through the existing IR. Keep source replay independent of analyzer state. See [assignment and expression rules](architecture.md#assignment-and-expression-rules).
+
+Run `go test -count=1 . -run TestAssignmentCLI` to exercise option parsing, analysis and JSON diagnostics for both file and directory inputs across all three engine profiles and five analysis levels. Keep expected values independent of the generated contracts. For ordering changes, include a case where the wrong order changes the outcome and verify that a skipped or failing operand cannot supply later facts.
+
 ## Checks
 
 The [accuracy harness](../scripts/accuracy/README.md) checks paired synthetic inputs and optional runtime method probes. It also compares two binaries on a user-supplied external project, including their resource usage and detection of controlled edits. Keep the report, labels and inputs outside the repository.

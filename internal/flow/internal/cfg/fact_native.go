@@ -69,6 +69,26 @@ func factNativeOperandFallbacks(node Node) flowreport.FactNativeFallback {
 		}
 	}
 	expression := ir.CachedExpression()
+	if flowir.IsFormCall(node.Command()) {
+		if target, parts, args, ok := ir.CachedFormTarget(); ok && flowir.ValidTypedFormCall(target, node.Command()) {
+			// FORM text is not an expression. Check the actual embedded operands.
+			for _, part := range parts {
+				if !part.Dynamic() {
+					continue
+				}
+				operand, found := ir.Model.Reader.Operand(part.Expression)
+				if !found || !factOperandSupported(flowir.ModelOperandIR(ir.Model.Arena, operand)) {
+					return flowreport.FactFallbackUnresolvedSource
+				}
+			}
+			for _, arg := range args.Slice() {
+				if !factOperandSupported(arg) {
+					return flowreport.FactFallbackUnresolvedSource
+				}
+			}
+			return flowreport.FactFallbackNone
+		}
+	}
 	if evaluated, ok := ir.CachedEvaluatedOperandView(); ok {
 		reasons := flowreport.FactFallbackNone
 		evaluated.Each(func(operand flowir.OperandIR) bool {
@@ -483,7 +503,7 @@ func refineFactCondition(
 	}
 	value, ok := view.LookupFact(flowstate.NewFactKey(name))
 	if !ok || !value.Known() {
-		if !flowvalue.ImmutableAbstractName(name) && (!ok || !value.Tracked()) && (op == "==" && truth || (op == "!=" || op == "<>") && !truth) && limit.IsConstant() {
+		if !flowvalue.ImmutableAbstractName(name) && (!ok || !value.Tracked()) && (op == "==" && truth || op == "!=" && !truth) && limit.IsConstant() {
 			out := state.Clone()
 			out.Set(interner.Intern(name), flowvalue.WithAbstractDependency(limit, flowvalue.AbstractRangeProof, name))
 			return out, true

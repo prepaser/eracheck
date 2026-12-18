@@ -377,3 +377,28 @@ func TestSummaryEffectAndBuiltinClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestDetailedSummaryCompoundShiftAndStringAssignment(t *testing.T) {
+	expressions := newSummaryExpressionCache()
+	target, _ := expressions.parse("G")
+	function := SummaryFunction{Name: "F"}
+	for _, tc := range []struct {
+		operator, rhs string
+		initial, want value2.Value
+	}{
+		{"<<=", "2", Constant(5), Constant(20)},
+		{">>=", "1", Constant(20), Constant(10)},
+		{"'=", `"ab"`, String("old"), String("ab")},
+		{"*=", "3", String("ab"), String("ababab")},
+	} {
+		right, _ := expressions.parse(tc.rhs)
+		op := summaryOperation{assignment: summaryAssignmentOp{
+			target: target, value: right, operator: tc.operator, valid: true,
+		}}
+		environment := summaryDetailedValues{globals: map[string]value2.Value{"G": tc.initial}}
+		transferSummaryDetailedOperation(op, nil, function, map[string]bool{"G": true}, &environment, nil)
+		if got := environment.globals["G"]; got != tc.want {
+			t.Errorf("%s %s: got %#v, want %#v", tc.operator, tc.rhs, got, tc.want)
+		}
+	}
+}

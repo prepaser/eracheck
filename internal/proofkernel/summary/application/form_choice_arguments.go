@@ -13,8 +13,6 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
-type formArgumentShapesKey struct{ authority *graph.CFGAuthority }
-
 // VerifyFormChoiceArguments authenticates the caller-provided set as well as its arguments.
 func VerifyFormChoiceArguments(authority *graph.CFGAuthority, owner, statement string, targets []string) ([]string, bool) {
 	bound, args, ok := VerifyFormChoiceSet(authority, owner, statement)
@@ -49,7 +47,7 @@ func formChoiceArguments(authority *graph.CFGAuthority, caller engine.SummaryFun
 		switch ref.Kind() {
 		case syntax.Identifier:
 			if shapes == nil {
-				shapes, ok = formArgumentShapes(authority)
+				shapes, ok = authority.VariableShapes()
 				if !ok {
 					return nil, false
 				}
@@ -104,23 +102,6 @@ func formChoiceArguments(authority *graph.CFGAuthority, caller engine.SummaryFun
 		return nil, false
 	}
 	return parts, true
-}
-
-func formArgumentShapes(authority *graph.CFGAuthority) (*source.VariableShapeIndex, bool) {
-	key := formArgumentShapesKey{authority}
-	cacheable := authority.Catalog().HasPrivateSnapshot()
-	if cacheable {
-		if cached, ok := authority.Context().LoadPrivateCache(key); ok {
-			if shapes, ok := cached.(*source.VariableShapeIndex); ok {
-				return shapes, true
-			}
-		}
-	}
-	shapes, ok := source.CompileVariableShapes(authority.Catalog().SourceIndex(), authority.Context().NamePolicy(), authority.SyntaxPolicy(), authority.Profile())
-	if ok && cacheable {
-		authority.Context().StorePrivateCache(key, shapes)
-	}
-	return shapes, ok
 }
 
 func formChoiceDefaultSafe(header string, position int, kind value.ValueKind, names policy.NamePolicy, tokens policy.SyntaxPolicy) bool {

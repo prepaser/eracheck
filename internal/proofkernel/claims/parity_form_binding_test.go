@@ -28,11 +28,11 @@ func (r formCatalogReader) FileLine(file, line int) proofsource.Line {
 func TestFormProofUsesTargetNamespace(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchExact, Labels: NameMatchFold, Configured: true}
 	facts := []FormFact{{Name: "TARGET", Value: String("foo"), Auth: "fixture", Present: true}}
-	proof := issueConstantFormProof(t, "GOTOFORM", "{TARGET}", "FOO", facts, policy)
-	if proof == nil || !application.VerifyFormTargetProofIn(policy2.NameLabels, "{TARGET}", "FOO", proof, policy) {
+	proof := issueConstantFormProof(t, "GOTOFORM", "%TARGET%", "FOO", facts, policy)
+	if proof == nil || !application.VerifyFormTargetProofIn(policy2.NameLabels, "%TARGET%", "FOO", proof, policy) {
 		t.Fatal("folded label target was not certified")
 	}
-	if application.VerifyFormTargetProof("{TARGET}", "FOO", proof, policy) {
+	if application.VerifyFormTargetProof("%TARGET%", "FOO", proof, policy) {
 		t.Fatal("label authority was reused as a function target")
 	}
 }

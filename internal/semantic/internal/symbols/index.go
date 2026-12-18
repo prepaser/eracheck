@@ -278,7 +278,6 @@ func (i *Index) Label(body model.StatementID, name string) (int, bool) {
 	return index, status == LookupKnown
 }
 func (i *Index) LabelStatus(body model.StatementID, name string) (int, LookupStatus) {
-	name = model.TrimSyntaxSpace(name, model.DefaultSyntaxPolicy())
 	scope := i.labelIndex[body]
 	if scope == nil || name == "" {
 		return 0, LookupAbsent

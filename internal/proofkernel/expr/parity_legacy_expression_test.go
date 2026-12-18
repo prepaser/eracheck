@@ -313,12 +313,12 @@ func TestHasLoadTimeZeroDivisionRejectsStringArithmetic(t *testing.T) {
 		}
 	}
 	b = newLegacyLoadReductionBuilder()
-	condition := b.binary("<>", b.string("a"), b.string("b"))
+	condition := b.binary("!=", b.string("a"), b.string("b"))
 	fault := b.binary("/", b.integer(1), b.integer(0))
 	two := b.integer(2)
 	b.nodes = append(b.nodes, ExprNode{Kind: ExprConditional, Left: condition, Right: fault, Third: two})
 	if !HasLoadTimeZeroDivision(b.certificate(uint32(len(b.nodes) - 1))) {
-		t.Fatal("string <> comparison did not preserve the selected literal division")
+		t.Fatal("string != comparison did not preserve the selected literal division")
 	}
 }
 

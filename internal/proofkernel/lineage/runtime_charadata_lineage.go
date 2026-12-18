@@ -1,9 +1,12 @@
 package lineage
 
 import (
-	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 	"strconv"
 	"strings"
+
+	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
+	"github.com/prepaser/eracheck/internal/proofkernel/storage"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func runtimeCharacterNameEqual(left, right string, policy NamePolicy) bool {
@@ -62,7 +65,7 @@ func VerifyRuntimeCharacterArrayElement(w RuntimeCharacterArrayElementWitness) b
 		!VerifyRuntimeFactLineage(w.CharacterCountAtOrigin) || !VerifyRuntimeFactLineage(w.CharacterCountAtUse) {
 		return false
 	}
-	name, indexes, value, _, ok := runtimeCharacterElementAssignmentWithSyntax(w.CFG.Nodes[w.OriginNode].Source, []NamePolicy{policy}, []SyntaxPolicy{w.CFG.SyntaxPolicy})
+	name, indexes, value, _, ok := runtimeCharacterElementAssignment(w.CFG.Nodes[w.OriginNode].Source, policy, w.CFG.SyntaxPolicy)
 	if !ok || !runtimeCharacterNameEqual(name, w.Declaration.Name, policy) || value != w.Value ||
 		!runtimeCharacterElementBounds(indexes, w.Declaration.Dimensions, w.CharacterCountAtOrigin.Value.Min) ||
 		w.Fact != runtimeCharacterArrayFact(name, indexes, policy) {
@@ -84,10 +87,10 @@ func VerifyRuntimeCharacterArrayWritePreservation(
 ) bool {
 	policy := w.CFG.NamePolicy
 	if w.Node < 0 || w.Node >= len(w.CFG.Nodes) || w.CFG.Nodes[w.Node].Source != w.Source ||
-		!runtimeCertifiesWritableCharacterDataDeclarationWithSyntax(w.Declaration, policy, w.CFG.SyntaxPolicy) {
+		!runtimeCertifiesCharacterDataDeclaration(w.Declaration, policy, w.CFG.SyntaxPolicy, true) {
 		return false
 	}
-	name, indexes, _, _, ok := runtimeCharacterElementAssignmentWithSyntax(w.Source, []NamePolicy{policy}, []SyntaxPolicy{w.CFG.SyntaxPolicy})
+	name, indexes, ok := runtimeCharacterPreservingWrite(w.Source, w.Declaration.String, policy, w.CFG.SyntaxPolicy)
 	if !ok || !runtimeCharacterNameEqual(name, w.Declaration.Name, policy) {
 		return false
 	}
@@ -109,8 +112,16 @@ func VerifyRuntimeCharacterArrayWritePreservation(
 	}
 	written := runtimeCharacterArrayFact(name, indexes, policy)
 	factBase, array := runtimeFactArrayBase(fact)
-	if fact == "" || !array || fact == written {
+	if fact == "" || fact == written {
 		return false
+	}
+	if !array {
+		owner, ok := callSiteFunctionOwner(w.CFG.FunctionIdentity, policy)
+		return ok && !policy.Equal(NameVariables, fact, name) && w.CFG.Authority != nil &&
+			w.FactShape.ValidFor(owner, fact, policy.Revision(), w.CFG.SyntaxPolicy.Revision(), w.CFG.Profile) &&
+			w.FactShape.FunctionIdentity() == w.CFG.FunctionIdentity &&
+			w.FactShape.CatalogDigest() == w.CFG.Authority.SourceDigest() &&
+			(w.FactShape.IsNumericScalar() || w.FactShape.IsStringScalar())
 	}
 	if policy.Equal(NameVariables, factBase, name) {
 		_, ok := runtimeCharacterFactIndexes(fact, w.Declaration.Name, w.Declaration.Dimensions, w.CharacterCount.Value.Min, policy)
@@ -140,7 +151,11 @@ func runtimeCertifiesWritableCharacterDataDeclaration(declaration proofsource.Ar
 }
 
 func runtimeCertifiesWritableCharacterDataDeclarationWithSyntax(declaration proofsource.ArrayDeclarationWitness, policy NamePolicy, syntax SyntaxPolicy) bool {
-	if !declaration.CharacterData || declaration.String || !proofsource.CertifiesArrayAggregateDeclaration(declaration, policy) {
+	return runtimeCertifiesCharacterDataDeclaration(declaration, policy, syntax, false)
+}
+
+func runtimeCertifiesCharacterDataDeclaration(declaration proofsource.ArrayDeclarationWitness, policy NamePolicy, syntax SyntaxPolicy, allowString bool) bool {
+	if !declaration.CharacterData || declaration.String && !allowString || !proofsource.CertifiesArrayValueDeclaration(declaration, policy) {
 		return false
 	}
 	if !runtimeFactSourceFullWidthAllowed(declaration.Source, syntax.Effective().AllowFullWidthSpace) {
@@ -151,7 +166,7 @@ func runtimeCertifiesWritableCharacterDataDeclarationWithSyntax(declaration proo
 		return false
 	}
 	command, rest := sourceCommandWithPolicy(strings.TrimSpace(declaration.Source), syntax)
-	if command != "#DIM" || sourceTopLevelEqual(rest) >= 0 {
+	if command != "#DIM" && command != "#DIMS" || declaration.String != (command == "#DIMS") || sourceTopLevelEqual(rest) >= 0 {
 		return false
 	}
 	_, declarationHead := sourceCommand(strings.TrimSpace(parts[0]))
@@ -243,7 +258,7 @@ func runtimeCharacterArrayWriteFactWithSyntax(source string, declaration proofso
 	if len(syntaxes) > 0 {
 		syntax = syntaxes[0]
 	}
-	name, indexes, _, _, ok := runtimeCharacterElementAssignmentWithSyntax(source, []NamePolicy{policy}, []SyntaxPolicy{syntax})
+	name, indexes, _, _, ok := runtimeCharacterElementAssignment(source, policy, syntax)
 	if !ok || !policy.Equal(NameVariables, name, declaration.Name) ||
 		!runtimeCharacterElementBounds(indexes, declaration.Dimensions, characterCount) {
 		return "", false
@@ -251,15 +266,60 @@ func runtimeCharacterArrayWriteFactWithSyntax(source string, declaration proofso
 	return runtimeCharacterArrayFact(name, indexes, policy), true
 }
 
-func runtimeCharacterElementAssignmentWithSyntax(source string, policies []NamePolicy, syntaxes []SyntaxPolicy) (string, []int, Value, string, bool) {
-	policy := defaultNamePolicy()
-	if len(policies) > 0 {
-		policy = policies[0]
+func runtimeCharacterPreservingWrite(source string, stringValue bool, policy NamePolicy, syntax SyntaxPolicy) (string, []int, bool) {
+	if !stringValue {
+		name, indexes, _, _, ok := runtimeCharacterElementAssignment(source, policy, syntax)
+		return name, indexes, ok
 	}
-	syntax := defaultSyntaxPolicy()
-	if len(syntaxes) > 0 {
-		syntax = syntaxes[0]
+	if !runtimeFactSourceSyntaxValid(source, syntax) {
+		return "", nil, false
 	}
+	left, right, operator, ok := summarySourceAssignmentParts(source)
+	if !ok {
+		return "", nil, false
+	}
+	switch operator {
+	case "=":
+		_, ok = runtimelex.PlainFormText(right)
+	case "'=":
+		ok = withSourceExpressionNamePolicy(right, policy, syntax, func(ref summaryExprRef) bool {
+			return ref.valid() && ref.node().kind == sourceString
+		})
+	default:
+		return "", nil, false
+	}
+	if !ok {
+		return "", nil, false
+	}
+	return runtimeCharacterCoordinates(left, policy, syntax)
+}
+
+func runtimeCharacterCoordinates(left string, policy NamePolicy, syntax SyntaxPolicy) (string, []int, bool) {
+	var name string
+	var indexes []int
+	ok := withSourceExpressionNamePolicy(left, policy, syntax, func(target summaryExprRef) bool {
+		if !target.valid() || target.node().kind != sourceArray || target.node().count == 0 {
+			return false
+		}
+		var valid bool
+		name, valid = policy.Normalize(NameVariables, target.symbol())
+		if !valid || name == "" {
+			return false
+		}
+		indexes = make([]int, target.node().count)
+		for i := range indexes {
+			index, exact := runtimeMutationExactInteger(target.arg(i))
+			if !exact {
+				return false
+			}
+			indexes[i] = index
+		}
+		return true
+	})
+	return name, indexes, ok
+}
+
+func runtimeCharacterElementAssignment(source string, policy NamePolicy, syntax SyntaxPolicy) (string, []int, Value, string, bool) {
 	if !runtimeFactSourceSyntaxValid(source, syntax) {
 		return "", nil, Unknown(), "", false
 	}
@@ -267,36 +327,23 @@ func runtimeCharacterElementAssignmentWithSyntax(source string, policies []NameP
 	if !ok || operator != "=" {
 		return "", nil, Unknown(), "", false
 	}
-	var target summaryExprRef
-	ok = withSourceExpressionNamePolicy(left, policy, syntax, func(expression summaryExprRef) bool {
-		target = expression
-		return true
-	})
-	if !ok || !target.valid() || target.node().kind != sourceArray || target.node().count == 0 {
+	name, indexes, ok := runtimeCharacterCoordinates(left, policy, syntax)
+	if !ok {
 		return "", nil, Unknown(), "", false
 	}
-	indexes := make([]int, int(target.node().count))
-	for index := range indexes {
-		value, exact := runtimeMutationExactInteger(target.arg(index))
-		if !exact {
-			return "", nil, Unknown(), "", false
-		}
-		indexes[index] = value
-	}
-	var rightExpression summaryExprRef
+	var constant Value
 	ok = withSourceExpressionNamePolicy(right, policy, syntax, func(expression summaryExprRef) bool {
-		rightExpression = expression
-		return true
+		if !runtimeLiteralIntegerExpression(expression) {
+			return false
+		}
+		var known bool
+		constant, known = evalCompactSourceConstant(expression)
+		return known && constant.Constant() && constant.Kind == IntegerValue
 	})
-	if !ok || !runtimeLiteralIntegerExpression(rightExpression) {
+	if !ok {
 		return "", nil, Unknown(), "", false
 	}
-	constant, known := evalCompactSourceConstant(rightExpression)
-	if !known || !constant.Constant() || constant.Kind != IntegerValue {
-		return "", nil, Unknown(), "", false
-	}
-	name, ok := policy.Normalize(NameVariables, target.symbol())
-	return name, indexes, constant, left, ok && name != ""
+	return name, indexes, constant, left, true
 }
 
 func runtimeLiteralIntegerExpression(expression summaryExprRef) bool {
@@ -333,14 +380,7 @@ func runtimeCharacterArrayFact(name string, indexes []int, policies ...NamePolic
 	if !ok || name == "" {
 		return ""
 	}
-	var fact strings.Builder
-	fact.WriteString(runtimeFactArrayPrefix)
-	fact.WriteString(name)
-	for _, index := range indexes {
-		fact.WriteByte(':')
-		fact.WriteString(strconv.Itoa(index))
-	}
-	return fact.String()
+	return storage.ArrayFact(name, indexes)
 }
 
 func runtimeCharacterElementStraightLine(w RuntimeCharacterArrayElementWitness) bool {
@@ -555,7 +595,7 @@ func verifyRuntimeCharacterArrayElementOuter(outer RuntimeFactWitness, w Runtime
 		return false
 	}
 	policy := w.CFG.NamePolicy
-	name, _, value, target, ok := runtimeCharacterElementAssignmentWithSyntax(w.CFG.Nodes[w.OriginNode].Source, []NamePolicy{policy}, []SyntaxPolicy{w.CFG.SyntaxPolicy})
+	name, _, value, target, ok := runtimeCharacterElementAssignment(w.CFG.Nodes[w.OriginNode].Source, policy, w.CFG.SyntaxPolicy)
 	canonicalOuterTarget, outerOK := runtimeCharacterCanonicalTarget(outer.Target, policy, w.CFG.SyntaxPolicy)
 	canonicalSourceTarget, sourceOK := runtimeCharacterCanonicalTarget(target, policy, w.CFG.SyntaxPolicy)
 	return ok && outer.Source == w.CFG.Nodes[w.OriginNode].Source &&

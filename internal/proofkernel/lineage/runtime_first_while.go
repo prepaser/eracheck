@@ -198,7 +198,7 @@ func firstRepeatMutationZero(expression syntax.Ref, values map[string]int, polic
 		return false
 	}
 	switch expression.Symbol() {
-	case "+", "-", "*", "==", "!=", "<>", "<", "<=", ">", ">=":
+	case "+", "-", "*", "==", "!=", "<", "<=", ">", ">=":
 	default:
 		return false
 	}

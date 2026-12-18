@@ -131,3 +131,20 @@ func TestIssuedFormTargetProofAuthenticatesExactRuntimeFactLineage(t *testing.T)
 		t.Fatal("case-variant assignment authenticated a different exact fact")
 	}
 }
+
+func TestConditionalFormTargetBindsSelectedArm(t *testing.T) {
+	for _, tc := range []struct {
+		source, target string
+		valid          bool
+	}{
+		{`\@1?MISSING#KNOWN\@`, "MISSING", true},
+		{`\@1?MISSING#KNOWN\@`, "KNOWN", false},
+		{`\@0?MISSING#KNOWN\@`, "KNOWN", true},
+		{`\@ARG?MISSING#KNOWN\@`, "MISSING", false},
+	} {
+		proof := issueConstantFormProof(t, "CALLFORM", tc.source, tc.target, nil)
+		if (proof != nil) != tc.valid {
+			t.Errorf("%s => %s: proof valid=%v", tc.source, tc.target, proof != nil)
+		}
+	}
+}

@@ -33,20 +33,57 @@ type FormTargetWitness struct {
 }
 
 func IssueFormTargetProof(w FormTargetWitness) *FormTargetProof {
+	return issueFormTargetProof(w, formSourceHash(w.CFG), nil)
+}
+
+// IssueFormTargetProofs amortizes source and lineage checks within one CFG.
+// Each proof still binds its own statement, target and operand values.
+func IssueFormTargetProofs(witnesses []FormTargetWitness) []*FormTargetProof {
+	if len(witnesses) == 0 {
+		return nil
+	}
+	cfg := witnesses[0].CFG
+	identity := formSourceHash(cfg)
+	var inputs []RuntimeFactLineageWitness
+	for _, w := range witnesses {
+		inputs = append(inputs, w.Lineages...)
+	}
+	verified := lineage.VerifyRuntimeFactLineages(inputs)
+	proofs := make([]*FormTargetProof, len(witnesses))
+	for i, w := range witnesses {
+		if sameFormSource(cfg, w.CFG) {
+			proofs[i] = issueFormTargetProof(w, identity, verified[:len(w.Lineages)])
+		} else {
+			proofs[i] = IssueFormTargetProof(w)
+		}
+		verified = verified[len(w.Lineages):]
+	}
+	return proofs
+}
+
+func sameFormSource(a, b CFGCertificate) bool {
+	return len(a.Nodes) > 0 && len(a.Nodes) == len(b.Nodes) && &a.Nodes[0] == &b.Nodes[0] &&
+		a.FunctionIdentity == b.FunctionIdentity && a.NamePolicy == b.NamePolicy
+}
+
+func issueFormTargetProof(w FormTargetWitness, identity [sha256.Size]byte, verified []bool) *FormTargetProof {
 	if w.Node < 0 || w.Node >= len(w.CFG.Nodes) || !w.CFG.NamePolicy.ForSourceNamesKnown() || !validEngineProfile(w.Profile) {
 		return nil
 	}
+	for _, fact := range w.Facts {
+		if !authenticateFormFact(w, fact, identity, verified) {
+			return nil
+		}
+	}
+	return sealFormTarget(w, identity)
+}
+
+func sealFormTarget(w FormTargetWitness, identity [sha256.Size]byte) *FormTargetProof {
 	command, source := cfg.CommandWithPolicy(w.CFG.Nodes[w.Node].Source, w.CFG.SyntaxPolicy)
 	if !cfg.FormTargetCommand(command) {
 		return nil
 	}
 	namespace := application.FormTargetNamespace(command)
-	identity := formSourceHash(w.CFG)
-	for _, fact := range w.Facts {
-		if !authenticateFormFact(w, fact, identity) {
-			return nil
-		}
-	}
 	factsDigest, ok := application.FormTargetFactsDigest(w.Facts, w.CFG.NamePolicy)
 	if !ok {
 		return nil
@@ -71,12 +108,11 @@ func IssueFormTargetProof(w FormTargetWitness) *FormTargetProof {
 	return proof
 }
 
-func authenticateFormFact(w FormTargetWitness, fact FormFact, identity [sha256.Size]byte) bool {
+func authenticateFormFact(w FormTargetWitness, fact FormFact, identity [sha256.Size]byte, verified []bool) bool {
 	if authenticateFormProfileFact(w, fact) || authenticateFormBuiltinFact(w, fact) {
 		return true
 	}
-	if strings.HasPrefix(fact.Name, "$FUNC:") {
-		name := strings.TrimPrefix(fact.Name, "$FUNC:")
+	if name, ok := strings.CutPrefix(fact.Name, "$FUNC:"); ok {
 		bundle, ok := w.Summaries[name]
 		state, stateOK := bundle.StateSnapshot()
 		value, valueOK := bundle.ReturnValue()
@@ -101,14 +137,25 @@ func authenticateFormFact(w FormTargetWitness, fact FormFact, identity [sha256.S
 	} else if authenticateFormConstant(w, fact) {
 		return true
 	}
-	for _, lineageWitness := range w.Lineages {
-		if lineageWitness.Node == w.Node && lineageWitness.Fact == fact.Name && lineageWitness.Value == fact.Value &&
-			formSourceHash(lineageWitness.CFG) == identity &&
-			runtimeFactLineagePolicyCompatible(lineageWitness, w.CFG.NamePolicy) && lineage.VerifyRuntimeFactLineage(lineageWitness) {
+	for i, lineageWitness := range w.Lineages {
+		if lineageWitness.Node == w.Node && (lineageWitness.Fact == fact.Name || authenticateFormAlias(w, fact, lineageWitness)) && lineageWitness.Value == fact.Value &&
+			(sameFormSource(w.CFG, lineageWitness.CFG) || formSourceHash(lineageWitness.CFG) == identity) &&
+			runtimeFactLineagePolicyCompatible(lineageWitness, w.CFG.NamePolicy) &&
+			(verified != nil && verified[i] || verified == nil && lineage.VerifyRuntimeFactLineage(lineageWitness)) {
 			return true
 		}
 	}
 	return false
+}
+
+func authenticateFormAlias(w FormTargetWitness, fact FormFact, origin RuntimeFactLineageWitness) bool {
+	if !fact.Present || w.CFG.Authority == nil || w.CFG.Authority != origin.CFG.Authority ||
+		!w.CFG.Authority.Valid() || w.Profile != w.CFG.Profile ||
+		w.CFG.Authority.Profile() != w.CFG.Profile || !w.CFG.Authority.SyntaxMatches(w.CFG.SyntaxPolicy) ||
+		w.CFG.Authority.PolicyRevision() != w.CFG.NamePolicy.Revision() {
+		return false
+	}
+	return w.CFG.Authority.OrdinaryZeroAlias(w.CFG.FunctionIdentity, fact.Name, origin.Fact)
 }
 
 func authenticateFormProfileFact(w FormTargetWitness, fact FormFact) bool {
@@ -149,7 +196,7 @@ func authenticateFormBuiltinFact(w FormTargetWitness, fact FormFact) bool {
 		return false
 	}
 	available, known := w.CFG.Authority.ResolveFor(w.CFG.NamePolicy, name, w.CFG.SyntaxPolicy.Effective())
-	return known && !available
+	return known && !available && !w.CFG.Authority.Catalog().BuiltinOverridden(name)
 }
 
 func runtimeFactLineagePolicyCompatible(w RuntimeFactLineageWitness, policy NamePolicy) bool {

@@ -101,7 +101,7 @@ func sourceCaseMatch(source string, selected int) (bool, bool) {
 }
 func sourceCaseClause(clause string, selected int) (bool, bool) {
 	if strings.HasPrefix(strings.ToUpper(clause), "IS ") {
-		operator, operand := sourceComparison(strings.TrimSpace(clause[3:]))
+		operator, operand := pksyntax.Comparison(strings.TrimSpace(clause[3:]))
 		value, ok := evalSourceConstantText(operand)
 		return ok && operator != "" && compareSourceCase(selected, value, operator), ok && operator != ""
 	}
@@ -141,7 +141,7 @@ func compareSourceCase(left, right int, operator string) bool {
 	switch operator {
 	case "=", "==":
 		return left == right
-	case "!=", "<>":
+	case "!=":
 		return left != right
 	case "<":
 		return left < right
@@ -290,13 +290,4 @@ func sourceCheckedMul(left, right int) (int, bool) {
 	}
 	value := left * right
 	return value, value/right == left
-}
-
-func sourceComparison(source string) (string, string) {
-	for _, operator := range []string{"==", "!=", "<>", "<=", ">=", "<", ">", "="} {
-		if strings.HasPrefix(source, operator) {
-			return operator, strings.TrimSpace(source[len(operator):])
-		}
-	}
-	return "", ""
 }

@@ -7,7 +7,16 @@ import (
 	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
+type TripleSymbolMode uint8
+
+const (
+	TripleSymbolUnknown TripleSymbolMode = iota
+	TripleSymbolExpand
+	TripleSymbolLiteral
+)
+
 type SyntaxPolicy struct {
+	TripleSymbols        TripleSymbolMode
 	AllowFullWidthSpace  bool
 	CaseSensitive        bool
 	CommandCaseSensitive bool
@@ -49,17 +58,14 @@ func (p SyntaxPolicy) Effective() SyntaxPolicy {
 
 func (p SyntaxPolicy) Revision() string {
 	p = p.Effective()
-	return SyntaxPolicyRevision(p.AllowFullWidthSpace, p.CaseSensitive, p.CommandCaseSensitive, p.Markers, p.Debug)
-}
-
-func SyntaxPolicyRevision(fullWidth, caseSensitive, commandCaseSensitive bool, markers SourceMarkerMode, debug bool) string {
-	if !caseSensitive && !commandCaseSensitive && markers == SourceMarkersNone && !debug {
-		if fullWidth {
+	if !p.CaseSensitive && !p.CommandCaseSensitive && p.Markers == SourceMarkersNone && !p.Debug && p.TripleSymbols == TripleSymbolUnknown {
+		if p.AllowFullWidthSpace {
 			return KnownSyntaxPolicyRevisionAllow
 		}
 		return KnownSyntaxPolicyRevisionDeny
 	}
-	hash := sha256.Sum256([]byte{syntaxBoolByte(fullWidth), syntaxBoolByte(caseSensitive), syntaxBoolByte(commandCaseSensitive), byte(markers), syntaxBoolByte(debug)})
+	fields := [...]byte{syntaxBoolByte(p.AllowFullWidthSpace), syntaxBoolByte(p.CaseSensitive), syntaxBoolByte(p.CommandCaseSensitive), byte(p.Markers), syntaxBoolByte(p.Debug), byte(p.TripleSymbols)}
+	hash := sha256.Sum256(fields[:])
 	return hex.EncodeToString(hash[:])
 }
 

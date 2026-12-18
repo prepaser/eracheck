@@ -13,13 +13,13 @@ func TestDynamicFormArenaOwnership(t *testing.T) {
 		"X": constant(1), "Y": constant(2), "A": constant(3),
 	}}
 	first, ok := abstractFormCallReaderIn(
-		cfgPrivateTypedFormNode("CALLFORM TARGET%X%, A + 1"), state, "OWNER", retained, scratch,
+		cfgPrivateTypedFormNode("CALLFORM TARGET{X}, A + 1"), state, "OWNER", retained, scratch,
 	)
 	if !ok || first.Target != "TARGET1" || len(first.Actuals) != 1 || !first.Actuals[0].Parsed || first.Actuals[0].Value.Kind != model.ActualInvalid {
 		t.Fatalf("first dynamic call = %+v, %v", first, ok)
 	}
 	second, ok := abstractFormCallReaderIn(
-		cfgPrivateTypedFormNode("CALLFORM NEXT%Y%, A + 2"), state, "OWNER", retained, scratch,
+		cfgPrivateTypedFormNode("CALLFORM NEXT{Y}, A + 2"), state, "OWNER", retained, scratch,
 	)
 	if !ok || second.Target != "NEXT2" {
 		t.Fatalf("second dynamic call = %+v, %v", second, ok)

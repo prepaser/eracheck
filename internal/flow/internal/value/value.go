@@ -9,6 +9,7 @@ import (
 
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/storage"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 type valueKind uint8
@@ -19,7 +20,7 @@ const (
 	StringValue
 )
 
-const MaxTrackedStringBytes = 4096
+const MaxTrackedStringBytes = pkvalue.MaxTrackedStringBytes
 
 type Value struct {
 	Kind         valueKind              `json:"-"`

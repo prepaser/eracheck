@@ -6,7 +6,6 @@ import (
 
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
-	"github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 func declarationCommand(text string) (string, string) {
@@ -39,13 +38,7 @@ func declarationCommand(text string) (string, string) {
 }
 
 func forSourceConstKey(scope, name string) string      { return scope + "\x00" + name }
-func sourceTopLevelEqual(text string) int              { return syntax.TopLevelEqual(text) }
 func sourceSplitTopLevel(text string) ([]string, bool) { return syntax.SplitTopLevel(text) }
-
-func constantInteger(text string, names policy.NamePolicy) (int, bool) {
-	result, ok := sourceConstant(strings.TrimSpace(text), names)
-	return result.Min, ok && result.Kind == value.Integer && result.Constant()
-}
 
 func ParseConstDeclaration(text string, policies ...policy.NamePolicy) (string, int, bool) {
 	names := policy.DefaultNamePolicy()

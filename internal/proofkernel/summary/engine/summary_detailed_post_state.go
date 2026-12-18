@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
+
 	policy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
@@ -67,13 +69,13 @@ func transferSummaryDetailedAssignmentOp(
 		invalidateDetailedTarget(environment, refIndex, suffix, global)
 		return
 	}
-	if assignment.operator == "=" {
+	if assignment.operator == "=" || assignment.operator == "'=" {
 		value, valueOK := evalSummaryDetailedExpression(assignment.value, function, *environment, states)
 		transferDetailedTarget(environment, refIndex, suffix, global, value, valueOK)
 		return
 	}
-	operator, ok := summaryDetailedCompoundOperator(assignment.operator)
-	if !ok {
+	plan := contracts.AssignmentFor(assignment.operator)
+	if !plan.Valid || plan.Binary == "" {
 		invalidateDetailedTarget(environment, refIndex, suffix, global)
 		return
 	}
@@ -83,7 +85,7 @@ func transferSummaryDetailedAssignmentOp(
 		invalidateDetailedTarget(environment, refIndex, suffix, global)
 		return
 	}
-	value := binary(operator, left, right)
+	value := binary(plan.Binary, left, right)
 	transferDetailedTarget(environment, refIndex, suffix, global, value, value.Tracked())
 }
 
@@ -110,18 +112,6 @@ func transferSummaryDetailedCompound(
 	}
 	value := binary(operator, left, Constant(1))
 	transferDetailedTarget(environment, refIndex, suffix, global, value, value.Tracked())
-}
-
-func summaryDetailedCompoundOperator(operator string) (string, bool) {
-	if len(operator) != 2 || operator[1] != '=' {
-		return "", false
-	}
-	switch operator[0] {
-	case '+', '-', '*', '/', '%', '&', '|', '^':
-		return operator[:1], true
-	default:
-		return "", false
-	}
 }
 
 func transferDetailedTarget(environment *summaryDetailedValues, refIndex int, suffix, global string, value value2.Value, known bool) {

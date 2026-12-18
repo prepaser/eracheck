@@ -130,9 +130,9 @@ func (c SourceChecker) Division(input SourceInput) Report {
 	return c.checker.Result()
 }
 
-func (c SourceChecker) NumericAssignment(input SourceInput) Report {
+func (c SourceChecker) AssignmentSyntax(input SourceInput) Report {
 	c.checker.resetReport()
-	c.checker.checkNumericAssignmentSyntax(input.Reader, input.Detail, input.At)
+	c.checker.checkAssignmentSyntax(input.Reader, input.Detail, input.At)
 	return c.checker.Result()
 }
 

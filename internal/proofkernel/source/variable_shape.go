@@ -13,8 +13,8 @@ type variableShapeKey struct{ scope, name string }
 type variableShapeIdentityKey struct{ owner, identity string }
 
 type variableShape struct {
-	constant, ambiguous, numericScalar, stringScalar bool
-	functionIdentity                                 string
+	constant, ambiguous, numericScalar, stringScalar, ordinaryRankOne bool
+	functionIdentity                                                  string
 }
 
 // VariableShapeIndex records source declaration shape independently of initializer values.
@@ -41,6 +41,7 @@ type VariableShapeCapability struct {
 	constant         bool
 	numericScalar    bool
 	stringScalar     bool
+	ordinaryRankOne  bool
 }
 
 func CompileVariableShapes(catalog *Catalog, names pkpolicy.NamePolicy, syntaxPolicy pkpolicy.SyntaxPolicy, profile pkvalue.EngineProfile) (*VariableShapeIndex, bool) {
@@ -178,12 +179,16 @@ func CompileVariableShapes(catalog *Catalog, names pkpolicy.NamePolicy, syntaxPo
 					nameAmbiguous = true
 				}
 				if raw != modifier {
-					shape.ambiguous = true
-					nameAmbiguous = true
+					folded, known := names.Normalize(pkpolicy.NameVariables, raw)
+					if syntaxPolicy.Effective().CaseSensitive || !known || folded != modifier {
+						shape.ambiguous = true
+						nameAmbiguous = true
+					}
 				}
 			}
 			shape.numericScalar = command == "#DIM" && len(fields) == 1 && len(splitTopLevel(initializer, ',')) <= 1 && !modifiers["CHARADATA"] && !modifiers["REF"]
 			shape.stringScalar = command == "#DIMS" && len(fields) == 1 && len(splitTopLevel(initializer, ',')) <= 1 && !modifiers["CHARADATA"] && !modifiers["REF"]
+			shape.ordinaryRankOne = len(fields) <= 2 && !modifiers["CHARADATA"] && !modifiers["REF"]
 			index.declared[name] = true
 			index.ambiguous = index.ambiguous || nameAmbiguous
 			if global {
@@ -295,7 +300,7 @@ func conditionalDeclarationArms(lines []Line, start int, depth uint32) (int, []i
 // Only ASCII names with the known Turkish-I ambiguity can be enumerated.
 // An uncertain declaration shadows each possible spelling within its scope.
 func (c *VariableShapeIndex) addCultureAmbiguousDeclaration(raw string, modifiers []string, owner, identity string, line Line) bool {
-	if !line.Active || line.Ambiguous || line.ConditionalDepth != 0 {
+	if !line.Active || line.ConditionalDepth != 0 {
 		return false
 	}
 	for i, ch := range raw {
@@ -309,19 +314,37 @@ func (c *VariableShapeIndex) addCultureAmbiguousDeclaration(raw string, modifier
 	}
 	global := owner == ""
 	seen := map[string]bool{}
-	for _, modifier := range modifiers {
+	for _, token := range modifiers {
+		modifier := token
+		if !c.syntax.Effective().CaseSensitive {
+			folded, known := c.names.Normalize(pkpolicy.NameVariables, token)
+			if known {
+				modifier = folded
+			} else {
+				possible := c.names.DefinitionAliases(token)
+				if len(possible) == 0 {
+					return false
+				}
+				aliases = append(aliases, possible...)
+				modifier = strings.ToUpper(token)
+			}
+		}
 		if seen[modifier] {
 			return false
 		}
 		seen[modifier] = true
 		switch modifier {
 		case "GLOBAL", "CHARADATA":
+			if !global && modifier != token {
+				return false
+			}
 			global = true
 		case "CONST", "STATIC", "DYNAMIC", "SAVEDATA", "REF":
 		default:
 			return false
 		}
 	}
+	c.ambiguous = c.ambiguous || line.Ambiguous || line.ID == 0
 	for _, name := range aliases {
 		c.declared[name] = true
 		key := variableShapeKey{name: name}
@@ -361,18 +384,15 @@ func (c *VariableShapeIndex) LookupAt(owner, name, identity string) (VariableSha
 		return VariableShapeCapability{}, false
 	}
 	identity = actualIdentity
-	shapes := c.shapes[variableShapeKey{scope: owner, name: name}]
-	if len(headers) > 1 {
-		shapes = c.shapesByIdentity[variableShapeKey{scope: identity, name: name}]
-	}
+	shapes, globals := c.scopedShapes(owner, name, identity)
 	if len(shapes) == 0 {
-		shapes = c.shapes[variableShapeKey{name: name}]
+		shapes = globals
 	}
 	if len(shapes) != 1 || shapes[0].ambiguous {
 		return VariableShapeCapability{}, false
 	}
 	return VariableShapeCapability{
-		index: c, owner: owner, name: name, constant: shapes[0].constant, numericScalar: shapes[0].numericScalar, stringScalar: shapes[0].stringScalar,
+		index: c, owner: owner, name: name, constant: shapes[0].constant, numericScalar: shapes[0].numericScalar, stringScalar: shapes[0].stringScalar, ordinaryRankOne: shapes[0].ordinaryRankOne,
 		functionIdentity: identity,
 	}, true
 }
@@ -418,11 +438,16 @@ func (c *VariableShapeIndex) declarationsAt(owner, name, identity string) (bool,
 		fmt.Sprintf("%s:%d:%s", headers[0].File, headers[0].Line, headers[0].Text) != identity {
 		return false, false, false
 	}
+	locals, globals := c.scopedShapes(owner, name, identity)
+	return len(locals) != 0, len(globals) != 0, true
+}
+
+func (c *VariableShapeIndex) scopedShapes(owner, name, identity string) ([]variableShape, []variableShape) {
 	locals := c.shapes[variableShapeKey{scope: owner, name: name}]
 	if len(c.headers[owner]) > 1 {
 		locals = c.shapesByIdentity[variableShapeKey{scope: identity, name: name}]
 	}
-	return len(locals) != 0, len(c.shapes[variableShapeKey{name: name}]) != 0, true
+	return locals, c.shapes[variableShapeKey{name: name}]
 }
 
 func (c VariableShapeCapability) ValidFor(owner, name, nameRevision, syntaxRevision string, profile pkvalue.EngineProfile) bool {
@@ -430,12 +455,40 @@ func (c VariableShapeCapability) ValidFor(owner, name, nameRevision, syntaxRevis
 		return false
 	}
 	current, ok := c.index.LookupAt(owner, name, c.functionIdentity)
-	return ok && current.owner == c.owner && current.name == c.name && current.constant == c.constant && current.numericScalar == c.numericScalar && current.stringScalar == c.stringScalar && current.functionIdentity == c.functionIdentity
+	return ok && current.owner == c.owner && current.name == c.name && current.constant == c.constant && current.numericScalar == c.numericScalar && current.stringScalar == c.stringScalar && current.ordinaryRankOne == c.ordinaryRankOne && current.functionIdentity == c.functionIdentity
 }
 
 func (c VariableShapeCapability) IsConstant() bool {
 	return c.index != nil && c.constant && c.ValidFor(c.owner, c.name, c.index.names.Revision(), c.index.syntax.Revision(), c.index.profile)
 }
+
+// ReadBinding distinguishes a runtime read from a constant with an unknown initializer.
+func (c VariableShapeCapability) ReadBinding() (constant pkvalue.Value, mutable bool) {
+	if c.index == nil || !c.ValidFor(c.owner, c.name, c.index.names.Revision(), c.index.syntax.Revision(), c.index.profile) {
+		return pkvalue.Unknown(), false
+	}
+	if !c.constant {
+		return pkvalue.Unknown(), true
+	}
+	locals, globals := c.index.scopedShapes(c.owner, c.name, c.functionIdentity)
+	scope := ""
+	if len(locals) != 0 {
+		if len(globals) != 0 || len(c.index.headers[c.owner]) != 1 {
+			return pkvalue.Unknown(), false
+		}
+		scope = c.owner
+	}
+	decls := c.index.source.Declarations(DeclarationConst, scope, c.name)
+	if len(decls) != 1 || decls[0].Ambiguous {
+		return pkvalue.Unknown(), false
+	}
+	return decls[0].Value, false
+}
+
+func (c VariableShapeCapability) IsOrdinaryRankOne() bool {
+	return c.index != nil && c.ordinaryRankOne && c.ValidFor(c.owner, c.name, c.index.names.Revision(), c.index.syntax.Revision(), c.index.profile)
+}
+
 func (c VariableShapeCapability) IsNumericScalar() bool {
 	return c.index != nil && c.numericScalar && c.ValidFor(c.owner, c.name, c.index.names.Revision(), c.index.syntax.Revision(), c.index.profile)
 }

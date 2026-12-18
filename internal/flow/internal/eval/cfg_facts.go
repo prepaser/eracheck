@@ -137,14 +137,18 @@ func ConstantAssignment(st flowir.SyntaxStatement, consts map[string]int) (strin
 	if !ok {
 		return "", 0, false
 	}
-	if op == "=" {
+	plan := contracts.AssignmentFor(op)
+	if !plan.Valid {
+		return "", 0, false
+	}
+	if plan.Binary == "" {
 		return name, right, true
 	}
 	left, ok := consts[name]
 	if !ok {
 		return "", 0, false
 	}
-	value, ok := flowir.EvalConstExpr(strconv.Itoa(left)+op[:len(op)-1]+strconv.Itoa(right), nil)
+	value, ok := flowir.EvalConstExpr(strconv.Itoa(left)+plan.Binary+strconv.Itoa(right), nil)
 	return name, value, ok
 }
 
@@ -158,22 +162,15 @@ func assignmentOperation(st flowir.SyntaxStatement) (string, string, string, boo
 	if !ok || first.Kind != model.TokenWord {
 		return "", "", "", false
 	}
-	eq := flowir.AssignmentEqual(st.Text)
-	if eq < 0 {
+	parts, parsed := model.ParseAssignmentParts(st.Text, model.DefaultSyntaxPolicy())
+	if !parsed {
 		return "", "", "", false
 	}
-	left := strings.TrimSpace(st.Text[:eq])
-	op := "="
-	for _, candidate := range []string{"<<", ">>", "+", "-", "*", "/", "%", "&", "|", "^"} {
-		if strings.HasSuffix(left, candidate) {
-			op, left = candidate+"=", strings.TrimSpace(strings.TrimSuffix(left, candidate))
-			break
-		}
-	}
-	if left != first.Text {
+	left := strings.TrimSpace(st.Text[:parts.Start])
+	if left != first.Text || parts.Operator == "'=" {
 		return "", "", "", false
 	}
-	return flowir.Key(left), op, st.Text[eq+1:], true
+	return flowir.Key(left), parts.Operator, st.Text[parts.Equal+1:], true
 }
 
 func IsCallLike(st flowir.SyntaxStatement, cached ...[]string) bool {

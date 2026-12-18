@@ -115,6 +115,23 @@ func TestAbstractStringConcatenationWidensBeforeUnboundedGrowth(t *testing.T) {
 	}
 }
 
+func TestAbstractStringRepetition(t *testing.T) {
+	text := flowvalue.StringConstant("ab")
+	for _, operands := range [][2]flowvalue.Value{{text, flowvalue.Constant(3)}, {flowvalue.Constant(3), text}} {
+		if got := EvalAbstractBinary("*", operands[0], operands[1]); got != flowvalue.StringConstant("ababab") {
+			t.Fatalf("repetition = %#v", got)
+		}
+	}
+	for _, count := range []int{-1, 10000, flowvalue.MaxTrackedStringBytes/2 + 1} {
+		if got := EvalAbstractBinary("*", text, flowvalue.Constant(count)); got.Tracked() {
+			t.Fatalf("repetition count %d = %#v", count, got)
+		}
+	}
+	if got := EvalAbstractBinary("*", text, flowvalue.Constant(0)); got != flowvalue.StringConstant("") {
+		t.Fatalf("empty repetition = %#v", got)
+	}
+}
+
 func TestStateAndCollectionMethodsRetainResultBounds(t *testing.T) {
 	emuera := flowvalue.Env{flowvalue.AbstractEmueraEMProfileFact: flowvalue.Constant(1)}
 	for source, want := range map[string]flowvalue.Value{

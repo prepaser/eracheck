@@ -263,5 +263,5 @@ func (c abstractCheckContext) forHeaderFault(at int, node flowcfg.Node, operands
 	var memo *floweval.AbstractEvaluationMemo
 	applySequentialDiagnosticExpression(target.Arena, target.Expression, sequential, &memo, c.runtimeProof, statement)
 	setDiagnosticForCounter(target, value, sequential)
-	return c.evaluateOperands(at, node, operands[2:], sequential, false).Failed()
+	return c.evaluateOperands(at, node, operands[2:], sequential, skipArrayReads).Failed()
 }

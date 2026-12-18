@@ -571,6 +571,61 @@ func (e Execution) LoadTimeConstruction(reduce bool) bool {
 	return e.ForceConstruction || reduce && e.ReduceConstruction
 }
 
+const StringRepeatLimit = 10000
+
+const FoldedStringLimit = 1 << 20
+
+// BinaryType requires two known operand types. The result is (string, valid).
+func BinaryType(op string, leftString, rightString bool) (bool, bool) {
+	switch op {
+	case "+":
+		return leftString && rightString, leftString == rightString
+	case "*":
+		return leftString != rightString, !leftString || !rightString
+	case "==", "!=", "<", "<=", ">", ">=":
+		return false, leftString == rightString
+	case "-", "/", "%", "<<", ">>", "&", "|", "^", "&&", "||", "^^", "!&", "!|":
+		return false, !leftString && !rightString
+	}
+	return false, false
+}
+
+type AssignmentPlan struct {
+	Binary     string
+	Valid      bool
+	stringOnly bool
+}
+
+func AssignmentFor(op string) AssignmentPlan {
+	switch op {
+	case "=":
+		return AssignmentPlan{Valid: true}
+	case "'=":
+		return AssignmentPlan{Valid: true, stringOnly: true}
+	case "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "|=", "^=":
+		return AssignmentPlan{Valid: true, Binary: op[:len(op)-1]}
+	}
+	return AssignmentPlan{}
+}
+
+// RequiresString returns the required RHS type and whether the target accepts the operator.
+func (p AssignmentPlan) RequiresString(targetString bool) (bool, bool) {
+	if p.Binary == "" {
+		return targetString, p.Valid && (!p.stringOnly || targetString)
+	}
+	result, valid := BinaryType(p.Binary, targetString, false)
+	if valid && result == targetString {
+		return false, true
+	}
+	result, valid = BinaryType(p.Binary, targetString, true)
+	return true, valid && result == targetString
+}
+
+func (p AssignmentPlan) Accepts(targetString, rhsString bool) bool {
+	want, valid := p.RequiresString(targetString)
+	return valid && rhsString == want
+}
+
 type BinaryPlan struct {
 	DivisorFirst bool
 	Lazy         bool

@@ -2,12 +2,12 @@ package ir
 
 import (
 	"math"
-	"strconv"
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 type ConstantEvalState uint8
@@ -241,11 +241,9 @@ func EvalIntBinary(op string, left, right int) (int, bool) {
 	case "%":
 		return CheckedMod(left, right)
 	case "<<":
-		return CheckedShift(left, right, true)
+		return pkvalue.Shift(left, right, true)
 	case ">>":
-		if right >= 0 && right < strconv.IntSize {
-			return left >> right, true
-		}
+		return pkvalue.Shift(left, right, false)
 	case "&":
 		return left & right, true
 	case "^":
@@ -254,7 +252,7 @@ func EvalIntBinary(op string, left, right int) (int, bool) {
 		return left | right, true
 	case "==":
 		return BoolValue(left == right), true
-	case "!=", "<>":
+	case "!=":
 		return BoolValue(left != right), true
 	case "<":
 		return BoolValue(left < right), true
@@ -318,17 +316,6 @@ func CheckedMul(left, right int) (int, bool) {
 	}
 	result := left * right
 	if result/right != left {
-		return 0, false
-	}
-	return result, true
-}
-
-func CheckedShift(left, right int, leftShift bool) (int, bool) {
-	if !leftShift || right < 0 || right >= strconv.IntSize {
-		return 0, false
-	}
-	result := left << right
-	if result>>right != left {
 		return 0, false
 	}
 	return result, true

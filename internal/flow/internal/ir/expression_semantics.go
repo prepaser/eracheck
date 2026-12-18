@@ -21,28 +21,19 @@ func RawFormStringCommand(command string) bool {
 	return execution.RawForm || execution.Operation == contracts.OpUnknown && (strings.HasPrefix(command, "PRINT") || strings.HasPrefix(command, "DEBUGPRINT")) && strings.Contains(command, "FORM") && !strings.Contains(command, "FORMS")
 }
 
-func RawAssignment(st SyntaxStatement) bool {
-	eq := AssignmentEqual(st.Text)
-	if eq < 0 {
-		return false
-	}
-	left := TrimSourceSpace(st.Text[:eq])
-	return !strings.HasSuffix(left, "'")
-}
-
 func AssignmentStatement(st SyntaxStatement) bool {
 	first, ok := st.LeadingToken()
 	if !ok || first.Kind != model.TokenWord {
 		return false
 	}
-	eq := AssignmentEqual(st.Text)
-	if eq < 0 {
+	parts, ok := model.ParseAssignmentParts(st.Text, model.DefaultSyntaxPolicy())
+	if !ok {
 		return false
 	}
-	left := TrimSourceSpace(st.Text[:eq])
+	left := TrimSourceSpace(st.Text[:parts.Start])
 	if !strings.HasPrefix(left, first.Text) {
 		return false
 	}
 	rest := TrimSourceSpace(left[len(first.Text):])
-	return rest == "" || strings.ContainsRune(":'+-*/%&|^<>", rune(rest[0]))
+	return rest == "" || rest[0] == ':'
 }

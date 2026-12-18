@@ -8,8 +8,11 @@ import (
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/cfg"
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
+	"github.com/prepaser/eracheck/internal/proofkernel/form"
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
+	"github.com/prepaser/eracheck/internal/proofkernel/storage"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
@@ -77,11 +80,15 @@ func NewFormTargetProof(source, target string, facts []FormFact, policies ...pol
 }
 
 func NewFormTargetProofIn(namespace policy.NameNamespace, source, target string, facts []FormFact, policies ...policy.NamePolicy) *FormTargetProof {
+	return NewFormTargetProofInWithProfile(namespace, source, target, facts, pkvalue.EngineCommon, policies...)
+}
+
+func NewFormTargetProofInWithProfile(namespace policy.NameNamespace, source, target string, facts []FormFact, profile pkvalue.EngineProfile, policies ...policy.NamePolicy) *FormTargetProof {
 	policy := formTargetPolicy(policies...)
-	normalized, _ := policy.Normalize(namespace, target)
+	normalized, _ := policy.NormalizeLiteral(namespace, target)
 	proof := &FormTargetProof{
 		Facts:  append([]FormFact(nil), facts...),
-		policy: policy, namespace: namespace, source: strings.TrimSpace(source), target: normalized, rawSource: source, rawTarget: target,
+		policy: policy, profile: profile, namespace: namespace, source: strings.TrimSpace(source), target: normalized, rawSource: source, rawTarget: target,
 	}
 	sortFormFacts(proof.Facts)
 	proof.seal = proof.computedSeal()
@@ -125,7 +132,7 @@ func VerifyFormTargetProofInWithProfile(namespace policy.NameNamespace, source, 
 		}
 		policy = policies[0]
 	}
-	normalized, ok := policy.Normalize(namespace, target)
+	normalized, ok := policy.NormalizeLiteral(namespace, target)
 	if !ok || proof.source != strings.TrimSpace(source) || proof.target != normalized ||
 		proof.seal != proof.computedSeal() || !validFormFacts(proof.Facts) {
 		return false
@@ -169,13 +176,20 @@ func verifyFormTargetFacts(source, target string, values []FormFact, policies ..
 	return verifier.VerifyCanonical(source, target, values, policies...)
 }
 
-func verifyFormTargetFactsInNamespace(namespace policy.NameNamespace, source, target string, values []FormFact, expressions *pksyntax.Arena, policy policy.NamePolicy, profile pkvalue.EngineProfile, summaries ...map[string]engine.SummaryCallCapability) bool {
+func verifyFormTargetFactsInNamespace(namespace policy.NameNamespace, source, target string, values []FormFact, expressions *pksyntax.Arena, names policy.NamePolicy, profile pkvalue.EngineProfile, summaries ...map[string]engine.SummaryCallCapability) bool {
 	var summaryMap map[string]engine.SummaryCallCapability
 	if len(summaries) != 0 {
 		summaryMap = summaries[0]
 	}
-	facts := formFactReader{facts: values, policy: policy, profile: profile, summaries: summaryMap}
+	facts := formFactReader{facts: values, policy: names, profile: profile, summaries: summaryMap}
 	name := pksyntax.FormName(source, policyDefaultSyntax())
+	if namespace == policy.NameLabels || strings.Contains(name, `\@`) {
+		resolver := form.Resolver{Names: names, Tokens: policyDefaultSyntax(), IntegerCall: facts.integerCall, Variable: facts.labelVariable, Element: facts.labelElement}
+		binding := resolver.Resolve(source)
+		actual, ok := names.NormalizeLiteral(namespace, binding.Target)
+		expected, known := names.NormalizeLiteral(namespace, target)
+		return binding.Exact() && ok && known && actual == expected
+	}
 	var out strings.Builder
 	for i := 0; i < len(name); {
 		open, close := byte(0), byte(0)
@@ -211,10 +225,10 @@ func verifyFormTargetFactsInNamespace(namespace policy.NameNamespace, source, ta
 		} else {
 			resolved = strings.Trim(resolved, `"`)
 		}
-		resolvedSource = cfg.NameWithPolicy(resolved, policy, namespace)
+		resolvedSource = cfg.NameWithPolicy(resolved, names, namespace)
 	}
-	resolvedName, resolvedOK := policy.Normalize(namespace, resolvedSource)
-	targetName, targetOK := policy.Normalize(namespace, target)
+	resolvedName, resolvedOK := names.Normalize(namespace, resolvedSource)
+	targetName, targetOK := names.Normalize(namespace, target)
 	return resolvedOK && targetOK && resolvedName != "" && resolvedName == targetName
 }
 
@@ -251,7 +265,44 @@ type formFactReader struct {
 	summaries map[string]engine.SummaryCallCapability
 }
 
+func (r formFactReader) labelVariable(name string) (pkvalue.Value, bool) {
+	name, _ = r.scopedName(name)
+	if spec, known := contracts.SystemVariable(name); known && spec.Storage == contracts.VariableCharacter && spec.Rank == 0 {
+		target, ok := r.lookup("TARGET")
+		if !ok || !target.Constant() || target.Min < 0 {
+			return pkvalue.Unknown(), true
+		}
+		return r.labelElement(name, []int{target.Min})
+	}
+	v, _ := r.lookup(name)
+	return v, true
+}
+
+func (r formFactReader) labelElement(name string, indexes []int) (pkvalue.Value, bool) {
+	name, _ = r.scopedName(name)
+	v, _ := r.lookup(storage.ArrayFact(name, indexes))
+	return v, true
+}
+
+func (r formFactReader) scopedName(name string) (string, bool) {
+	owner, _ := r.lookup("$CONTEXT:FUNCTION")
+	return storage.ScopedName(r.policy, name, owner.Text)
+}
+
+func (r formFactReader) integerCall(name string, args []int) (int, bool) {
+	fact, ok := r.find("$DISABLED:" + name)
+	if !ok || fact.Present || !contracts.ConstantIntegerBuiltin(name, r.profile, len(args)) {
+		return 0, false
+	}
+	return pkvalue.IntegerBuiltin(name, args)
+}
+
 func (r formFactReader) lookup(name string) (pkvalue.Value, bool) {
+	fact, ok := r.find(name)
+	return fact.Value, ok && fact.Present
+}
+
+func (r formFactReader) find(name string) (FormFact, bool) {
 	low, high := 0, len(r.facts)
 	for low < high {
 		middle := int(uint(low+high) >> 1)
@@ -262,10 +313,10 @@ func (r formFactReader) lookup(name string) (pkvalue.Value, bool) {
 		}
 	}
 	i := low
-	if i >= len(r.facts) || r.facts[i].Name != name || !r.facts[i].Present {
-		return engine.Unknown(), false
+	if i >= len(r.facts) || r.facts[i].Name != name {
+		return FormFact{}, false
 	}
-	return r.facts[i].Value, true
+	return r.facts[i], true
 }
 
 func evalFormTargetExpression(expression pksyntax.Ref, facts formFactReader) (pkvalue.Value, bool) {
@@ -296,12 +347,16 @@ func evalFormTargetExpression(expression pksyntax.Ref, facts formFactReader) (pk
 
 func evalFormTargetIdentifier(name string, facts formFactReader) (pkvalue.Value, bool) {
 	var ok bool
-	name, ok = facts.policy.Normalize(policy.NameVariables, name)
+	name, ok = facts.scopedName(name)
 	if !ok {
 		return engine.Unknown(), false
 	}
 	if value, ok := facts.lookup(name); ok && value.Tracked() {
 		return value, true
+	}
+	if spec, known := contracts.SystemVariable(name); known && spec.Storage == contracts.VariableCharacter && spec.Rank == 0 {
+		value, _ := facts.labelVariable(name)
+		return value, value.Tracked()
 	}
 	if name != "__FUNCTION__" {
 		return engine.Unknown(), false
@@ -312,19 +367,19 @@ func evalFormTargetIdentifier(name string, facts formFactReader) (pkvalue.Value,
 
 func evalFormTargetArray(expression pksyntax.Ref, facts formFactReader) (pkvalue.Value, bool) {
 	node := expression.Node()
-	base, ok := facts.policy.Normalize(policy.NameVariables, expression.Symbol())
+	base, ok := facts.scopedName(expression.Symbol())
 	if !ok || base == "" {
 		return engine.Unknown(), false
 	}
-	name := "$ARRAY:" + base
+	indexes := make([]int, node.Count)
 	for i := range int(node.Count) {
 		index, ok := evalFormTargetExpression(expression.Arg(i), facts)
 		if !ok || !index.Constant() {
 			return engine.Unknown(), false
 		}
-		name += ":" + strconv.Itoa(index.Min)
+		indexes[i] = index.Min
 	}
-	value, ok := facts.lookup(name)
+	value, ok := facts.lookup(storage.ArrayFact(base, indexes))
 	return value, ok && value.Tracked()
 }
 

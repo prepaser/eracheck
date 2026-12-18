@@ -64,7 +64,7 @@ func (p *legacyExpressionParser) bitwise() (Expr, bool) {
 	return p.binary(p.equality, "&", "|", "^")
 }
 func (p *legacyExpressionParser) equality() (Expr, bool) {
-	return p.binary(p.relational, "==", "!=", "<>")
+	return p.binary(p.relational, "==", "!=")
 }
 func (p *legacyExpressionParser) relational() (Expr, bool) {
 	return p.binary(p.shift, "<", "<=", ">", ">=")
@@ -125,7 +125,7 @@ func (p *legacyExpressionParser) primary(allowArray bool) (Expr, bool) {
 
 func legacyInvalidPrimaryToken(token string) bool {
 	switch token {
-	case ")", "]", "}", ",", ":", "=", "*", "/", "%", "&", "|", "^", "<", ">", "<=", ">=", "==", "!=", "<>", "&&", "||", "^^", "!&", "!|", "<<", ">>", "?", "#":
+	case ")", "]", "}", ",", ":", "=", "*", "/", "%", "&", "|", "^", "<", ">", "<=", ">=", "==", "!=", "&&", "||", "^^", "!&", "!|", "<<", ">>", "?", "#":
 		return true
 	default:
 		return false

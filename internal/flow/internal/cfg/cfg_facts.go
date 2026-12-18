@@ -53,11 +53,12 @@ func DirectReferencedFacts(nodes []Node) map[string]bool {
 		recordSpecialReferencedFacts(node, referenced)
 		if node.RawStringAssignment {
 			ir := CfgNodeIR(node)
-			text := ir.Statement().Text
-			if equal := flowir.AssignmentEqual(text); equal >= 0 && (strings.ContainsAny(text[equal+1:], "{%") || strings.Contains(text[equal+1:], `\@`)) {
+			assignment, assigned := ir.CachedAssignment()
+			body := assignment.Value.Source()
+			if assigned && (strings.ContainsAny(body, "{%") || strings.Contains(body, `\@`)) {
 				arena := flowir.AcquireExpressionScratch()
 				arena.NamePolicy = ir.NamePolicy()
-				for _, field := range floweval.FormattedExpressionEffectSources(text[equal+1:]) {
+				for _, field := range floweval.FormattedExpressionEffectSources(body) {
 					for i, part := range flowir.SplitArguments(field) {
 						if i >= 2 {
 							break

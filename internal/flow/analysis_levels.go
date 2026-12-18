@@ -3,10 +3,10 @@ package flow
 import (
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
-	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowproof "github.com/prepaser/eracheck/internal/flow/internal/proof"
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
+	"github.com/prepaser/eracheck/internal/proofpolicy"
 
 	"fmt"
 	"strings"
@@ -66,7 +66,7 @@ func analyzeStaticProject(root string, project model.Project, semantics *model.S
 		return nil, err
 	}
 	loader := project.LoaderFacts()
-	names := flowir.ProofNamePolicy(loader.Runtime)
+	names := proofpolicy.Names(loader.Runtime)
 	active, err := builtinProfile(options, names)
 	if err != nil {
 		return nil, err

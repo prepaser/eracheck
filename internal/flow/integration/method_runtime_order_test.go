@@ -119,7 +119,7 @@ func TestGuardedMethodChecksRemainSuppressedWhenSkipped(t *testing.T) {
 	}
 }
 
-func TestCharacterExtremaRangeSystemArraySizeEvidence(t *testing.T) {
+func TestCharacterSystemArraySizeEvidence(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		files map[string]string
@@ -133,7 +133,7 @@ func TestCharacterExtremaRangeSystemArraySizeEvidence(t *testing.T) {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 			t.Run(engine+"/"+test.name, func(t *testing.T) {
 				root := t.TempDir()
-				source := "@MAIN\n#DIM USER_R\nDELALLCHARA\nADDVOIDCHARA\nTARGET=0\nUSER_R=MAXCARRAY(CFLAG:0:0,1,1)\nRETURN\n"
+				source := "@MAIN\n#DIM USER_R\nDELALLCHARA\nADDVOIDCHARA\nTARGET=0\nUSER_R=MAXCARRAY(CFLAG:0:0,1,1)\nRETURN\n@WRITE_FLAG\nDELALLCHARA\nCFLAG:0:0=7\nRETURN\n"
 				if err := os.MkdirAll(filepath.Join(root, "ERB"), 0o700); err != nil {
 					t.Fatal(err)
 				}
@@ -148,8 +148,10 @@ func TestCharacterExtremaRangeSystemArraySizeEvidence(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := hasDiagnostic(result, "ERA156", 6); got != test.want {
-					t.Fatalf("character range diagnostic = %v, want %v: %+v", got, test.want, result.Diagnostics)
+				for _, line := range []int{6, 10} {
+					if got := hasDiagnostic(result, "ERA156", line); got != test.want {
+						t.Errorf("line %d: character diagnostic = %v, want %v: %+v", line, got, test.want, result.Diagnostics)
+					}
 				}
 			})
 		}

@@ -654,7 +654,7 @@ func formattedInterpolationEndDepth(source string, start int, policy SyntaxPolic
 				depth--
 			}
 		case '%':
-			if depth > 0 && topLevelModuloPercent(source, i) {
+			if depth > 0 {
 				continue
 			}
 			return i

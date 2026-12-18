@@ -99,7 +99,7 @@ func TestParseExpressionCoversGrammarFamilies(t *testing.T) {
 		{"1 ? 2 # 3", ExprConditional},
 		{"1 || 0 && 1 ^^ 0 !& 1 !| 0", ExprBinary},
 		{"1 | 2 & 3 ^ 4", ExprBinary},
-		{"1 == 1 != 0 <> 2", ExprBinary},
+		{"1 == 1 != 0", ExprBinary},
 		{"1 < 2 <= 2 > 1 >= 1", ExprBinary},
 		{"1 << 2 >> 1", ExprBinary},
 		{"1 + 2 - 3 * 4 / 2 % 2", ExprBinary},
@@ -130,7 +130,7 @@ func TestParseExpressionCoversGrammarFamilies(t *testing.T) {
 }
 
 func TestParseExpressionRejectsIncompleteForms(t *testing.T) {
-	for _, source := range []string{"", "(", "1 ? 2", "CALL(1", "CALL(1 2)", "CALL(1,)", "F@G()", "ARRAY:", "*", "&&", "^^", "<>", "=", "?", "#", ":", "]", ",", `"open`} {
+	for _, source := range []string{"", "(", "1 ? 2", "CALL(1", "CALL(1 2)", "CALL(1,)", "F@G()", "ARRAY:", "*", "&&", "^^", "<>", "0 <> 0", "=", "?", "#", ":", "]", ",", `"open`} {
 		store := NewExprStore()
 		if _, ok := ParseExpression(&store, source); ok {
 			t.Errorf("%q was accepted", source)

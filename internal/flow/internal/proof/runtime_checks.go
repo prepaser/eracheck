@@ -2,6 +2,7 @@ package proof
 
 import (
 	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
+	"github.com/prepaser/eracheck/internal/proofpolicy"
 
 	contracts "github.com/prepaser/eracheck/internal/contracts"
 
@@ -716,11 +717,11 @@ func ExcludeUnreachableRuntimeChecks(result *WorkResult, project model.Project, 
 	variableSizes := pkclaims.NewVariableSizeCatalogWithAvailability(bounds, loader.VariableSizeFacts.Forbidden, loader.VariableSizeFacts.Unknown)
 	var authority *graph.CFGAuthority
 	if len(columnChecks) > 0 && project.SourcesComplete() && !project.SourceSetAmbiguous() {
-		catalog := proofsource.CompileDeclarationSnapshot(flowcertificate.ProjectSourceReader{Sources: project.SourceView(), Runtime: settings}, flowir.ProofNamePolicy(settings))
+		catalog := proofsource.CompileDeclarationSnapshot(flowcertificate.ProjectSourceReader{Sources: project.SourceView(), Runtime: settings, CustomBuiltins: options.Builtins}, proofpolicy.Names(settings))
 		if catalog != nil {
 			sourceContext := graph.NewContext(catalog)
 			defer sourceContext.Release()
-			authority = pksummary.NewCFGAuthorityWithSyntax(sourceContext, nil, flowir.ProofSyntaxPolicy(settings, options.Debug), flowcertificate.ProofEngineProfile(options.Engine))
+			authority = pksummary.NewCFGAuthorityWithSyntax(sourceContext, nil, proofpolicy.Syntax(settings, options.Debug), flowcertificate.ProofEngineProfile(options.Engine))
 		}
 	}
 	var nodes []graph.Node
@@ -736,7 +737,7 @@ func ExcludeUnreachableRuntimeChecks(result *WorkResult, project model.Project, 
 			var reachable []bool
 			certificate := graph.CFGCertificate{
 				Nodes: nodes, Available: available, Profile: flowcertificate.ProofEngineProfile(options.Engine),
-				NamePolicy: flowir.ProofNamePolicy(settings), SyntaxPolicy: flowir.ProofSyntaxPolicy(settings, options.Debug), Authority: authority,
+				NamePolicy: proofpolicy.Names(settings), SyntaxPolicy: proofpolicy.Syntax(settings, options.Debug), Authority: authority,
 				FunctionIdentity: identity,
 			}
 			if !uncertain {

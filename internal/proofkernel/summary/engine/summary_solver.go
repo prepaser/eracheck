@@ -1306,7 +1306,7 @@ func transferSummaryRefOperation(
 	if len(policies) > 0 {
 		policy = policies[0]
 	}
-	if !op.assignment.valid || op.assignment.operator != "" && op.assignment.operator != "=" {
+	if !op.assignment.valid || op.assignment.operator != "" && op.assignment.operator != "=" && op.assignment.operator != "'=" {
 		for word, wordBits := range mutations {
 			for wordBits != 0 {
 				bit := wordBits & -wordBits

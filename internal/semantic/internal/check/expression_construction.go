@@ -20,59 +20,97 @@ func (a *Checker) invalidDivisionConstruction(reader expr.Reader, id model.ExprI
 	return context.kind(id) == literalDivisionInvalid
 }
 
-// Ordinary method arguments are restructured before resource guards run.
-// Only certify faults whose preceding restructuring cannot fail.
+// Restructuring visits both branches, but folds an operator only when all
+// its operands are constant. A dynamic operand can still be safe to prepare.
 func (a *Checker) literalDivisionRestructuringRisk(reader expr.Reader, id model.ExprID, guarded func(string) bool, includeDirect bool) bool {
-	var visit func(model.ExprID, bool) (bool, bool)
-	visit = func(id model.ExprID, selector bool) (risk, safe bool) {
+	type state uint8
+	const (
+		blocked state = iota
+		folded
+		dynamic
+		zeroDivisor
+	)
+	var visit func(model.ExprID, bool) state
+	visitOperands := func(ids []model.ExprID, selector bool) state {
+		result := folded
+		for _, child := range ids {
+			switch next := visit(child, selector); next {
+			case blocked, zeroDivisor:
+				return next
+			case dynamic:
+				result = dynamic
+			}
+		}
+		return result
+	}
+	visit = func(id model.ExprID, selector bool) state {
 		if id == 0 {
-			return false, true
+			return folded
 		}
 		node, ok := reader.Expr(id)
 		if !ok {
-			return false, false
+			return blocked
 		}
 		switch node.Kind {
 		case model.ExprInteger:
-			return false, true
+			return folded
 		case model.ExprString:
-			return false, !node.FormattedDynamic()
+			if node.FormattedDynamic() {
+				return blocked
+			}
+			return folded
+		case model.ExprName:
+			if a.dynamicIntegerOperand(reader, node) {
+				return dynamic
+			}
+			return blocked
 		case model.ExprArray:
 			args := reader.ExprArgs(node)
-			if len(args) != 1 || !a.knownRestructuringArray(reader, node) {
-				return false, false
+			if len(args) == 1 && a.knownRestructuringArray(reader, node) && visit(args[0], true) == zeroDivisor {
+				return zeroDivisor
 			}
-			risk, _ := visit(args[0], true)
-			return risk, false
+			return blocked
 		case model.ExprUnary:
-			if risk, safe := visit(node.Left, selector); risk || !safe {
-				return risk, false
+			child := visit(node.Left, selector)
+			if child == dynamic {
+				switch reader.Symbol(node.Symbol()) {
+				case "+", "-", "!", "~":
+					return dynamic
+				default:
+					return blocked
+				}
+			}
+			if child != folded {
+				return child
 			}
 		case model.ExprBinary:
-			if risk, safe := visit(node.Left, selector); risk || !safe {
-				return risk, false
+			left := visit(node.Left, selector)
+			if left == blocked || left == zeroDivisor {
+				return left
 			}
-			if risk, safe := visit(node.Right, selector); risk || !safe {
-				return risk, false
+			right := visit(node.Right, selector)
+			if right == blocked || right == zeroDivisor {
+				return right
+			}
+			if left == dynamic || right == dynamic {
+				return dynamic
 			}
 			op := reader.Symbol(node.Symbol())
 			if (selector || includeDirect) && (op == "/" || op == "%") {
 				divisor := expr.EvaluateID(reader, node.Right, nil, Key, a.resolveIntegerCall)
 				if divisor.Known && divisor.Fault == "" && divisor.Value == 0 {
-					return true, false
+					return zeroDivisor
 				}
 			}
 		case model.ExprConditional:
-			for _, child := range []model.ExprID{node.Left, node.Right, node.Third} {
-				if risk, safe := visit(child, selector); risk || !safe {
-					return risk, false
-				}
+			if next := visitOperands([]model.ExprID{node.Left, node.Right, node.Third}, selector); next != folded {
+				return next
 			}
 		case model.ExprCall:
 			name := reader.Symbol(node.Symbol())
 			spec, known := a.builtinSpec(name)
 			if !known || spec.Kind&contracts.BuiltinMethod == 0 || spec.MethodSupport != contracts.BuiltinModeled || guarded != nil && guarded(name) {
-				return false, false
+				return blocked
 			}
 			args := reader.ExprArgs(node)
 			switch spec.Name {
@@ -83,55 +121,88 @@ func (a *Checker) literalDivisionRestructuringRisk(reader expr.Reader, id model.
 						name := a.names.VariableReference(reader.Symbol(first.Symbol()))
 						variable, known := a.variable(name)
 						if known && variable.TypeKnown && !variable.String && !variable.Character && !variable.Constant && !variable.Ref && !variable.UnknownArray && len(variable.Dimensions) <= 1 {
-							return visit(args[1], selector)
+							if next := visit(args[1], selector); next == blocked || next == zeroDivisor {
+								return next
+							}
+							return dynamic
 						}
 					}
 				}
 			case "GETNUM", "ERDNAME":
 				if len(args) < 2 {
-					return false, false
+					return blocked
 				}
-				risk, keySafe := visit(args[1], selector)
-				if risk {
-					return true, false
+				keyState := visit(args[1], selector)
+				if keyState == zeroDivisor {
+					return zeroDivisor
 				}
 				key, keyOK := reader.Expr(args[1])
 				literalKey := keyOK && key.Kind == model.ExprString && !key.FormattedDynamic()
 				if spec.Name == "ERDNAME" {
 					value := expr.EvaluateID(reader, args[1], nil, Key, a.resolveIntegerCall)
-					literalKey = keySafe && value.Known && value.Fault == ""
+					literalKey = keyState == folded && value.Known && value.Fault == ""
 				}
 				target, targetOK := reader.Expr(args[0])
 				if len(args) > 2 && literalKey && targetOK && target.Kind == model.ExprName && a.names.VariableReference(reader.Symbol(target.Symbol())) != "RAND" && a.knownRestructuringArray(reader, target) {
 					if array, ok := reader.Expr(args[2]); ok && array.Kind == model.ExprArray && a.knownRestructuringArray(reader, array) {
 						indexes := reader.ExprArgs(array)
 						if len(indexes) == 1 && literalDivisionRisk(reader, indexes[0], a.resolveIntegerCall, a.builtinSpec, guarded, a.literalArrayReductionFails) {
-							return true, false
+							return zeroDivisor
 						}
 					}
 				}
-				return false, false
+				return blocked
 			case "REPLACE":
-				return false, false
+				return blocked
 			case "STRJOIN":
 				if len(args) != 0 {
 					args = args[1:]
 				}
 			}
-			for _, child := range args {
-				if risk, safe := visit(child, selector); risk || !safe {
-					return risk, false
-				}
+			result := visitOperands(args, selector)
+			if result == blocked || result == zeroDivisor {
+				return result
 			}
-			return false, false
+			if !spec.Foldable || spec.Name == "GETBIT" {
+				return blocked
+			}
+			if result == dynamic {
+				if _, ok := expr.Call(spec.Name, make([]int, len(args))); ok {
+					return dynamic
+				}
+				return blocked
+			}
 		default:
-			return false, false
+			return blocked
 		}
 		result := expr.EvaluateID(reader, id, nil, Key, a.resolveIntegerCall)
-		return false, result.Known && result.Fault == ""
+		if result.Known && result.Fault == "" {
+			return folded
+		}
+		return blocked
 	}
-	risk, _ := visit(id, false)
-	return risk
+	return visit(id, false) == zeroDivisor
+}
+
+func (a *Checker) dynamicIntegerOperand(reader expr.Reader, node model.ExprNode) bool {
+	if !a.names.VariableKnown() {
+		return false
+	}
+	name := a.names.VariableReference(reader.Symbol(node.Symbol()))
+	if name == "ARG" {
+		available, known := runtimeSystemVariableAvailable(name, a.config.Engine)
+		return known && available
+	}
+	if !a.knownRestructuringArray(reader, node) {
+		return false
+	}
+	if a.source != nil || a.host != nil {
+		if variable, found := a.variable(name); found {
+			return !variable.Constant && !variable.String && !variable.Ref
+		}
+	}
+	system, found := contracts.SystemVariable(name)
+	return found && !system.Constant && system.Value == contracts.VariableInteger
 }
 
 func (a *Checker) knownRestructuringArray(reader expr.Reader, node model.ExprNode) bool {
@@ -416,7 +487,7 @@ func (a *Checker) literalConstructionString(reader expr.Reader, id model.ExprID)
 		case "+":
 			left, leftOK := a.literalConstructionString(reader, node.Left)
 			right, rightOK := a.literalConstructionString(reader, node.Right)
-			if leftOK && rightOK && len(left)+len(right) <= 1048576 {
+			if leftOK && rightOK && len(left)+len(right) <= contracts.FoldedStringLimit {
 				return left + right, true
 			}
 		case "*":
@@ -427,7 +498,7 @@ func (a *Checker) literalConstructionString(reader expr.Reader, id model.ExprID)
 				value, known = a.literalConstructionString(reader, str)
 			}
 			repeat := expr.EvaluateID(reader, count, nil, Key, a.resolveIntegerCall)
-			if known && repeat.Known && repeat.Fault == "" && repeat.Value >= 0 && repeat.Value < 10000 && len(value) <= 1048576/(repeat.Value+1) {
+			if known && repeat.Known && repeat.Fault == "" && repeat.Value >= 0 && repeat.Value < contracts.StringRepeatLimit && len(value) <= contracts.FoldedStringLimit/(repeat.Value+1) {
 				return strings.Repeat(value, repeat.Value), true
 			}
 		}

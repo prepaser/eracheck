@@ -334,7 +334,7 @@ func runtimeFactComparisonCanBeTrue(operator string, minimum, maximum, literal i
 	switch operator {
 	case "==":
 		return minimum <= literal && literal <= maximum
-	case "!=", "<>":
+	case "!=":
 		return minimum != maximum || minimum != literal
 	case "<":
 		return minimum < literal
@@ -368,7 +368,7 @@ func invertRuntimeFactComparison(operator string) string {
 	switch operator {
 	case "==":
 		return "!="
-	case "!=", "<>":
+	case "!=":
 		return "=="
 	case "<":
 		return ">="

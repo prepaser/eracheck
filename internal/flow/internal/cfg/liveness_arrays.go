@@ -51,7 +51,9 @@ func lastArrayUses(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.En
 			switch node.Command() {
 			case "", "RETURN", "RETURNF", "SKIPDISP", "PRINTV":
 			default:
-				return nil
+				if !flowir.IsFormCall(node.Command()) {
+					return nil
+				}
 			}
 		}
 		visit := func(op flowir.OperandIR) bool {
@@ -104,6 +106,10 @@ func lastArrayUses(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.En
 					last[key.String()] = at
 				case model.ExprName:
 					bad[flowcertificate.ScopedVariableName(reader, policy, op.Arena.SymbolValue(x.Symbol()))] = true
+				case model.ExprString:
+					if x.FormattedDynamic() {
+						return false
+					}
 				case model.ExprInteger:
 				case model.ExprUnary, model.ExprBinary, model.ExprConditional:
 					work = appendExpressionChildren(work, op.Arena, x)
@@ -112,6 +118,31 @@ func lastArrayUses(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.En
 				}
 			}
 			return true
+		}
+		if !assigned && flowir.IsFormCall(node.Command()) {
+			target, parts, args, ok := ir.CachedFormTarget()
+			if !ok || !flowir.ValidTypedFormCall(target, node.Command()) {
+				return nil
+			}
+			for _, part := range parts {
+				if !part.Dynamic() {
+					continue
+				}
+				operand, ok := ir.Model.Reader.Operand(part.Expression)
+				if !ok || !visit(flowir.ModelOperandIR(ir.Model.Arena, operand)) {
+					return nil
+				}
+			}
+			for _, arg := range args.Slice() {
+				if !visit(arg) {
+					return nil
+				}
+				// An array actual may be passed by reference, exposing the whole array.
+				if x, ok := arg.Node(); ok && x.Kind == model.ExprArray {
+					bad[flowcertificate.ScopedVariableName(reader, policy, arg.Arena.SymbolValue(x.Symbol()))] = true
+				}
+			}
+			continue
 		}
 		if assigned && (!visit(assignment.Target) || !visit(assignment.Value)) {
 			return nil

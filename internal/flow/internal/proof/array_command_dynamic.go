@@ -113,7 +113,7 @@ func (c abstractCheckContext) ordinaryArrayOperandFault(at int, node flowcfg.Nod
 	} else {
 		operands = append(operands, args[1:]...)
 	}
-	return c.evaluateOperands(at, node, operands, state, false).Failed()
+	return c.evaluateOperands(at, node, operands, state, skipArrayReads).Failed()
 }
 
 func (c abstractCheckContext) arrayShiftTerminalOperands(at int, node flowcfg.Node, state flowstate.Reader, args, prefix []flowir.OperandIR) ([]flowir.OperandIR, bool) {

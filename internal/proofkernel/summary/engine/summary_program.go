@@ -115,8 +115,12 @@ func compileSummaryProgram(
 	mutationContext := newSummaryMutationContext(function, states)
 	program.mutation = mutationContext
 	program.scopedLocalWrites = summaryScopedLocalParameterWrites(function)
+	certificate := function.CFG
+	certificate.NamePolicy, certificate.SyntaxPolicy, certificate.Profile = function.NamePolicy, function.SyntaxPolicy, function.Profile
+	options := formAuthOptions(certificate)
 	for at, raw := range function.CFG.Nodes {
-		program.compileSourceOperation(at, raw, function, states, expressions, mutationContext)
+		node := graph.AuthenticateNodeWithOptions(raw, options)
+		program.compileSourceOperation(at, node, function, states, expressions, mutationContext)
 	}
 	program.bindCountLoopWrites(function)
 	program.assignmentTypes = summaryAssignmentTypes{}
@@ -166,13 +170,13 @@ func (p *summaryProgram) bindCountLoopWrites(function SummaryFunction) {
 
 func (p *summaryProgram) compileSourceOperation(
 	at int,
-	raw graph.Node,
+	node graph.Node,
 	function SummaryFunction,
 	states map[string]summaryState,
 	expressions *summaryExpressionCache,
 	mutation summaryMutationContext,
 ) {
-	source := compileSummarySourceOperationWithDebug(raw, expressions, function.NamePolicy, function.SyntaxPolicy, function.Debug, function.Profile)
+	source := compileAuthenticatedOperation(node, expressions, function.NamePolicy, function.Debug, function.Profile)
 	op, unsupported := p.prepareSummaryOperation(function, source, expressions)
 	unsupported = p.appendOperationCalls(at, &op, states, mutation) || unsupported
 	p.appendOperationMutations(&op, source, function, unsupported)

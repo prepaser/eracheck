@@ -1,6 +1,10 @@
 package model
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/prepaser/eracheck/internal/runtimelex"
+)
 
 type FormattedPart struct {
 	Value   string
@@ -17,80 +21,32 @@ type FormattedBody struct {
 
 func ParseFormattedBody(source string, policy NamePolicy) FormattedBody {
 	result := FormattedBody{Complete: true}
-	for i := 0; i < len(source); i++ {
-		switch source[i] {
-		case '\\':
-			if i+1 >= len(source) {
-				result.Complete = false
-				return result
-			}
-			if source[i+1] == '@' {
-				result.Complete = false
-			}
-			i++
-			continue
-		case '*', '+', '=', '/', '$':
-			if i+2 < len(source) && source[i] == source[i+1] && source[i] == source[i+2] {
-				result.Triple = true
-				i += 2
-			}
-			continue
-		case '{', '%':
-		default:
-			continue
-		}
-		open, start, depth := source[i], i+1, 0
-		quoted, escaped, end := false, false, -1
-		for j := start; j < len(source); j++ {
-			ch := source[j]
-			if quoted {
-				switch {
-				case escaped:
-					escaped = false
-				case ch == '\\':
-					escaped = true
-				case ch == '"':
-					quoted = false
-				}
-				continue
-			}
-			if ch == '"' {
-				quoted = true
-				continue
-			}
-			switch ch {
-			case '(', '[', '{':
-				depth++
-			case ')', ']':
-				if depth > 0 {
-					depth--
-				}
-			case '}':
-				if open == '{' && depth == 0 {
-					end = j
-				} else if depth > 0 {
-					depth--
-				}
-			case '%':
-				if open == '%' && depth == 0 {
-					end = j
-				}
-			}
-			if end >= 0 {
-				break
+	valid := runtimelex.WalkForm(source, func(fragment runtimelex.FormPart) bool {
+		result.addFragment(fragment, policy)
+		return true
+	})
+	result.Complete = result.Complete && valid
+	return result
+}
+
+// Both branches are constructed even when only one is evaluated.
+func (result *FormattedBody) addFragment(fragment runtimelex.FormPart, policy NamePolicy) {
+	switch fragment.Kind {
+	case runtimelex.FormTriple:
+		result.Triple = true
+	case runtimelex.FormConditional:
+		result.Complete = false
+		for _, branch := range [][]runtimelex.FormPart{fragment.Choice.Yes, fragment.Choice.No} {
+			for _, child := range branch {
+				result.addFragment(child, policy)
 			}
 		}
-		if end < 0 {
-			result.Complete = false
-			return result
-		}
-		part, complete, invalid := ParseFormattedPart(source[start:end], open == '{', policy)
+	case runtimelex.FormNumeric, runtimelex.FormString:
+		part, complete, invalid := ParseFormattedPart(fragment.Text, fragment.Kind == runtimelex.FormNumeric, policy)
 		result.Complete = result.Complete && complete
 		result.Invalid = result.Invalid || invalid
 		result.Parts = append(result.Parts, part)
-		i = end
 	}
-	return result
 }
 
 func ParseFormattedPart(source string, numeric bool, policy NamePolicy) (part FormattedPart, complete, invalid bool) {

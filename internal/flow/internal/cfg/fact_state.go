@@ -84,7 +84,7 @@ func (c *factCFGStates) Merge(next int, candidate flowstate.FactState) (flowstat
 	if !c.reached[next] {
 		return candidate, true
 	}
-	candidate = flowstate.JoinFactStates(c.interner, c.states[next], candidate)
+	candidate = floweval.JoinFactViews(c.interner, c.states[next], candidate)
 	if flowstate.EqualFactStates(c.states[next], candidate) {
 		return flowstate.FactState{}, false
 	}
@@ -222,7 +222,7 @@ func (c *nativeFactCFG) Resume(work []int) {
 			transferred = transferAbstractFact(c.propagation.nodes[i], c.facts.states[i], c.facts.interner,
 				c.propagation.effects, currentInvocations, c.propagation.authority, c.propagation.runtimeProof)
 			if mode == joinSkippedOutput {
-				transferred = flowstate.JoinFactStates(c.facts.interner, c.facts.states[i], transferred)
+				transferred = floweval.JoinFactViews(c.facts.interner, c.facts.states[i], transferred)
 			}
 		}
 		before := floweval.FactStateView{State: &c.facts.states[i], Interner: c.facts.interner, Authority: c.propagation.authority, NamePolicy: c.propagation.namePolicy}

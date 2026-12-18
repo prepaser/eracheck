@@ -26,6 +26,7 @@ import (
 
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
+	"github.com/prepaser/eracheck/internal/proofkernel/storage"
 )
 
 func (v runtimeFactLineageVerifier) RuntimeFactLineageTransition(
@@ -80,7 +81,7 @@ func (v runtimeFactLineageVerifier) RuntimeFactLineageTransition(
 		assignment, assigned := ir.CachedAssignment()
 		if assigned && assignment.Operator == "=" && assignment.Value.Parsed {
 			rhs, parsed := assignment.Value.Node()
-			effect, written := directAssignmentRuntimeEffect(ir, name)
+			effect, written := v.directAssignmentRuntimeEffect(ir, name)
 			state, reached := v.states.Reader(index)
 			if parsed && rhs.Kind == model.ExprName && written && reached && v.proof.NamePolicy.Equal(pkpolicy.NameVariables, assignment.Value.Arena.SymbolValue(rhs.Symbol()), "RESULT") {
 				value, present := state.LookupFact(flowstate.NewFactKey("RESULT"))
@@ -101,9 +102,7 @@ func (v runtimeFactLineageVerifier) RuntimeFactLineageTransition(
 		if form := node.AbsentFormCall; form != nil {
 			witness.AbsentOptionalFormTarget = form.Target
 			witness.AbsentOptionalFormProof = form.Proof
-			witness.AbsentOptionalShapes = form.Shapes
-		} else {
-			witness.AbsentOptionalShapes, _ = flowcfg.OptionalCallShapes(node, v.proof)
+			witness.AbsentOptionalSlots = form.Slots
 		}
 		return pklineage.RuntimeFactTransition{Node: index, PreserveStatement: &witness}, true
 	}
@@ -147,7 +146,7 @@ func (v runtimeFactLineageVerifier) RuntimeFactLineageTransition(
 	ir := flowcfg.CfgNodeIR(node)
 	effect, found := runtimeFactEffect(v.proof, ir, name)
 	if !found {
-		effect, found = directAssignmentRuntimeEffect(ir, name)
+		effect, found = v.directAssignmentRuntimeEffect(ir, name)
 	}
 	if !found {
 		return v.RuntimeFactUnrelatedTransition(index, node, ir, name)
@@ -299,9 +298,6 @@ func (v runtimeFactLineageVerifier) RuntimeFactSourceCallPreservation(index int,
 	if len(resolved) != 1 {
 		return pklineage.RuntimeFactTransition{}, false
 	}
-	if !flowir.IsStaticCall(node.Command()) && len(resolved[0].Actuals) != 0 {
-		return pklineage.RuntimeFactTransition{}, false
-	}
 	summary, ok := v.effects[resolved[0].Target]
 	if !ok || !runtimeFactPreservationArity(summary, resolved[0]) {
 		return pklineage.RuntimeFactTransition{}, false
@@ -313,7 +309,7 @@ func (v runtimeFactLineageVerifier) RuntimeFactSourceCallPreservation(index int,
 		}
 	}
 	witness, ok := v.RuntimeFactCallPreserveTransition(node, fact)
-	if !ok || witness.Site.Optional || witness.Site.Tail {
+	if !ok || witness.Site.Tail {
 		return pklineage.RuntimeFactTransition{}, false
 	}
 	witness.Site.BindProfile()
@@ -635,6 +631,7 @@ func (v runtimeFactLineageVerifier) RuntimeFactEffectTransition(
 }
 
 func (v runtimeFactLineageVerifier) RuntimeFactMutationPreserveTransition(
+	index int,
 	ir flowir.Statement,
 	fact string,
 ) (pklineage.RuntimeFactMutationPreserveWitness, bool) {
@@ -667,10 +664,38 @@ func (v runtimeFactLineageVerifier) RuntimeFactMutationPreserveTransition(
 		Statement: model.StatementID(ir.Index()), Family: model.RuntimeEffectVariable,
 		Operation: model.RuntimeEffectDirectAssignment, Status: model.RuntimeEffectCertified, Target: target,
 	}
-	return pklineage.RuntimeFactMutationPreserveWitness{
+	witness := pklineage.RuntimeFactMutationPreserveWitness{
 		Source: v.proof.Source(ir), Fact: fact, Target: flowcertificate.RuntimeMutationTarget(target),
 		Declarations: v.proof.Evidence.Declarations(effect), NamePolicy: v.proof.NamePolicy, SyntaxPolicy: v.proof.SyntaxPolicy,
-	}, true
+	}
+	if target.Kind == model.ActualName && v.proof.Runtime.SystemNoTarget == model.TriDisabled {
+		if state, reached := v.states.Reader(index); reached {
+			if slot, character, known := flowstate.CharacterScalarTarget(state, target.Name); character && known && slot != fact &&
+				storage.ParseFact(slot).Base == storage.ParseFact(fact).Base {
+				if selector, found := state.LookupFact(flowstate.NewFactKey("TARGET")); found && selector.IsConstant() {
+					if lineage, valid := v.RuntimeFactLineageWitness(index, "TARGET", selector); valid {
+						witness.CharacterTarget = &lineage
+					}
+				}
+			}
+		}
+	}
+	if local, _, qualified := flowir.SplitQualifiedLocalName(target.Name); qualified &&
+		(v.proof.NamePolicy.Equal(pkpolicy.NameVariables, local, "LOCAL") || v.proof.NamePolicy.Equal(pkpolicy.NameVariables, local, "LOCALS") ||
+			v.proof.NamePolicy.Equal(pkpolicy.NameVariables, local, "ARG") || v.proof.NamePolicy.Equal(pkpolicy.NameVariables, local, "ARGS")) {
+		if assignment, ok := ir.CachedAssignment(); ok && (assignment.Operator == "=" || assignment.Operator == "'=") {
+			value := floweval.EvalAbstractID(assignment.Value.Arena, assignment.Value.Expression, nil)
+			if !value.Tracked() && assignment.Operator == "=" {
+				value = floweval.RawAssignmentLiteral(ir)
+			}
+			if write, valid := runtimeEffectFactWitness(v.proof, ir, effect, canonical, value, flowvalue.Unknown()); valid {
+				write.Authority, write.Profile = v.proof.CfgAuthority, v.proof.Profile
+				write.FunctionIdentity, write.FunctionOwner = flowir.StatementFunctionIdentity(ir), flowir.StatementFunctionOwner(ir)
+				witness.Write = &write
+			}
+		}
+	}
+	return witness, true
 }
 
 func (v runtimeFactLineageVerifier) RuntimeFactCallPreserveTransition(
@@ -774,6 +799,10 @@ func (v runtimeFactLineageVerifier) RuntimeFactTransitionValue(
 	index int,
 	ir flowir.Statement,
 ) (flowvalue.Value, flowvalue.Value, bool) {
+	if v.nodes[index].RawStringAssignment {
+		value := floweval.RawAssignmentLiteral(ir)
+		return value, flowvalue.Unknown(), value.Tracked()
+	}
 	if assignment, ok := ir.CachedAssignment(); ok {
 		if assignment.Operator == "=" || assignment.Operator == "'=" {
 			value := floweval.EvalAbstractID(assignment.Value.Arena, assignment.Value.Expression, nil)

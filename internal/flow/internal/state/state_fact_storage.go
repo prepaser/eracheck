@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/storage"
 )
@@ -25,13 +26,16 @@ const (
 )
 
 type FactInterner struct {
-	stable     map[treePosition]factPair
-	joins      map[treePosition]factJoin
-	Ids        map[string]FactID `json:"-"`
-	Names      []string          `json:"-"`
-	families   [5][]FactID
-	Immutable  flowvalue.Env       `json:"-"`
-	NamePolicy pkpolicy.NamePolicy `json:"-"`
+	stable            map[treePosition]factPair
+	joins             map[treePosition]factJoin
+	Ids               map[string]FactID `json:"-"`
+	Names             []string          `json:"-"`
+	families          [5][]FactID
+	arrays            map[string][]FactID
+	characterElements []FactID
+	qualified         []FactID
+	Immutable         flowvalue.Env       `json:"-"`
+	NamePolicy        pkpolicy.NamePolicy `json:"-"`
 }
 
 func NewFactInterner() *FactInterner {
@@ -45,8 +49,20 @@ func (i *FactInterner) Intern(name string) FactID {
 	id := FactID(len(i.Names))
 	i.Ids[name] = id
 	i.Names = append(i.Names, name)
+	if strings.Contains(name, "@") {
+		i.qualified = append(i.qualified, id)
+	}
 	family := ClassifyFactFamily(name)
 	i.families[family] = append(i.families[family], id)
+	if location := storage.ParseFact(name); location.Array && location.Indexed {
+		if i.arrays == nil {
+			i.arrays = make(map[string][]FactID)
+		}
+		i.arrays[location.Base] = append(i.arrays[location.Base], id)
+		if spec, known := contracts.SystemVariable(location.Base); known && spec.Storage == contracts.VariableCharacter {
+			i.characterElements = append(i.characterElements, id)
+		}
+	}
 	return id
 }
 
@@ -270,6 +286,41 @@ func rangeFactNodes(n *factNode, height uint8, base uint64, visit func(FactID, f
 		}
 	}
 	return true
+}
+
+// Calls only need to inspect the qualified names that can refer to another frame.
+func RangeQualifiedFacts(reader Reader, yield func(FactKey, flowvalue.Value) bool) {
+	if indexed, ok := reader.(interface {
+		RangeQualifiedFacts(func(FactKey, flowvalue.Value) bool)
+	}); ok {
+		indexed.RangeQualifiedFacts(yield)
+		return
+	}
+	reader.RangeFacts(func(key FactKey, value flowvalue.Value) bool {
+		return !strings.Contains(key.Name, "@") || yield(key, value)
+	})
+}
+
+func (s FactState) RangeQualified(i *FactInterner, yield func(FactKey, flowvalue.Value) bool) {
+	for _, id := range i.qualified {
+		if value, ok := s.Get(id); ok && !yield(NewFactKey(i.Name(id)), value) {
+			return
+		}
+	}
+}
+
+func (s *FactState) InvalidateArray(i *FactInterner, base string) {
+	for _, id := range i.arrays[base] {
+		s.Delete(id)
+	}
+}
+
+func (s *FactState) InvalidateCharacterElements(i *FactInterner, matches func(string) bool) {
+	for _, id := range i.characterElements {
+		if matches(i.Name(id)) {
+			s.Delete(id)
+		}
+	}
 }
 
 func (s *FactState) Invalidate(i *FactInterner, family FactFamily) {

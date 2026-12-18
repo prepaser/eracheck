@@ -60,33 +60,87 @@ func NumericAssignmentSyntax(source string, fullSpace model.TriState) (string, s
 	}
 }
 
-func (c *Checker) checkNumericAssignmentSyntax(reader model.IRReader, detail model.StatementDetail, at model.Location) {
+func (c *Checker) checkAssignmentSyntax(reader model.IRReader, detail model.StatementDetail, at model.Location) {
 	if c.scope.UncertainLine || !c.names.VariableKnown() {
 		return
 	}
 	assignment, ok := reader.Assignment(detail.Assignment)
-	if !ok || strings.HasPrefix(reader.Symbol(assignment.Operator), "'") {
+	if !ok {
 		return
 	}
 	target, targetOK := reader.Operand(assignment.Target)
 	value, valueOK := reader.Operand(assignment.Value)
-	if !targetOK || !valueOK || value.Parsed() {
+	if !targetOK || !valueOK {
 		return
 	}
 	name := c.names.VariableReference(reader.Symbol(operandSymbol(reader, target)))
-	declaration, known := c.namedVariable(c.function, name)
-	if known {
-		if declaration.String {
-			return
-		}
-	} else if c.unknownConditionalVariable(name) {
-		return
-	} else if spec, builtin := contracts.SystemVariable(name); !builtin || spec.Value != contracts.VariableInteger {
+	declaration, status := c.lookupNamedVariable(c.function, name)
+	if status == namedVariableUnknown || c.unknownConditionalVariable(name) {
 		return
 	}
-	code, message := NumericAssignmentSyntax(reader.Text(value.Text), c.loader.Runtime.SystemAllowFullSpace)
+	if status == namedVariableAbsent {
+		spec, builtin := contracts.SystemVariable(name)
+		available, availabilityKnown := runtimeSystemVariableAvailable(name, c.config.Engine)
+		if !builtin || !availabilityKnown || !available {
+			return
+		}
+		declaration.String = spec.Value == contracts.VariableString
+	}
+	operator := reader.Symbol(assignment.Operator)
+	if operator == "=" && declaration.String {
+		return
+	}
+	plan := contracts.AssignmentFor(operator)
+	if _, valid := plan.RequiresString(declaration.String); !valid {
+		return
+	}
+	source := reader.Text(value.Text)
+	code, message := "", ""
+	if !value.Parsed() {
+		code, message = NumericAssignmentSyntax(source, c.loader.Runtime.SystemAllowFullSpace)
+	}
+	if code == "" && (!value.Parsed() || strings.Contains(source, `@"`) || strings.Contains(source, `\@`)) {
+		policy, certain := c.inputSyntaxPolicy(source)
+		if !certain {
+			return
+		}
+		if !value.Parsed() {
+			message = assignmentValueError(source, plan.Binary != "", policy)
+		}
+		if message == "" {
+			invalid := !value.Parsed() && model.InvalidAssignmentExpression(source, policy)
+			model.WalkFormattedStringExpressions(source, policy, func(expression string) {
+				invalid = invalid || model.InvalidAssignmentExpression(expression, policy)
+			})
+			if invalid {
+				message = "invalid token in evaluated expression"
+			}
+		}
+		if message != "" {
+			code = "ERA159"
+		}
+	}
 	if code != "" {
 		c.result.Candidates = append(c.result.Candidates, model.DiagnosticCandidate{At: at, Code: code, Message: message})
+	}
+}
+
+func assignmentValueError(source string, compound bool, policy model.SyntaxPolicy) string {
+	values := model.NewTopLevelCursor(source)
+	for {
+		part, start, end, ok := values.Next()
+		if !ok {
+			return ""
+		}
+		if model.TrimSyntaxSpace(part, policy) == "" {
+			if start != 0 && end == len(source) {
+				return ""
+			}
+			return "missing assignment value"
+		}
+		if compound && start != 0 {
+			return "compound assignment requires a single value"
+		}
 	}
 }
 

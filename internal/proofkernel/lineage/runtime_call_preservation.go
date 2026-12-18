@@ -57,9 +57,18 @@ func verifyRuntimeFactCallPreservation(w RuntimeFactCallPreserveWitness) bool {
 			}
 		}
 	}
-	if fact == "" || w.Site.Optional || w.Site.Tail || !VerifyCallSite(checkedSite) ||
+	if fact == "" || w.Site.Tail || !VerifyCallSite(checkedSite) ||
 		!snapshotOK || w.Site.NamePolicy.Revision() != snapshot.Policy.Revision() || !snapshot.Policy.Equal(NameFunctions, snapshot.Function, w.Site.Target) {
 		return false
+	}
+	if w.Site.Optional {
+		if w.Site.Authority == nil {
+			return false
+		}
+		present, known := w.Site.Authority.ResolveLiteralFor(w.Site.NamePolicy, w.Site.Target, w.Site.SyntaxPolicy)
+		if !known || !present {
+			return false
+		}
 	}
 	if destination, ok := application.RawFormattedCallDestination(w.Site); ok {
 		target, known := w.Site.NamePolicy.Normalize(NameVariables, destination)

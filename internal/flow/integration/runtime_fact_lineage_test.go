@@ -199,50 +199,11 @@ func TestRuntimeFactLineageCertifiesAdjacentImplicitCharacterWrite(t *testing.T)
 	}
 }
 
-func TestRuntimeFactLineageRejectsArrayAliasesAndOptionalCalls(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		source string
-		line   int
-	}{
-		{
-			name: "named index alias",
-			source: `@MAIN
-#DIM CONST INDEX = 0
-#DIM TABLE,2
-TABLE:INDEX = 2
-IF TABLE:INDEX != 2
-PRINTL maybe
-ENDIF
-`,
-			line: 5,
-		},
-		{
-			name: "optional call",
-			source: `@TOUCH
-RETURN
-@MAIN
-#DIM TABLE,2
-TABLE:0 = 2
-TRYCALL TOUCH
-IF TABLE:0 != 2
-PRINTL maybe
-ENDIF
-`,
-			line: 7,
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(test.source), 0o644)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if era200Lines(result)[test.line] {
-				t.Fatalf("uncertain array lineage was certified: %#v", result.Diagnostics)
-			}
-		})
+func TestRuntimeFactLineageRejectsNamedIndexAlias(t *testing.T) {
+	const source = "@MAIN\n#DIM CONST INDEX = 0\n#DIM TABLE,2\nTABLE:INDEX = 2\nIF TABLE:INDEX != 2\nPRINTL maybe\nENDIF\n"
+	result := analyzeSource(t, source, model.Config{})
+	if era200Lines(result)[5] {
+		t.Fatalf("uncertain array lineage was certified: %#v", result.Diagnostics)
 	}
 }
 
@@ -321,31 +282,22 @@ func TestRuntimeFactLineageRejectsUncertainJoinedBranchValue(t *testing.T) {
 	}
 }
 
-func TestRuntimeFactLineageRejectsOptionalCallAfterJoinedBranchValue(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(`@OPAQUE
-RETURN
-@MAIN
-#DIM VALUE
-VALUE = 0
-IF FLAG:0
-VALUE += 1
-ELSEIF FLAG:1
-VALUE += 1
-ELSE
-VALUE += 1
-ENDIF
-TRYCALL OPAQUE
-IF VALUE != 1
-PRINTL maybe
-ENDIF
-`), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if era200Lines(result)[14] {
-		t.Fatalf("optional call preserved branch lineage: %#v", result.Diagnostics)
+func TestOptionalCallPreservationRequiresKnownEffects(t *testing.T) {
+	for _, tc := range []struct{ name, declaration, body, fact string }{
+		{"array", "TABLE,2", "TABLE:0 = 2", "TABLE:0 != 2"},
+		{"join", "VALUE", "VALUE = 0\nIF FLAG:0\nVALUE += 1\nELSEIF FLAG:1\nVALUE += 1\nELSE\nVALUE += 1\nENDIF", "VALUE != 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prefix := "@MAIN\n#DIM " + tc.declaration + "\n" + tc.body + "\nTRYCALL TOUCH\n"
+			line := strings.Count(prefix, "\n") + 1
+			for _, callee := range []string{"", "@TOUCH\nRETURN\n"} {
+				source := prefix + "IF " + tc.fact + "\nPRINTL maybe\nENDIF\nRETURN\n" + callee
+				result := analyzeSource(t, source, model.Config{World: "open"})
+				if got, want := era200Lines(result)[line], callee != ""; got != want {
+					t.Fatalf("callee %q: ERA200 = %v, want %v: %#v", callee, got, want, result.Diagnostics)
+				}
+			}
+		})
 	}
 }
 

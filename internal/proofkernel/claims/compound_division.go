@@ -176,7 +176,7 @@ func compoundDivisionSourceValid(target, rhs ExprCertificate, statement uint32, 
 	node := target.Nodes[target.Root]
 	switch node.Kind {
 	case expr.ExprFact:
-		if !shape.IsNumericScalar() || !target.NamePolicy.Equal(NameVariables, node.Symbol, name) {
+		if !target.NamePolicy.Equal(NameVariables, node.Symbol, name) || !shape.IsNumericScalar() && !implicitZeroDeclaration(declaration, owner, name, false, target.NamePolicy) {
 			return false
 		}
 	case expr.ExprArray:
@@ -208,4 +208,16 @@ func compoundDivisionSourceValid(target, rhs ExprCertificate, statement uint32, 
 	digest, identity, known := context.LookupEvaluationContext(statement)
 	rhsDigest, rhsIdentity, rhsKnown := rhsContext.LookupEvaluationContext(statement)
 	return known && rhsKnown && digest == authority.SourceDigest() && shape.FunctionIdentity() == identity && rhsDigest == digest && rhsIdentity == identity
+}
+
+func implicitZeroDeclaration(declaration source.ArrayDeclarationWitness, owner, name string, stringValue bool, policy NamePolicy) bool {
+	if declaration.CharacterData || declaration.String != stringValue || declaration.SourceAuthority == nil || !declaration.SourceAuthority.ValidConsumer(owner, declaration) || !source.CertifiesArrayValueDeclaration(declaration, policy) || !policy.Equal(NameVariables, declaration.Name, name) || len(declaration.Dimensions) != 1 || declaration.Dimensions[0] <= 0 {
+		return false
+	}
+	for word := range strings.FieldsSeq(strings.SplitN(declaration.Source, ",", 2)[0]) {
+		if strings.EqualFold(word, "REF") || strings.EqualFold(word, "CONST") {
+			return false
+		}
+	}
+	return true
 }

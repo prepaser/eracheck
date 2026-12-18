@@ -96,7 +96,9 @@ func (p NamePolicy) Known(namespace NameNamespace) bool {
 }
 
 func (p NamePolicy) Normalize(namespace NameNamespace, value string) (string, bool) {
-	value = TrimSyntaxSpace(value, DefaultSyntaxPolicy())
+	if namespace != NameLabels {
+		value = TrimSyntaxSpace(value, DefaultSyntaxPolicy())
+	}
 	switch p.Match(namespace) {
 	case NameMatchFold:
 		if p.CultureSensitive && LegacyFoldAmbiguous(value) {

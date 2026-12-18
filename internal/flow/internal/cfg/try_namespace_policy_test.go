@@ -43,7 +43,10 @@ func TestStructuredTryCatchSeparatesFunctionAndLabelNamespaces(t *testing.T) {
 			reachable := tryNamespaceReachable(edges)
 			wantFallback := test.policy.Functions != pkpolicy.NameMatchFold
 			if test.command == "TRYCGOTO Foo" {
-				wantFallback = test.policy.Labels != pkpolicy.NameMatchFold
+				wantFallback = false
+				if reachable[1] != (test.policy.Labels == pkpolicy.NameMatchExact) {
+					t.Fatalf("unexpected GOTO fallthrough: %v", reachable)
+				}
 			}
 			if reachable[test.fallback] != wantFallback {
 				t.Fatalf("fallback reachable=%v, want %v: %v", reachable[test.fallback], wantFallback, reachable)
@@ -52,17 +55,17 @@ func TestStructuredTryCatchSeparatesFunctionAndLabelNamespaces(t *testing.T) {
 	}
 }
 
-func TestCatchGotoDoesNotJumpToFallthroughLabel(t *testing.T) {
+func TestCatchGotoFallsThroughOnlyForMissingLabel(t *testing.T) {
 	for _, target := range []string{"MISSING", "DEST"} {
 		nodes := []Node{}
-		for _, source := range []string{"TRYCGOTO " + target, "$OTHER", "PRINTL skipped", "CATCH", "PRINTL fallback", "ENDCATCH", "RETURN", "$DEST", "PRINTL target", "RETURN"} {
+		for _, source := range []string{"TRYCGOTO " + target, "$OTHER", "PRINTL first", "CATCH", "PRINTL fallback", "ENDCATCH", "RETURN", "$DEST", "PRINTL target", "RETURN"} {
 			nodes = append(nodes, testCFGNode(source))
 		}
 		context := NewCFGBuildContext(nodes, nil, true)
 		nodes, edges, _ := buildFunctionCFGTopologyWithContext(nodes, context)
 		context.ApplyStructuredEdges(nodes, edges)
 		reachable := tryNamespaceReachable(edges)
-		if reachable[2] || reachable[4] != (target == "MISSING") || reachable[8] != (target == "DEST") {
+		if reachable[2] != (target == "MISSING") || reachable[4] || reachable[8] != (target == "DEST") {
 			t.Errorf("target=%s reachability=%v", target, reachable)
 		}
 	}

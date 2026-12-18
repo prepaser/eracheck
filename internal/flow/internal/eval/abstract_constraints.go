@@ -192,7 +192,7 @@ func (c *constraintKeyCollector) AddExpr(id model.ExprID) {
 
 func constraintComparisonOperator(op string) bool {
 	switch op {
-	case "==", "!=", "<>", "<", "<=", ">", ">=":
+	case "==", "!=", "<", "<=", ">", ">=":
 		return true
 	}
 	return false

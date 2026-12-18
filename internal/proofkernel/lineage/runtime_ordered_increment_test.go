@@ -29,6 +29,8 @@ func TestOrderedIncrementRequiresReachedSourceMutation(t *testing.T) {
 		{"multiple", "PRINTV (--USER_N)+(++USER_N)", "SKIPDISP 0", false},
 		{"other mutation", "PRINTV (--USER_N)+(++USER_R)", "SKIPDISP 0", false},
 		{"target overwritten", "USER_N=2+(--USER_N)", "SKIPDISP 0", false},
+		{"compound target overwritten", "USER_N*=--USER_N", "SKIPDISP 0", true},
+		{"compound selector evaluated twice", "USER_A:(--USER_N)*=2", "SKIPDISP 0", false},
 		{"unknown call", "PRINTV USER_F(--USER_N)", "SKIPDISP 0", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -85,6 +87,92 @@ func TestOrderedIncrementMultipleWrites(t *testing.T) {
 			statement := RuntimeStatementPreservationWitness{Source: tc.source, Fact: "USER_N", NamePolicy: policy, Profile: EngineEmueraEM, Authority: authority, FunctionShadowAuthority: &shadow,
 				Declarations: []MutationDeclaration{{Name: "USER_N", Source: "#DIM USER_N"}, {Name: "USER_R", Source: "#DIM USER_R"}}}
 			witness := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: tc.source, Fact: "USER_N", Target: "USER_N", Previous: Constant(-2), Value: Constant(tc.value), NamePolicy: policy,
+				FunctionIdentity: function.CFG.FunctionIdentity, FunctionOwner: "MAIN", NestedIncrement: &RuntimeNestedIncrementWitness{Statement: statement}}
+			if got := VerifyRuntimeFact(witness); got != tc.want {
+				t.Fatalf("VerifyRuntimeFact = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCompoundSelfIncrementAuthenticatesFinalWrite(t *testing.T) {
+	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
+	for _, tc := range []struct {
+		source string
+		value  int
+		want   bool
+	}{
+		{"USER_N*=USER_N++", 1, true},
+		{"USER_N*=++USER_N", 2, true},
+		{"USER_N+=USER_N++", 2, true},
+		{"USER_N+=++USER_N", 3, true},
+		{"USER_N<<=USER_N++", 2, true},
+		{"USER_N/=USER_N++", 2, true},
+		{"USER_N/=USER_N++", 1, false},
+		{"USER_N/=++USER_N", 1, true},
+		{"USER_N/=++USER_N", 0, false},
+		{"USER_N%=USER_N++", 0, true},
+		{"USER_N*=USER_N++", 2, false},
+		{"USER_N/=--USER_N", 0, false},
+		{"USER_N*=USER_R++", 1, false},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			lines := []string{"@MAIN", "#DIM USER_N", "#DIM USER_R", "USER_N=1", tc.source, "RETURN"}
+			authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
+			shadow, ok := authority.IssueFunctionShadowAuthority()
+			if !ok {
+				t.Fatal("missing shadow authority")
+			}
+			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
+			if !ok {
+				t.Fatal("missing function")
+			}
+			statement := RuntimeStatementPreservationWitness{Source: tc.source, Fact: "USER_N", NamePolicy: policy, Profile: EngineEmueraEM, Authority: authority, FunctionShadowAuthority: &shadow,
+				Declarations: []MutationDeclaration{{Name: "USER_N", Source: "#DIM USER_N"}, {Name: "USER_R", Source: "#DIM USER_R"}}}
+			witness := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: tc.source, Fact: "USER_N", Target: "USER_N", Previous: Constant(1), Value: Constant(tc.value), NamePolicy: policy,
+				FunctionIdentity: function.CFG.FunctionIdentity, FunctionOwner: "MAIN", NestedIncrement: &RuntimeNestedIncrementWitness{Statement: statement}}
+			if got := VerifyRuntimeFact(witness); got != tc.want {
+				t.Fatalf("VerifyRuntimeFact = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCompoundIndexIncrementChecksBothEvaluations(t *testing.T) {
+	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
+	for _, tc := range []struct {
+		source          string
+		previous, value int
+		want            bool
+	}{
+		{"USER_A:USER_N++ *= 2", 1, 3, true},
+		{"USER_A:(USER_N++) *= 2", 1, 3, true},
+		{"USER_A:++USER_N *= 2", 0, 2, true},
+		{"USER_A:USER_N++ *= 2", 3, 5, false},
+		{"USER_A:++USER_N *= 2", 2, 4, false},
+		{"USER_A:USER_N++ *= 2", 1, 2, false},
+		{"USER_A:USER_N++ += 2", 1, 3, false},
+		{"USER_A:USER_N++ += 2", 1, 2, true},
+		{"USER_A:++USER_N -= 2", 1, 2, true},
+		{"USER_A:USER_N++ /= 2", 1, 3, true},
+		{"USER_A:USER_N++ %= 2", 1, 3, true},
+		{"USER_A:USER_N++ /= 0", 1, 3, false},
+		{"USER_A:USER_N++ *= USER_R++", 1, 3, false},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			lines := []string{"@MAIN", "#DIM USER_N", "#DIM USER_R", "#DIM USER_A,4", tc.source, "RETURN"}
+			authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
+			shadow, ok := authority.IssueFunctionShadowAuthority()
+			if !ok {
+				t.Fatal("missing shadow authority")
+			}
+			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
+			if !ok {
+				t.Fatal("missing function")
+			}
+			statement := RuntimeStatementPreservationWitness{Source: tc.source, Fact: "USER_N", NamePolicy: policy, Profile: EngineEmueraEM, Authority: authority, FunctionShadowAuthority: &shadow,
+				Declarations: []MutationDeclaration{{Name: "USER_N", Source: "#DIM USER_N"}, {Name: "USER_R", Source: "#DIM USER_R"}, {Name: "USER_A", Source: "#DIM USER_A,4"}}}
+			witness := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: tc.source, Fact: "USER_N", Target: "USER_N", Previous: Constant(tc.previous), Value: Constant(tc.value), NamePolicy: policy,
 				FunctionIdentity: function.CFG.FunctionIdentity, FunctionOwner: "MAIN", NestedIncrement: &RuntimeNestedIncrementWitness{Statement: statement}}
 			if got := VerifyRuntimeFact(witness); got != tc.want {
 				t.Fatalf("VerifyRuntimeFact = %v, want %v", got, tc.want)

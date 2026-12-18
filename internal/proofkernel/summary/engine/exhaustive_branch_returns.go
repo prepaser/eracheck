@@ -285,14 +285,7 @@ func caseRange(f SummaryFunction, clause string, constants map[string]int) (inte
 	full := integerRange{math.MinInt, math.MaxInt}
 	if strings.HasPrefix(strings.ToUpper(clause), "IS ") {
 		text := strings.TrimSpace(clause[3:])
-		op := ""
-		for _, s := range []string{"<=", ">=", "==", "!=", "<>", "<", ">", "="} {
-			if strings.HasPrefix(text, s) {
-				op = s
-				text = strings.TrimSpace(text[len(s):])
-				break
-			}
-		}
+		op, text := syntax.Comparison(text)
 		if op == "" {
 			return full, "", 0, false
 		}

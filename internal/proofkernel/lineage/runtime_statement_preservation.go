@@ -2,6 +2,7 @@ package lineage
 
 import (
 	pkcontracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
+	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/application"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
@@ -51,7 +52,7 @@ type RuntimeStatementPreservationWitness struct {
 	AbsentOptionalCall             bool
 	AbsentOptionalFormTarget       string
 	AbsentOptionalFormProof        *application.FormTargetProof
-	AbsentOptionalShapes           []proofsource.VariableShapeCapability
+	AbsentOptionalSlots            map[string]pkexpr.SystemSlotProof
 	TerminalOutputDivisor          *RuntimeFactLineageWitness
 }
 
@@ -84,11 +85,11 @@ func VerifyRuntimeStatementPreservation(w RuntimeStatementPreservationWitness) R
 	if runtimeTerminalOutputPreserves(w) {
 		return RuntimeStatementPreservationResult{Certified: true}
 	}
-	if w.AbsentOptionalCall && w.outputCFG != nil && CertifiesAbsentOptionalCallPreserves(w.Source, w.Authority, w.NamePolicy, w.SyntaxPolicy, w.Profile, w.functionIdentity, w.AbsentOptionalShapes) {
+	if w.AbsentOptionalCall && w.outputCFG != nil && CertifiesAbsentOptionalCallPreserves(w.Source, w.Authority, w.NamePolicy, w.SyntaxPolicy, w.Profile) {
 		return RuntimeStatementPreservationResult{Certified: true}
 	}
 	if w.AbsentOptionalCall && w.outputCFG != nil && CertifiesAbsentOptionalFormCallPreserves(w.Source, w.Authority, w.NamePolicy, w.SyntaxPolicy, w.Profile,
-		w.AbsentOptionalFormTarget, w.AbsentOptionalFormProof, engine.FormSourceHash(*w.outputCFG), w.SourceNode, w.functionIdentity, w.AbsentOptionalShapes) {
+		w.AbsentOptionalFormTarget, w.AbsentOptionalFormProof, engine.FormSourceHash(*w.outputCFG), w.SourceNode, w.functionIdentity, w.AbsentOptionalSlots) {
 		return RuntimeStatementPreservationResult{Certified: true}
 	}
 	if runtimeSkippedFormattedCallPreserves(w) {

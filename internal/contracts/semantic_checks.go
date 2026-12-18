@@ -6,21 +6,31 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-func CheckDeclaredAssignmentType(at model.Location, name string, expectedString, actualString, known bool) []model.DiagnosticCandidate {
-	if !known || expectedString == actualString {
+func CheckAssignmentType(at model.Location, name, op string, targetString, actualString, known bool) []model.DiagnosticCandidate {
+	plan := AssignmentFor(op)
+	if !plan.Valid || targetString && op == "=" {
 		return nil
 	}
-	expected, actual := "numeric", "numeric"
-	if expectedString {
-		expected = "string"
+	required, valid := plan.RequiresString(targetString)
+	if valid && (!known || required == actualString) {
+		return nil
 	}
-	if actualString {
-		actual = "string"
+	kind := func(isString bool) string {
+		if isString {
+			return "string"
+		}
+		return "numeric"
 	}
-	return []model.DiagnosticCandidate{{
-		At: at, Code: "ERA148",
-		Message: fmt.Sprintf("declared variable %s receives a %s value; %s value expected", name, actual, expected),
-	}}
+	var message string
+	switch {
+	case !valid:
+		message = fmt.Sprintf("operator %s cannot assign to %s variable %s", op, kind(targetString), name)
+	case plan.Binary != "":
+		message = fmt.Sprintf("operator %s on variable %s requires a %s right operand, got %s", op, name, kind(required), kind(actualString))
+	default:
+		message = fmt.Sprintf("declared variable %s receives a %s value; %s value expected", name, kind(actualString), kind(required))
+	}
+	return []model.DiagnosticCandidate{{At: at, Code: "ERA148", Message: message}}
 }
 
 func CheckReturnType(at model.Location, stringReturn, actualString, known bool) []model.DiagnosticCandidate {

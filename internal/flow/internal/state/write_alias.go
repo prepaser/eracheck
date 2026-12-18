@@ -3,9 +3,11 @@ package state
 import (
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 
+	"strconv"
 	"strings"
 
-	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
+	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/storage"
 )
 
@@ -38,43 +40,112 @@ func DeleteAbstractWriteFact(out Editor, name string) {
 }
 
 func LookupAbstractWriteFact(reader Reader, name string) (flowvalue.Value, bool) {
-	value, found := reader.LookupFact(NewFactKey(name))
-	if found {
-		return value, found
+	if value, found := reader.LookupFact(NewFactKey(name)); found {
+		return value, true
 	}
-	if strings.HasPrefix(name, flowvalue.AbstractArrayPrefix) {
-		return lookupAbstractArrayWriteFact(reader, name)
-	}
-	if strings.HasPrefix(name, "$") {
-		return value, false
-	}
-	if _, declared := DeclaredCharacterArrayRank(reader, name); declared {
-		return flowvalue.Value{}, false
-	}
-	if _, character := pkexpr.RuntimeCharacterVariableRankWithPolicy(name, ReaderIdentifierPolicy(reader)); character {
-		return flowvalue.Value{}, false
-	}
-	alias := storage.ArrayPrefix + name + ":0"
-	return reader.LookupFact(NewFactKey(alias))
+	_, value, found := lookupWriteAlias(reader, name)
+	return value, found
 }
 
-func lookupAbstractArrayWriteFact(reader Reader, name string) (flowvalue.Value, bool) {
-	value, found := reader.LookupFact(NewFactKey(name))
-	if found || !strings.HasPrefix(name, flowvalue.AbstractArrayPrefix) {
-		return value, found
+// A synchronized copy carries the dependencies of the original write.
+func LookupWriteOrigin(reader Reader, name string) (FactKey, flowvalue.Value, bool) {
+	key := NewFactKey(name)
+	value, found := reader.LookupFact(key)
+	if !found {
+		return lookupWriteAlias(reader, name)
 	}
-	location := storage.ParseFact(name)
-	if !location.IsZeroElement() {
-		return value, found
+	if value.Dependencies != "" && value.Dependencies != name {
+		alias, original, ok := lookupWriteAlias(reader, name)
+		if ok && original.Dependencies != value.Dependencies && value == syncedAliasValue(name, original) {
+			return alias, original, true
+		}
 	}
-	base := location.Base
+	return key, value, true
+}
+
+func lookupWriteAlias(reader Reader, name string) (FactKey, flowvalue.Value, bool) {
+	base := name
+	array := strings.HasPrefix(name, flowvalue.AbstractArrayPrefix)
+	if array {
+		location := storage.ParseFact(name)
+		if !location.IsZeroElement() {
+			return FactKey{}, flowvalue.Value{}, false
+		}
+		base = location.Base
+	} else if strings.HasPrefix(name, "$") {
+		return FactKey{}, flowvalue.Value{}, false
+	}
 	if _, declared := DeclaredCharacterArrayRank(reader, base); declared {
-		return flowvalue.Value{}, false
+		return FactKey{}, flowvalue.Value{}, false
 	}
-	if _, character := pkexpr.RuntimeCharacterVariableRankWithPolicy(base, ReaderIdentifierPolicy(reader)); character {
-		return flowvalue.Value{}, false
+	if characterVariable(reader, base) {
+		return FactKey{}, flowvalue.Value{}, false
 	}
-	return reader.LookupFact(NewFactKey(base))
+	if !array {
+		base = storage.ArrayPrefix + base + ":0"
+	}
+	key := NewFactKey(base)
+	value, found := reader.LookupFact(key)
+	return key, value, found
+}
+
+// A join may retain the previous key when only its spelling changed.
+func MatchingWriteAlias(reader Reader, name string, left flowvalue.Value) (flowvalue.Value, bool) {
+	_, right, ok := lookupWriteAlias(reader, name)
+	return right, ok && (left.Known() && right.Known() || flowvalue.SameProofValue(left, right))
+}
+
+func characterVariable(reader Reader, name string) bool {
+	names := ReaderIdentifierPolicy(reader).Effective()
+	name, ok := names.Normalize(pkpolicy.NameVariables, name)
+	if !ok {
+		return true
+	}
+	variable, ok := contracts.SystemVariable(name)
+	return ok && variable.Storage == contracts.VariableCharacter
+}
+
+func CharacterScalarStorage(reader Reader, name string) (string, bool) {
+	names := ReaderIdentifierPolicy(reader).Effective()
+	canonical, ok := names.Normalize(pkpolicy.NameVariables, name)
+	if !ok {
+		return "", false
+	}
+	variable, ok := contracts.SystemVariable(canonical)
+	if !ok || variable.Storage != contracts.VariableCharacter || variable.Rank != 0 {
+		return "", false
+	}
+	return flowvalue.AbstractArrayPrefix + canonical + ":", true
+}
+
+func CharacterScalarTarget(reader Reader, name string) (string, bool, bool) {
+	prefix, character := CharacterScalarStorage(reader, name)
+	if !character {
+		return "", false, false
+	}
+	if reader == nil {
+		return prefix, true, false
+	}
+	if ImplicitCharacterTargetDisabled(reader) {
+		return prefix, true, false
+	}
+	target, known := reader.LookupFact(NewFactKey("TARGET"))
+	if !known || !target.IsConstant() || target.Min < 0 {
+		return prefix, true, false
+	}
+	return prefix + strconv.Itoa(target.Min), true, true
+}
+
+func ImplicitCharacterTargetDisabled(reader Reader) bool {
+	if reader == nil {
+		return false
+	}
+	disabled, found := reader.LookupFact(NewFactKey("$CONTEXT:NO_IMPLICIT_TARGET"))
+	return found && disabled.IsConstant() && disabled.Min != 0
+}
+
+func syncedAliasValue(name string, value flowvalue.Value) flowvalue.Value {
+	return flowvalue.WithAbstractDependency(value, flowvalue.AbstractSymbolProof, name)
 }
 
 func InvalidateAbstractArrayFacts(out Editor, prefix string) {
@@ -109,12 +180,12 @@ func syncAbstractZeroAlias(out Editor, base string, value flowvalue.Value) {
 	if _, declared := DeclaredCharacterArrayRank(out, base); declared {
 		return
 	}
-	if _, character := pkexpr.RuntimeCharacterVariableRankWithPolicy(base, ReaderIdentifierPolicy(out)); character {
+	if characterVariable(out, base) {
 		return
 	}
 	alias := storage.ArrayPrefix + base + ":0"
 	if _, found := out.LookupFact(NewFactKey(alias)); found {
-		out.SetFact(NewFactKey(alias), flowvalue.WithAbstractDependency(value, flowvalue.AbstractSymbolProof, alias, value.Dependencies))
+		out.SetFact(NewFactKey(alias), syncedAliasValue(alias, value))
 	}
 }
 
@@ -122,11 +193,11 @@ func syncAbstractScalarAlias(out Editor, base string, value flowvalue.Value) {
 	if _, declared := DeclaredCharacterArrayRank(out, base); declared {
 		return
 	}
-	if _, character := pkexpr.RuntimeCharacterVariableRankWithPolicy(base, ReaderIdentifierPolicy(out)); character {
+	if characterVariable(out, base) {
 		return
 	}
 	if _, found := out.LookupFact(NewFactKey(base)); found {
-		out.SetFact(NewFactKey(base), flowvalue.WithAbstractDependency(value, flowvalue.AbstractSymbolProof, base, value.Dependencies))
+		out.SetFact(NewFactKey(base), syncedAliasValue(base, value))
 	}
 }
 

@@ -9,6 +9,18 @@ import (
 
 const ArrayPrefix = "$ARRAY:"
 
+func ArrayFact(base string, indexes []int) string {
+	var key strings.Builder
+	key.Grow(len(ArrayPrefix) + len(base) + 2*len(indexes))
+	key.WriteString(ArrayPrefix)
+	key.WriteString(base)
+	for _, index := range indexes {
+		key.WriteByte(':')
+		key.WriteString(strconv.Itoa(index))
+	}
+	return key.String()
+}
+
 type FactLocation struct {
 	Base    string
 	Indexes string

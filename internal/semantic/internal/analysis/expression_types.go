@@ -97,22 +97,7 @@ func (a *projectAnalyzer) expressionBinaryValueType(store *model.ExprStore, node
 	if !leftKnown || !rightKnown {
 		return false, false
 	}
-	op := store.Symbol(node.Symbol())
-	if leftString != rightString {
-		return op == "*", op == "*"
-	}
-	if op == "+" {
-		return leftString, true
-	}
-	if leftString {
-		switch op {
-		case "==", "!=", "<>", "<", "<=", ">", ">=":
-			return false, true
-		default:
-			return false, false
-		}
-	}
-	return false, true
+	return contracts.BinaryType(store.Symbol(node.Symbol()), leftString, rightString)
 }
 
 func (a *projectAnalyzer) expressionConditionalValueType(store *model.ExprStore, node model.ExprNode) (bool, bool) {

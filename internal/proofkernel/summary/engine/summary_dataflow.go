@@ -534,7 +534,7 @@ func summaryFunctionLocalReturnFacts(program summaryProgram, function SummaryFun
 	}
 	readsAssignment := false
 	for _, op := range program.operations {
-		if op.assignment.valid && op.assignment.operator == "=" && op.assignment.target.valid() &&
+		if op.assignment.valid && (op.assignment.operator == "=" || op.assignment.operator == "'=") && op.assignment.target.valid() &&
 			op.assignment.target.node().kind == sourceIdentifier && func() bool {
 			name, ok := summaryVariableKey(policy, op.assignment.target.symbol())
 			return ok && returned[name]
@@ -590,7 +590,7 @@ func summaryFunctionLocalReturnFacts(program summaryProgram, function SummaryFun
 }
 
 func summaryLocalAssignmentTarget(op summaryOperation, locals map[string]bool, policies ...policy2.NamePolicy) string {
-	if !op.assignment.valid || op.assignment.operator != "=" || !op.assignment.target.valid() ||
+	if !op.assignment.valid || op.assignment.operator != "=" && op.assignment.operator != "'=" || !op.assignment.target.valid() ||
 		op.assignment.target.node().kind != sourceIdentifier {
 		return ""
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 	"github.com/prepaser/eracheck/internal/proofkernel/xmlproof"
 )
 
@@ -427,7 +428,22 @@ func builtinCertificateCompletes(c ExprCertificate, id uint32, node ExprNode) bo
 			}
 		}
 		if !containsIncrement {
-			return false
+			if !contracts.ConstantIntegerBuiltin(node.Symbol, c.Profile, len(args)) || len(args) != len(evaluated) {
+				return false
+			}
+			values := make([]int, len(args))
+			for i, arg := range args {
+				if !certificatePrefixCompletes(c, arg) {
+					return false
+				}
+				value, valid := verifyRoot(c, arg)
+				if !valid || !value.Constant() {
+					return false
+				}
+				values[i] = value.Min
+			}
+			_, valid := pkvalue.IntegerBuiltin(node.Symbol, values)
+			return valid
 		}
 		values := make([]Value, len(evaluated))
 		for index, child := range evaluated {
@@ -465,10 +481,10 @@ func certificateContainsIncrement(c ExprCertificate, id uint32, active []bool) b
 	case ExprConditional:
 		children = []uint32{node.Left, node.Right, node.Third}
 	case ExprCall, ExprArray:
-		children, _ = nodeArgs(c, node)
-		if node.Left != 0 {
-			children = append(children, node.Left)
+		if node.Left != 0 && certificateContainsIncrement(c, node.Left, active) {
+			return true
 		}
+		children, _ = nodeArgs(c, node)
 	}
 	for _, child := range children {
 		if certificateContainsIncrement(c, child, active) {

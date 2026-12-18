@@ -161,7 +161,7 @@ func (m *projectionBindings) details(a model.IRReader, ai model.StatementDetailI
 	if left.FormTarget != 0 {
 		x, xok := a.FormTarget(left.FormTarget)
 		y, yok := b.FormTarget(right.FormTarget)
-		if !xok || !yok || x.Operation != y.Operation || x.Optional != y.Optional || x.HasArguments != y.HasArguments || x.HasSubname != y.HasSubname || x.Complete != y.Complete || x.Ambiguous != y.Ambiguous || x.Parts.Count != y.Parts.Count || !m.operandRange(a, x.Arguments, b, y.Arguments) {
+		if !xok || !yok || x.Operation != y.Operation || x.Optional != y.Optional || x.HasArguments != y.HasArguments || x.HasSubname != y.HasSubname || x.Structured != y.Structured || x.Complete != y.Complete || x.Ambiguous != y.Ambiguous || x.Parts.Count != y.Parts.Count || !m.operandRange(a, x.Arguments, b, y.Arguments) {
 			return false
 		}
 		partsA, partsB := a.FormParts(x.Parts), b.FormParts(y.Parts)
@@ -170,7 +170,7 @@ func (m *projectionBindings) details(a model.IRReader, ai model.StatementDetailI
 		}
 		for i, part := range partsA {
 			other := partsB[i]
-			if !m.texts(a, part.Text, b, other.Text) || !m.operand(a, part.Expression, b, other.Expression) {
+			if part.Branch != other.Branch || part.Numeric != other.Numeric || !m.texts(a, part.Text, b, other.Text) || !m.operand(a, part.Expression, b, other.Expression) {
 				return false
 			}
 		}

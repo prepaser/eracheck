@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type statementCompactContext struct {
@@ -28,15 +29,16 @@ type statementCompactContext struct {
 }
 
 type statementCompactor struct {
-	statement model.Statement
-	context   statementCompactContext
-	record    model.StatementRecord
-	detail    model.StatementDetail
+	statement  model.Statement
+	context    statementCompactContext
+	assignment model.AssignmentParts
+	record     model.StatementRecord
+	detail     model.StatementDetail
 }
 
-func compactStatement(statement model.Statement, context statementCompactContext) model.StatementRecord {
+func compactStatement(statement model.Statement, assignment model.AssignmentParts, context statementCompactContext) model.StatementRecord {
 	builder := context.builder
-	c := statementCompactor{statement: statement, context: context}
+	c := statementCompactor{statement: statement, assignment: assignment, context: context}
 	c.record = model.StatementRecord{
 		Kind: statement.Kind, Location: model.SourceLocation{File: context.file, Line: context.line, Column: 1}, Text: context.text,
 		Command: builder.Intern(statement.Command), Name: builder.Intern(statement.Name),
@@ -54,7 +56,7 @@ func compactStatement(statement model.Statement, context statementCompactContext
 	c.compactAssignment()
 	c.compactMutation()
 	c.detail.FormTarget = compactFormTarget(statement, context.formCommand, context.formAmbiguous, context.text, builder, context.syntaxPolicy)
-	c.detail.Indexes = compactIndexUses(statement, context)
+	c.detail.Indexes = compactIndexUses(statement, context, c.assignment)
 	if c.detail != (model.StatementDetail{}) {
 		c.record.Detail = builder.AddStatementDetail(c.detail)
 	}
@@ -66,7 +68,7 @@ func (c *statementCompactor) compactEvaluated() {
 	if c.context.expressionPolicy.DebugOnly && !c.context.debug {
 		return
 	}
-	spans := evaluatedOperandSpansWithSyntaxPolicy(c.statement, c.context.expressionPolicy, c.context.policyKnown, c.context.debug, c.context.syntaxPolicy)
+	spans := evaluatedOperandSpansWithAssignment(c.statement, c.context.expressionPolicy, c.context.policyKnown, c.context.debug, c.context.syntaxPolicy, c.assignment)
 	if subnames, arguments, ok := bracketCallSpans(c.statement, c.context.syntaxPolicy); ok && len(subnames) != 0 {
 		operands := make([]model.OperandID, 0, len(subnames)+len(arguments))
 		for _, span := range append(subnames, arguments...) {
@@ -76,8 +78,13 @@ func (c *statementCompactor) compactEvaluated() {
 		c.detail.Construction = builder.AddOperandRange(operands)
 	}
 	formatted := []expressionSpan(nil)
-	equal := assignmentEqual(c.statement.Text)
-	stringAssignment := equal >= 0 && strings.HasSuffix(model.TrimSyntaxSpace(c.statement.Text[:equal], c.context.syntaxPolicy), "'") && !rawTextBuiltin(c.statement.Command)
+	assignment := c.assignment
+	assigned := assignment.Operator != ""
+	equal := -1
+	if assigned {
+		equal = assignment.Equal
+	}
+	stringAssignment := assigned && assignment.Operator == "'=" && !rawTextBuiltin(c.statement.Command)
 	if stringAssignment {
 		for _, span := range stringAssignmentFormattedSpans(c.statement.Text[equal+1:], c.context.syntaxPolicy) {
 			formatted = append(formatted, expressionSpan{start: equal + 1 + span.start, end: equal + 1 + span.end})
@@ -142,7 +149,7 @@ func rangeOutputCommand(command string) bool {
 
 func (c *statementCompactor) compactCalls() {
 	builder, text := c.context.builder, c.context.text
-	if calls := statementCallsWithPolicy(c.statement, c.context.expressionPolicy, c.context.policyKnown, c.context.debug, c.context.syntaxPolicy); len(calls) != 0 {
+	if calls := statementCallsWithAssignment(c.statement, c.context.expressionPolicy, c.context.policyKnown, c.context.debug, c.context.syntaxPolicy, c.assignment); len(calls) != 0 {
 		records := make([]model.ExpressionCallRecord, len(calls))
 		for i, call := range calls {
 			target := call.target
@@ -165,7 +172,7 @@ func (c *statementCompactor) compactCalls() {
 				Excluded: call.formattedDeferred,
 			}
 		}
-		markExcludedCalls(c.statement, c.context, calls, records)
+		markExcludedCalls(c.statement, c.context, calls, records, c.assignment)
 		c.detail.Calls = builder.AddExpressionCalls(records)
 	}
 }
@@ -218,25 +225,12 @@ func compactTypedOperands(statement model.Statement, text model.TextRef, builder
 
 func (c *statementCompactor) compactAssignment() {
 	statement, builder, text := c.statement, c.context.builder, c.context.text
-	if equal := assignmentEqual(statement.Text); equal >= 0 && !rawTextBuiltin(statement.Command) {
-		start := equal
-		if start > 0 && strings.ContainsRune("+-*/%&|^", rune(statement.Text[start-1])) {
-			start--
-		}
-		target := model.TrimSyntaxSpace(statement.Text[:start], c.context.syntaxPolicy)
-		operator := model.TrimSyntaxSpace(statement.Text[start:equal+1], c.context.syntaxPolicy)
-		targetEnd := start
-		if before, ok := strings.CutSuffix(target, "'"); ok {
-			target = model.TrimSyntaxSpace(before, c.context.syntaxPolicy)
-			operator = "'" + operator
-			if quote := strings.LastIndex(statement.Text[:start], "'"); quote >= 0 {
-				targetEnd = quote
-			}
-		}
-		targetID := builder.AddOperandWithPolicy(builder.SliceText(text, 0, uint32(targetEnd)), c.context.syntaxPolicy)
-		valueID := builder.AddOperandWithPolicy(builder.SliceText(text, uint32(equal+1), uint32(len(statement.Text)-equal-1)), c.context.syntaxPolicy)
+	if parts := c.assignment; parts.Operator != "" && !rawTextBuiltin(statement.Command) {
+		target := model.TrimSyntaxSpace(statement.Text[:parts.Start], c.context.syntaxPolicy)
+		targetID := builder.AddOperandWithPolicy(builder.SliceText(text, 0, uint32(parts.Start)), c.context.syntaxPolicy)
+		valueID := builder.AddOperandWithPolicy(builder.SliceText(text, uint32(parts.Equal+1), uint32(len(statement.Text)-parts.Equal-1)), c.context.syntaxPolicy)
 		c.detail.Assignment = builder.AddAssignment(model.AssignmentRecord{
-			Target: targetID, Value: valueID, Operator: builder.Intern(operator),
+			Target: targetID, Value: valueID, Operator: builder.Intern(parts.Operator),
 		})
 		setMutationTarget(&c.record, builder, target)
 	}
@@ -247,26 +241,12 @@ func (c *statementCompactor) compactAssignment() {
 
 func (c *statementCompactor) compactMutation() {
 	statement, builder, text := c.statement, c.context.builder, c.context.text
-	trimmed := model.TrimSyntaxSpace(statement.Text, c.context.syntaxPolicy)
-	var target string
-	var ref model.TextRef
-	var delta int8
-	switch {
-	case strings.HasSuffix(trimmed, "++"):
-		target = model.TrimSyntaxSpace(strings.TrimSuffix(trimmed, "++"), c.context.syntaxPolicy)
-		ref, delta = builder.SliceText(text, 0, uint32(len(statement.Text)-2)), 1
-	case strings.HasSuffix(trimmed, "--"):
-		target = model.TrimSyntaxSpace(strings.TrimSuffix(trimmed, "--"), c.context.syntaxPolicy)
-		ref, delta = builder.SliceText(text, 0, uint32(len(statement.Text)-2)), -1
-	case strings.HasPrefix(trimmed, "++"):
-		target = model.TrimSyntaxSpace(strings.TrimPrefix(trimmed, "++"), c.context.syntaxPolicy)
-		ref, delta = builder.OwnedText(target), 1
-	case strings.HasPrefix(trimmed, "--"):
-		target = model.TrimSyntaxSpace(strings.TrimPrefix(trimmed, "--"), c.context.syntaxPolicy)
-		ref, delta = builder.OwnedText(target), -1
-	default:
+	parts, ok := model.ParseIncrement(statement.Text, c.context.syntaxPolicy)
+	if !ok {
 		return
 	}
+	target := model.TrimSyntaxSpace(statement.Text[parts.Start:parts.End], c.context.syntaxPolicy)
+	ref := builder.SliceText(text, uint32(parts.Start), uint32(parts.End-parts.Start))
 	operandID := builder.AddOperandWithPolicy(ref, c.context.syntaxPolicy)
 	reader := builder.Reader()
 	operand, _ := reader.Operand(operandID)
@@ -275,7 +255,7 @@ func (c *statementCompactor) compactMutation() {
 		return
 	}
 	setMutationTarget(&c.record, builder, target)
-	c.detail.Increment, c.detail.IncrementBy = operandID, delta
+	c.detail.Increment, c.detail.IncrementBy = operandID, parts.Delta
 }
 
 func compactCaseClauses(statement model.Statement, text model.TextRef, builder *model.IRBuilder, policy model.SyntaxPolicy) model.CaseClauseRange {
@@ -319,12 +299,8 @@ func compactCaseClause(clause *model.CaseClauseRecord, raw string, builder *mode
 }
 
 func caseComparison(value string, policy model.SyntaxPolicy) (string, string) {
-	for _, operator := range []string{"==", "!=", "<>", "<=", ">=", "<<", ">>", "&&", "||", "^^", "!&", "!|", "+", "-", "*", "/", "%", "&", "|", "^", "<", ">", "="} {
-		if strings.HasPrefix(value, operator) {
-			return operator, model.TrimSyntaxSpace(value[len(operator):], policy)
-		}
-	}
-	return "", model.TrimSyntaxSpace(value, policy)
+	op := runtimelex.CaseOperator(value)
+	return op, model.TrimSyntaxSpace(value[len(op):], policy)
 }
 
 func caseOperandAt(builder *model.IRBuilder, text model.TextRef, start int, value string, policy model.SyntaxPolicy) model.OperandID {

@@ -19,6 +19,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/contracts"
 	proofcfg "github.com/prepaser/eracheck/internal/proofkernel/cfg"
+	pkform "github.com/prepaser/eracheck/internal/proofkernel/form"
 
 	pklineage "github.com/prepaser/eracheck/internal/proofkernel/lineage"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
@@ -879,71 +880,34 @@ func (context cfgBuildContext) ApplyCatchEdges(nodes []Node, edges []flowgraph.E
 	if op.catchAt < 0 {
 		return
 	}
-	target, targetDefinite, targetDeclared := context.CatchTarget(nodes, op)
-	knownTarget := target != ""
 	failure := op.catchAt + 1
 	if failure >= end {
 		failure = after
 	}
-	if failure < len(nodes) {
-		edges[op.start].Add(failure)
+	// Reaching CATCH sequentially skips the handler, including after a missing constant GOTO.
+	redirectBlockExit(edges, op.start+1, op.catchAt, op.catchAt, after)
+	edges[op.catchAt].Clear()
+	if after < len(nodes) {
+		edges[op.catchAt].Add(after)
 	}
-	if applyCatchJumpEdges(edges, op, failure, len(nodes), knownTarget, targetDefinite) {
+	if op.tryCmd == "TRYCGOTO" || op.tryCmd == "TRYCGOTOFORM" {
+		context.applyCatchGotoEdges(nodes, edges, op, failure, after)
 		return
 	}
-	if applyCatchGotoEdges(nodes, edges, op, failure, target, targetDefinite, context.namePolicy) {
+	target, knownTarget := context.namePolicy.NormalizeLiteral(pkpolicy.NameFunctions, nodes[op.start].TargetName())
+	knownTarget = knownTarget && target != ""
+	targetDefinite, targetDeclared := context.available[target]
+	if applyCatchJumpEdges(edges, op, failure, len(nodes), knownTarget, targetDefinite) {
 		return
 	}
 	if context.closedProfile && knownTarget && !targetDeclared {
 		edges[op.start].Clear()
-		if failure < len(nodes) {
-			edges[op.start].Add(failure)
-		}
-		return
-	}
-	if knownTarget && targetDefinite {
-		edges[op.start].Remove(failure)
-	}
-	if after >= len(nodes) {
-		return
-	}
-	if op.catchAt == op.start+1 {
+	} else if op.catchAt == op.start+1 && after < len(nodes) {
 		edges[op.start].Add(after)
-	} else {
-		redirectBlockExit(edges, op.start+1, op.catchAt, op.catchAt, after)
 	}
-	edges[op.catchAt] = flowgraph.NewCFGEdgeSet(after)
-}
-
-func (context cfgBuildContext) CatchTarget(nodes []Node, op cfgOpen) (string, bool, bool) {
-	namespace := pkpolicy.NameFunctions
-	if op.tryCmd == "TRYCGOTO" || op.tryCmd == "TRYCGOTOFORM" {
-		namespace = pkpolicy.NameLabels
+	if (!knownTarget || !targetDefinite) && failure < len(nodes) {
+		edges[op.start].Add(failure)
 	}
-	target, targetOK := context.namePolicy.Normalize(namespace, nodes[op.start].TargetName())
-	if !targetOK || target == "" {
-		return "", false, false
-	}
-	definite, declared := context.available[target]
-	if op.tryCmd != "TRYCGOTO" && op.tryCmd != "TRYCGOTOFORM" {
-		return target, definite, declared
-	}
-	definite, declared = context.definiteLabelTarget(target)
-	return target, definite, declared
-}
-
-func (context cfgBuildContext) definiteLabelTarget(target string) (bool, bool) {
-	declared, definite := false, false
-	context.eachLabelCandidate(target, func(label cfgLabel) {
-		possible, certain := context.namePolicy.LabelRelation(label.name, target)
-		if label.uncertain {
-			possible, certain = true, false
-		}
-		if possible {
-			declared, definite = true, definite || certain && !label.conditional
-		}
-	})
-	return definite, declared
 }
 
 func applyCatchJumpEdges(edges []flowgraph.EdgeSet, op cfgOpen, failure, nodeCount int, known, definite bool) bool {
@@ -960,25 +924,39 @@ func applyCatchJumpEdges(edges []flowgraph.EdgeSet, op cfgOpen, failure, nodeCou
 	return true
 }
 
-func applyCatchGotoEdges(nodes []Node, edges []flowgraph.EdgeSet, op cfgOpen, failure int, name string, definite bool, policy pkpolicy.NamePolicy) bool {
-	if op.tryCmd != "TRYCGOTO" && op.tryCmd != "TRYCGOTOFORM" {
-		return false
+func (context cfgBuildContext) addJumpTargets(targets *flowgraph.EdgeSet, node Node) (bool, bool) {
+	binding := pkform.Binding{Target: node.TargetName(), Lookup: pkform.Static}
+	if node.UncertainOperands {
+		binding = pkform.Binding{}
+	} else if node.FormLabel != nil {
+		binding = *node.FormLabel
+	} else if strings.HasSuffix(node.Command(), "FORM") {
+		binding = pkform.Resolver{Names: context.namePolicy, Tokens: CfgNodeSyntaxPolicy(node)}.Resolve(node.Operands())
 	}
+	return binding.Branches(func(name string) bool {
+		if name == "" {
+			context.addAllLabelEdges(targets)
+			return false
+		}
+		return context.addLabelTargets(targets, name)
+	})
+}
+
+func (context cfgBuildContext) applyCatchGotoEdges(nodes []Node, edges []flowgraph.EdgeSet, op cfgOpen, failure, after int) {
+	node := nodes[op.start]
 	var targets flowgraph.EdgeSet
-	if (name == "" || !definite) && failure < len(nodes) {
+	sequential, handler := context.addJumpTargets(&targets, node)
+	next := op.start + 1
+	if next == op.catchAt {
+		next = after
+	}
+	if sequential && next < len(nodes) {
+		targets.Add(next)
+	}
+	if handler && failure < len(nodes) {
 		targets.Add(failure)
 	}
-	for edge := 0; edge < edges[op.start].Len(); edge++ {
-		target := edges[op.start].At(edge)
-		if target < len(nodes) && nodes[target].Kind() == model.StatementLabel {
-			possible, _ := policy.LabelRelation(nodes[target].Name(), name)
-			if name == "" || nodes[target].UncertainOperands || possible {
-				targets.Add(target)
-			}
-		}
-	}
 	edges[op.start] = targets
-	return true
 }
 
 func applySelectEdges(nodes []Node, edges []flowgraph.EdgeSet, op cfgOpen, end, after int, caseMutations []int) {
@@ -1129,7 +1107,7 @@ func selectCaseEffects(nodes []Node, cases []int) bool {
 			return true
 		}
 		for _, clause := range CfgNodeIR(nodes[at]).CachedCaseClauses() {
-			if clause.Comparison && !slices.Contains([]string{"=", "==", "!=", "<>", "<", "<=", ">", ">="}, clause.Operator) {
+			if clause.Comparison && !slices.Contains([]string{"=", "==", "!=", "<", "<=", ">", ">="}, clause.Operator) {
 				return true
 			}
 		}

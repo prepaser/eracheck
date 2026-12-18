@@ -43,7 +43,7 @@ func ApplyStaticPrivateCallState(ir flowir.Statement, out flowstate.Editor, summ
 		return pklineage.StaticCallMayReenter(authority.CfgAuthority, invocation.Target, targetOwner, authority.NamePolicy, authority.SyntaxPolicy)
 	}
 	var qualified []string
-	out.RangeFacts(func(fact flowstate.FactKey, _ flowvalue.Value) bool {
+	flowstate.RangeQualifiedFacts(out, func(fact flowstate.FactKey, _ flowvalue.Value) bool {
 		name := strings.TrimPrefix(fact.Name, flowvalue.AbstractArrayPrefix)
 		name, _, _ = strings.Cut(name, ":")
 		_, qualifier, hasQualifier := strings.Cut(name, "@")

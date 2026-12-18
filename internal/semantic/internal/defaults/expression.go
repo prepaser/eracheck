@@ -1227,7 +1227,7 @@ func (e *Engine) metadataIndexLoaderEvaluableAt(functionName string, store *mode
 		return e.metadataIndexLoaderEvaluableAt(functionName, store, node.Left, constants, true)
 	case model.ExprBinary:
 		op := store.Symbol(node.Symbol())
-		operandsNumeric := requireNumeric && op != "==" && op != "!=" && op != "<>" && op != "<" && op != "<=" && op != ">" && op != ">="
+		operandsNumeric := requireNumeric && op != "==" && op != "!=" && op != "<" && op != "<=" && op != ">" && op != ">="
 		return e.metadataIndexLoaderEvaluableAt(functionName, store, node.Left, constants, operandsNumeric) &&
 			e.metadataIndexLoaderEvaluableAt(functionName, store, node.Right, constants, operandsNumeric)
 	case model.ExprConditional:

@@ -3,8 +3,6 @@ package proof
 import (
 	contracts "github.com/prepaser/eracheck/internal/contracts"
 
-	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-
 	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
 
 	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
@@ -29,7 +27,25 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/xmlproof"
 )
 
+// A checked scalar assignment with a literal RHS has no nested expressions to replay.
+func (c abstractCheckContext) checkedLiteralAssignment(at int, node flowcfg.Node) bool {
+	if node.RawStringAssignment || !c.outcomes.has(at, checkedAssignment) || c.outcomes.has(at, readsAssignmentTarget) || c.outcomes.at(at).Stops() {
+		return false
+	}
+	assignment, ok := flowcfg.CfgNodeIR(node).CachedAssignment()
+	if !ok {
+		return false
+	}
+	target, targetOK := assignment.Target.Node()
+	rhs, rhsOK := assignment.Value.Node()
+	return targetOK && target.Kind == model.ExprName && rhsOK &&
+		(rhs.Kind == model.ExprInteger || rhs.Kind == model.ExprString && !rhs.FormattedDynamic())
+}
+
 func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowcfg.Node, state flowstate.Reader) {
+	if c.checkedLiteralAssignment(at, node) {
+		return
+	}
 	statement := model.StatementID(flowcfg.CfgNodeIR(node).Index())
 	if cause, ok := evidenceAt[statementFailure](c.outcomes, at); ok && cause == nonUniqueFailure {
 		c.stopFormattedRuntimeChecks(statement, -1)
@@ -70,7 +86,7 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 		if claim.loadTimeReduction && claim.compoundDivision != nil {
 			c.suppressConstructionDivision(statement)
 		}
-		if claim.kind == flowreport.ProofZeroDivisor && (!claim.loadTimeReduction || claim.compoundDivision != nil) || claim.kind == flowreport.ProofRuntimeFailure ||
+		if claim.kind == flowreport.ProofZeroDivisor && (!claim.loadTimeReduction || claim.compoundDivision != nil) || claim.kind == flowreport.ProofRuntimeFailure || claim.kind == flowreport.ProofCharacterFailure ||
 			claim.kind == flowreport.ProofOutOfBounds && (claim.constructionBounds || claim.compoundDivision != nil || len(claim.assignmentValues) != 0 || claim.batchRHSFailure != nil) {
 			c.result.Metrics.RecordProofSemanticCandidate(claim.kind)
 			if addSemanticProofClaim(c.result, node.Location(), claim) && claim.kind == flowreport.ProofOutOfBounds && claim.batchRHSFailure != nil && c.reportedOrderedArrays != nil {
@@ -107,7 +123,7 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 		c.stopFormattedRuntimeChecks(statement, -1)
 		return
 	}
-	evaluated := cfgNodeEvaluatedOperandsForState(node, state, c.invocations, c.available, c.closedProfile, c.runtimeProof, c.hooks)
+	evaluated := c.evaluatedOperands(at, node, state)
 	if node.Command() == "CASE" {
 		evaluated = c.caseEvaluatedOperands(at, node)
 	}
@@ -129,8 +145,10 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 	if operands, ok := c.dataTableOptionsConstructionOperands(node); ok {
 		loadTimeOperands = operands
 	}
-	if c.OptionalFormActualsAbsent(node, state) {
-		loadTimeOperands = cfgNodeAllOperands(node)
+	if plan := node.Plan(); plan.Call == contracts.CallStatic || plan.Call == contracts.CallForm {
+		if _, present := c.runtimeCallTarget(at, node); !present {
+			loadTimeOperands = callConstructionOperands(node)
+		}
 	}
 	if len(loadTimeOperands) > 1 && strings.ContainsAny(node.Operands(), "/%") && c.printConstructionRejected(node, loadTimeOperands, state) {
 		c.suppressConstructionDivision(statement)
@@ -219,7 +237,20 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 	if !c.commandRuntimeAdmission(node, state) {
 		return
 	}
-	if rejected, _ := c.callRuntimeRejected(node, state); rejected {
+	if rejected, _ := c.callRuntimeRejected(at, node, state); rejected {
+		if node.Plan().Call == contracts.CallForm && verifiedNodeReachable(c.verifyReachable, at) {
+			target, _ := c.formTargetRuntimeOperands(at, node, state)
+			definite, uncertified, reason, diagnosticState, claimState := c.CheckAbstractOperands(at, node, state, target, false)
+			if definite {
+				if claimState != nil {
+					state = claimState
+				} else if sequentialDiagnosticMutation(diagnosticState) {
+					state = diagnosticState
+				}
+				c.ReportAbstractZeroDivisor(node, target, state, definite, uncertified, reason)
+				return
+			}
+		}
 		c.stopFormattedRuntimeChecks(statement, -1)
 		return
 	}
@@ -476,11 +507,11 @@ func (c abstractCheckContext) runtimeFormattedOperands(at int, node flowcfg.Node
 	statement := ir.Statement()
 	source := statement.Operands
 	if node.RawStringAssignment {
-		equal := flowir.AssignmentEqual(statement.Text)
-		if equal < 0 {
+		assignment, ok := ir.CachedAssignment()
+		if !ok {
 			return operands
 		}
-		source = statement.Text[equal+1:]
+		source = assignment.Value.Source()
 	} else if !contracts.FormattedArguments(node.Command()) {
 		return operands
 	}
@@ -695,31 +726,22 @@ func inputConstructionOperands(node flowcfg.Node, state flowstate.Reader) ([]flo
 	return nil, false
 }
 
-func cfgNodeEvaluatedOperandsForState(node flowcfg.Node, state flowstate.Reader, invocations map[flowir.Location][]flowcall.SummaryInvocation, available map[string]bool, closedProfile bool, runtime *flowcertificate.SourceAuthorities, hooks flowcfg.Hooks) []flowir.OperandIR {
-	evaluated := flowcfg.CfgNodeEvaluatedOperands(node, flowcfg.CfgNodeSyntaxPolicy(node).Effective().Debug)
-	if count, ok := optionalFormActualCount(node, state, invocations, available, closedProfile, hooks); ok {
-		if count == 0 {
-			return evaluated
+func (c abstractCheckContext) evaluatedOperands(at int, node flowcfg.Node, state flowstate.Reader) []flowir.OperandIR {
+	if node.Plan().Call == contracts.CallForm {
+		target, complete := c.formTargetRuntimeOperands(at, node, state)
+		if _, present := c.runtimeCallTarget(at, node); !complete || !present {
+			return target
 		}
-		if count > len(evaluated) {
-			return evaluated
-		}
-		_, parts, _, formOK := flowcfg.CfgNodeIR(node).CachedFormTarget()
-		if !formOK {
-			return evaluated
-		}
-		dynamicTarget := false
-		for _, part := range parts {
-			if part.Expression != 0 {
-				dynamicTarget = true
-				break
-			}
-		}
-		if dynamicTarget && count == len(evaluated) {
-			return evaluated
-		}
-		return evaluated[:len(evaluated)-count]
+		return append(target, callArguments(node)...)
 	}
+	if node.Plan().Call == contracts.CallStatic {
+		if _, present := c.runtimeCallTarget(at, node); !present {
+			return nil
+		}
+		return callArguments(node)
+	}
+	runtime := c.runtimeProof
+	evaluated := flowcfg.CfgNodeEvaluatedOperands(node, flowcfg.CfgNodeSyntaxPolicy(node).Effective().Debug)
 	ir := flowcfg.CfgNodeIR(node)
 	plan := node.Plan()
 	if ordered, ok := execution.ControlOperands(plan, evaluated, ir.CachedCaseClauses()); ok {
@@ -790,45 +812,51 @@ func cfgNodeAllOperands(node flowcfg.Node) []flowir.OperandIR {
 	return parsed
 }
 
-func (c abstractCheckContext) OptionalFormActualsAbsent(node flowcfg.Node, state flowstate.Reader) bool {
-	_, ok := optionalFormActualCount(node, state, c.invocations, c.available, c.closedProfile, c.hooks)
-	return ok
-}
-
-func optionalFormActualCount(node flowcfg.Node, state flowstate.Reader, invocations map[flowir.Location][]flowcall.SummaryInvocation, available map[string]bool, closedProfile bool, hooks ...flowcfg.Hooks) (int, bool) {
-	if !closedProfile {
-		return 0, false
-	}
-	switch flowir.Key(node.Command()) {
-	case "TRYCALLFORM", "TRYCCALLFORM", "TRYCALLFORMF", "TRYCCALLFORMF", "TRYJUMPFORM", "TRYCJUMPFORM":
-	default:
-		return 0, false
-	}
+func (c abstractCheckContext) formTargetRuntimeOperands(at int, node flowcfg.Node, state flowstate.Reader) ([]flowir.OperandIR, bool) {
 	ir := flowcfg.CfgNodeIR(node)
-	target := node.TargetName()
-	if target == "" && state != nil && node.Scratch != nil {
-		if current, ok := flowcfg.RequireCFGHooks(flowcfg.FirstCFGHook(hooks)).ResolveForm(node, state, ""); ok {
-			target = current.Target
-		}
-	}
-	target = flowir.FunctionReferenceName(flowstate.ReaderIdentifierPolicy(state), target)
-	if target == "" {
-		return 0, false
-	}
-	if _, present := available[target]; present {
-		return 0, false
-	}
-	for _, value := range invocations[node.Location()] {
-		if !value.Optional || value.Tail && node.Command() != "TRYJUMPFORM" && node.Command() != "TRYCJUMPFORM" ||
-			value.Target != "" && flowir.FunctionReferenceName(flowstate.ReaderIdentifierPolicy(state), value.Target) != target {
-			return 0, false
-		}
-	}
-	_, _, arguments, ok := ir.CachedFormTarget()
+	_, parts, _, ok := ir.CachedFormTarget()
 	if !ok {
-		return 0, false
+		return nil, false
 	}
-	return arguments.Len(), true
+	statement := model.StatementID(ir.Index())
+	verified := 0
+	var operands []flowir.OperandIR
+	selected := model.FormAlways
+	for _, part := range parts {
+		if part.Expression == 0 || part.Branch != model.FormAlways && part.Branch != model.FormCondition && part.Branch != selected {
+			continue
+		}
+		operand, found := ir.Model.Reader.Operand(part.Expression)
+		if !found {
+			return operands, false
+		}
+		parsed := flowir.ModelOperandIR(ir.Model.Arena, operand)
+		if node.Scratch != nil {
+			parsed = node.Scratch.ParsedOperand(parsed)
+		}
+		operands = append(operands, parsed)
+		if part.Branch != model.FormCondition {
+			continue
+		}
+		value, known := flowir.EvalOperandConst(parsed, nil)
+		if !known {
+			for _, previous := range operands[verified : len(operands)-1] {
+				if _, valid := c.verifiedRuntimeOperand(at, statement, previous, state); !valid {
+					return operands, false
+				}
+			}
+			abstract, valid := c.verifiedRuntimeOperand(at, statement, parsed, state)
+			if !valid || !abstract.IsConstant() {
+				return operands, false
+			}
+			value, verified = abstract.Min, len(operands)
+		}
+		selected = model.FormElse
+		if value != 0 {
+			selected = model.FormThen
+		}
+	}
+	return operands, true
 }
 
 func resourceOperandsEvaluationCount(name string, operands []flowir.OperandIR, state flowstate.Reader) int {

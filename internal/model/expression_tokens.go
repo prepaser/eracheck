@@ -4,6 +4,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type ExpressionTokenCursor struct {
@@ -71,7 +73,7 @@ func (c *ExpressionTokenCursor) Peek() (string, bool) {
 	}
 	if strings.ContainsRune(expressionPunctuation, r) {
 		end := i + size
-		if i+1 < len(c.source) && expressionPair(c.source[i:i+2]) {
+		if i+1 < len(c.source) && runtimelex.ExpressionPair(c.source[i:i+2]) {
 			end = i + 2
 		}
 		return c.set(c.source[i:end], end)
@@ -124,15 +126,6 @@ func expressionStringEnd(source string, at int) (int, bool) {
 		}
 	}
 	return at, false
-}
-
-func expressionPair(pair string) bool {
-	switch pair {
-	case "==", "!=", "<=", ">=", "&&", "||", "^^", "!&", "!|", "<<", ">>", "<>", "++", "--":
-		return true
-	default:
-		return false
-	}
 }
 
 func expressionWordEnd(source string, start int, policy SyntaxPolicy) int {

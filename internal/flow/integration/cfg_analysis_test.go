@@ -90,12 +90,12 @@ ENDIF
 
 func TestBraceFormSummaryProduction(t *testing.T) {
 	dir := t.TempDir()
-	source := `@STOP
+	source := `@STOP_1
 QUIT
 @PROVEN
-#DIMS USER_TARGET
-USER_TARGET '= "STOP"
-CALLFORM {USER_TARGET}
+#DIM USER_TARGET
+USER_TARGET = 1
+CALLFORM STOP_{USER_TARGET}
 PRINTL unreachable
 `
 	if err := os.WriteFile(filepath.Join(dir, testMainFile), []byte(source), 0o600); err != nil {

@@ -18,7 +18,7 @@ func validZeroDivisionUnaryOperator(operator string) bool {
 
 func validZeroDivisionBinaryOperator(operator string) bool {
 	switch operator {
-	case "+", "-", "*", "/", "%", "==", "!=", "<>", "<", "<=", ">", ">=",
+	case "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=",
 		"&&", "||", "^^", "!&", "!|", "&", "|", "^", "<<", ">>":
 		return true
 	default:

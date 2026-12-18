@@ -14,7 +14,7 @@ import (
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
 )
 
-func (plan *ordinaryTerminalPlan) apply(config cfgAnalysisConfig, verifier *runtimeFactLineageVerifier, skip []flowcfg.SkipDisplayState, terminalOutputs []bool, hooks flowcfg.Hooks, dirty []bool, calls []conditionalTerminalCall) ([]bool, bool) {
+func (plan *ordinaryTerminalPlan) apply(config cfgAnalysisConfig, verifier *runtimeFactLineageVerifier, skip []flowcfg.SkipDisplayState, terminalOutputs []bool, dirty []bool, calls []conditionalTerminalCall) ([]bool, bool) {
 	if len(plan.sites) == 0 || dirty != nil && len(dirty) == 0 {
 		return terminalOutputs, false
 	}
@@ -22,7 +22,7 @@ func (plan *ordinaryTerminalPlan) apply(config cfgAnalysisConfig, verifier *runt
 		nodes: verifier.nodes, edges: verifier.edges, states: verifier.states, initial: verifier.initial,
 		effects: verifier.effects, invocations: verifier.invocations, runtimeProof: verifier.proof,
 		functionName: config.functionName, namePolicy: config.namePolicy, closedProfile: config.closedProfile,
-		available: config.available, hooks: hooks, authority: verifier, dataTableOptionsCache: &dataTableOptionsVerifierCache{},
+		available: config.available, authority: verifier, dataTableOptionsCache: &dataTableOptionsVerifierCache{},
 		caseOwners: plan.caseOwners, outcomes: &plan.outcomes,
 	}
 	var batch *terminalFactBatch
@@ -143,7 +143,7 @@ func (c abstractCheckContext) executeStatement(at int, plan execution.Plan, node
 		if message, failed := c.arrayCopyFailure(at, node, state, args); failed {
 			return retainFailure(c.outcomes, at, execution.Failure(execution.Runtime, len(args)), arrayCommandFailure{guard: model.ArgumentGuardArrayCopyName, message: message})
 		}
-		return c.evaluateOperands(at, node, args, state, false)
+		return c.evaluateOperands(at, node, args, state, skipArrayReads)
 	case contracts.OpArrayShift, contracts.OpArrayRemove, contracts.OpVarSet:
 		if c.arrayCommandConstructionRejected(node, state) {
 			return c.rejectBeforeOperands(at, execution.Construction, rejectedConstruction)
@@ -159,7 +159,7 @@ func (c abstractCheckContext) executeStatement(at int, plan execution.Plan, node
 		if !plan.MayDivide(ir) || c.ordinaryConstructionZero(node, c.caseOperands(node), state) {
 			return execution.Outcome{}
 		}
-		return c.evaluateOperands(at, node, c.caseEvaluatedOperands(at, node), state, false)
+		return c.evaluateOperands(at, node, c.caseEvaluatedOperands(at, node), state, skipArrayReads)
 	case contracts.OpDataTableOptions:
 		return c.outcomes.recordDomain(at, c.dataTableOptionsExecution(at, node, state))
 	case contracts.OpGraphics:
@@ -209,7 +209,7 @@ func (c abstractCheckContext) executeStatement(at int, plan execution.Plan, node
 		}
 		ordered, _ := execution.FixedOperands(plan.Operation, args, true)
 		values, target := ordered[:len(ordered)-1], ordered[len(ordered)-1]
-		if result := c.evaluateOperands(at, node, values, state, true); result.Stops() {
+		if result := c.evaluateOperands(at, node, values, state, readValues); result.Stops() {
 			return result
 		}
 		if _, failed := c.powerOverflow(at, node, args, state); failed {
@@ -257,10 +257,10 @@ func (c abstractCheckContext) executeHeader(at int, plan execution.Plan, node fl
 		if c.callConstructionRejected(node, state) || c.ordinaryConstructionZero(node, callConstructionOperands(node), state) {
 			return c.rejected(at, execution.Construction, 0, rejectedConstruction)
 		}
-		if rejected, skip := c.callRuntimeRejected(node, state); rejected {
+		if rejected, skip := c.callRuntimeRejected(at, node, state); rejected {
 			return c.runtimeCheck(at, !skip, rejectedCall)
 		}
-		if !c.available[flowir.FunctionReferenceName(c.namePolicy, node.TargetName())] || node.OptionalTargetAbsent {
+		if _, present := c.runtimeCallTarget(at, node); !present {
 			return execution.Outcome{}
 		}
 	}
@@ -278,11 +278,15 @@ func (c abstractCheckContext) executeHeader(at int, plan execution.Plan, node fl
 			return result
 		}
 	}
-	operands := cfgNodeEvaluatedOperandsForState(node, state, c.invocations, c.available, c.closedProfile, c.runtimeProof, c.hooks)
+	operands := c.evaluatedOperands(at, node, state)
 	if plan.Operation == contracts.OpFor {
 		return c.runtimeCheck(at, c.forHeaderFault(at, node, operands, state), failedControl)
 	}
-	return c.evaluateOperands(at, node, operands, state, plan.Call != contracts.CallStatic)
+	readArrays := readValues
+	if plan.Call == contracts.CallStatic {
+		readArrays = readCallArguments
+	}
+	return c.evaluateOperands(at, node, operands, state, readArrays)
 }
 
 func (c abstractCheckContext) executeAssignment(at int, node flowcfg.Node, state flowstate.Reader) execution.Outcome {
@@ -315,50 +319,58 @@ func (c abstractCheckContext) executeAssignment(at int, node flowcfg.Node, state
 	if execution.Inspect(assignment.Value)&(execution.Division|execution.Call|execution.Index) == 0 {
 		return execution.Outcome{}
 	}
-	return c.evaluateOperands(at, node, []flowir.OperandIR{assignment.Value}, state, true)
+	return c.evaluateOperands(at, node, []flowir.OperandIR{assignment.Value}, state, readValues)
 }
 
 func (c abstractCheckContext) executeFormActuals(at int, node flowcfg.Node, state flowstate.Reader) execution.Outcome {
 	ir := flowcfg.CfgNodeIR(node)
 	form, parts, arguments, typed := ir.CachedFormTarget()
-	if !typed || !flowir.ValidTypedFormCall(form, node.Command()) {
+	if typed && form.Structured {
+		for _, part := range parts {
+			if operand, found := ir.Model.Reader.Operand(part.Expression); found && operand.Parsed() {
+				expr := flowir.ModelOperandIR(ir.Model.Arena, operand)
+				if c.ordinaryConstructionZero(node, []flowir.OperandIR{expr}, state) {
+					return c.rejected(at, execution.Construction, 0, rejectedConstruction)
+				}
+			}
+		}
+	}
+	if !typed || !form.Complete || form.Ambiguous {
 		return execution.Outcome{}
 	}
 	if c.callConstructionRejected(node, state) || c.ordinaryConstructionZero(node, callConstructionOperands(node), state) {
 		return c.rejected(at, execution.Construction, 0, rejectedConstruction)
 	}
-	if rejected, skip := c.callRuntimeRejected(node, state); rejected {
-		return c.runtimeCheck(at, !skip, rejectedCall)
+	targetOperands, complete := c.formTargetRuntimeOperands(at, node, state)
+	if result := c.evaluateOperands(at, node, targetOperands, state, readValues); result.Stops() {
+		return result
 	}
-	operands := arguments.Slice()
-	for i, operand := range operands {
-		if node.Scratch != nil {
-			operands[i] = node.Scratch.ParsedOperand(operand)
-		}
-	}
-	target := node.TargetName()
-	if target == "" {
-		for _, part := range parts {
-			if part.Expression == 0 {
-				continue
-			}
-			operand, ok := ir.Model.Reader.Operand(part.Expression)
-			if !ok || !operand.Parsed() || ir.Model.Arena.NodeAt(operand.Expr).Kind != model.ExprName {
-				return execution.Outcome{}
-			}
-		}
-		scratch := flowir.AcquireExpressionScratch()
-		defer flowir.ReleaseExpressionScratch(scratch)
-		call, resolved := abstractFormCallReaderModeWithContext(node, state, c.functionName, nil, scratch, flowcertificate.NewFormContext(), true, c.authority)
-		if !resolved {
-			return execution.Outcome{}
-		}
-		target = call.Target
-	}
-	if !c.available[flowir.FunctionReferenceName(c.namePolicy, target)] {
+	if !complete || arguments.Len() == 0 {
 		return execution.Outcome{}
 	}
-	return c.evaluateOperands(at, node, operands, state, false)
+	if _, present := c.runtimeCallTarget(at, node); !present {
+		return execution.Outcome{}
+	}
+	operands := callArguments(node)
+	possibleFault := false
+	for _, operand := range operands {
+		if execution.Inspect(operand)&(execution.Division|execution.Call|execution.Index) != 0 || strings.ContainsAny(operand.Source(), "/%") {
+			possibleFault = true
+			break
+		}
+	}
+	if !possibleFault {
+		return execution.Outcome{}
+	}
+	for _, expr := range targetOperands {
+		if _, complete := c.verifiedRuntimeOperand(at, model.StatementID(ir.Index()), expr, state); !complete {
+			return execution.Outcome{}
+		}
+	}
+	if rejected, skip := c.callRuntimeRejected(at, node, state); rejected {
+		return c.runtimeCheck(at, !skip, rejectedCall)
+	}
+	return c.evaluateOperands(at, node, operands, state, readCallArguments)
 }
 
 func (c abstractCheckContext) ordinaryOutputConstructionFault(at int, node flowcfg.Node, state flowstate.Reader) bool {
@@ -424,7 +436,7 @@ func (c abstractCheckContext) executeOutput(at int, node flowcfg.Node, state flo
 			return execution.Outcome{}
 		}
 	}
-	return c.evaluateOperands(at, node, operands, state, true)
+	return c.evaluateOperands(at, node, operands, state, readValues)
 }
 
 func (c abstractCheckContext) ordinaryConstructionZero(node flowcfg.Node, operands []flowir.OperandIR, state flowstate.Reader) bool {
@@ -436,7 +448,15 @@ func (c abstractCheckContext) ordinaryConstructionZero(node flowcfg.Node, operan
 	return false
 }
 
-func (c abstractCheckContext) evaluateOperands(at int, node flowcfg.Node, operands []flowir.OperandIR, state flowstate.Reader, readArrays bool) execution.Outcome {
+type arrayReadMode uint8
+
+const (
+	skipArrayReads arrayReadMode = iota
+	readValues
+	readCallArguments
+)
+
+func (c abstractCheckContext) evaluateOperands(at int, node flowcfg.Node, operands []flowir.OperandIR, state flowstate.Reader, readArrays arrayReadMode) execution.Outcome {
 	if len(operands) == 0 {
 		return execution.Outcome{}
 	}
@@ -462,7 +482,7 @@ func (c abstractCheckContext) evaluateOperands(at int, node flowcfg.Node, operan
 		}) {
 			return c.failedOperand(at, i+1, operand)
 		}
-		if readArrays && c.valueArrayFault(at, node, operand, sequential) {
+		if readArrays != skipArrayReads && c.valueArrayFault(at, node, operand, sequential) && (readArrays == readValues || c.callReadsArgument(at, node, i)) {
 			return c.failedOperand(at, i+1, operand)
 		}
 		if i+1 == len(operands) {

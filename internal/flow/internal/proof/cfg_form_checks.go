@@ -1,48 +1,57 @@
 package proof
 
 import (
-	application "github.com/prepaser/eracheck/internal/proofkernel/summary/application"
-
-	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-
-	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
-
-	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
-
-	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
-
-	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
-
-	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
-
-	"strconv"
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/contracts"
+	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
+	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
+	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
+	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
+	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
+	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 	"github.com/prepaser/eracheck/internal/model"
-
+	"github.com/prepaser/eracheck/internal/proofkernel/claims"
+	pkform "github.com/prepaser/eracheck/internal/proofkernel/form"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
-
+	application "github.com/prepaser/eracheck/internal/proofkernel/summary/application"
+	"github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
 	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
+
+// Bindings belong to a single propagation round. Each target proof already
+// authenticated the reads used to compute its name at this node.
+type verifiedFormBinding struct {
+	target string
+	facts  []application.FormFact
+}
+
+func (b verifiedFormBinding) proves(name string, value flowvalue.Value) bool {
+	for _, fact := range b.facts {
+		if fact.Name == name && fact.Present && fact.Value == flowcertificate.KernelProofValue(value) && fact.Auth == flowcertificate.ProofFactAuthentication(value) {
+			return true
+		}
+	}
+	return false
+}
 
 func abstractFormCalls(
 	nodes []flowcfg.Node,
 	states flowcfg.States,
 	functionName string,
 	retained, scratch *flowir.Arena,
-	available map[string]bool,
+	available map[string]bool, closed bool,
 	authority *runtimeFactLineageVerifier,
-	contexts ...*flowcertificate.FormCache,
+	form *flowcertificate.FormCache,
 ) []flowcall.Call {
-	var form *flowcertificate.FormCache
-	if len(contexts) != 0 {
-		form = contexts[0]
-	}
 	if form == nil {
 		form = flowcertificate.NewFormContext()
 	}
 	var calls []flowcall.Call
+	var sites []formCallSite
+	var skipped flowstate.Reader
+	batch := formProofBatch{verifier: authority}
 	if retained == nil {
 		retained = flowir.NewExprArena()
 	}
@@ -51,6 +60,7 @@ func abstractFormCalls(
 	}
 	for i, node := range nodes {
 		if flowcfg.CfgNodeIR(node).UncertainOperands() {
+			skipped = nil
 			continue
 		}
 		if i >= states.Len() {
@@ -60,15 +70,108 @@ func abstractFormCalls(
 		if !reached {
 			continue
 		}
-		if current, ok := abstractFormCallReaderModeWithContext(
-			node, state, functionName, retained, scratch, form, true, authority,
-		); ok {
-			current.TargetDefined = available != nil && available[current.Target]
-			current.TargetDefinite = current.TargetDefined
-			calls = append(calls, current)
+		current, ok := abstractFormCallReaderModeWithContext(node, state, functionName, retained, scratch, form, true)
+		site := formCallSite{node: i}
+		plan := node.Plan()
+		sequential := plan.Call == contracts.CallForm && !plan.TailCall && !plan.ConditionalCall
+		if !ok && skipped != nil && sequential {
+			// Use the pre-call state only to propose a target. The sequence
+			// verifier checks every intervening statement and call.
+			current, ok = abstractFormCallReaderModeWithContext(node, skipped, functionName, retained, scratch, form, true)
+			site.tentative = true
+		}
+		if !ok {
+			continue
+		}
+		current.TargetDefined = available[current.Target]
+		current.TargetDefinite = current.TargetDefined
+		if !site.tentative && closed && authority.proof != nil && sequential && plan.OptionalCall && !current.TargetDefined {
+			skipped = state
+		}
+		sites = append(sites, site)
+		calls = append(calls, current)
+	}
+	if authority.proof != nil && len(calls) != 0 {
+		batch.verifyCalls(sites, calls, closed)
+	}
+	resolved := calls[:0]
+	for i, call := range calls {
+		if call.FormSeed.Proof == nil {
+			continue
+		}
+		if authority.lineage.formTargets == nil {
+			authority.lineage.formTargets = make(map[int]verifiedFormBinding)
+		}
+		binding := verifiedFormBinding{target: call.Target}
+		if authority.proof != nil {
+			binding.facts = call.FormSeed.Proof.Facts
+		}
+		authority.lineage.formTargets[sites[i].node] = binding
+		resolved = append(resolved, call)
+	}
+	clear(calls[len(resolved):])
+	return resolved
+}
+
+type formCallSite struct {
+	node      int
+	request   int
+	tentative bool
+}
+
+func (b *formProofBatch) verifyCalls(sites []formCallSite, calls []flowcall.Call, closed bool) {
+	v := b.verifier
+	requests := make([]claims.FormCallInput, 0, len(calls))
+	next := 0
+	pending := 0
+	for i, call := range calls {
+		seed := call.FormSeed
+		facts := seed.Proof.Facts
+		seed.Proof = nil
+		if !sites[i].tentative {
+			seed.Proof = b.existing(sites[i].node, call.Target, facts)
+		}
+		if seed.Proof == nil {
+			pending++
+		}
+		for ; next < sites[i].node; next++ {
+			node := v.nodes[next]
+			if node.TargetName() == "" || flowcfg.CfgNodeIR(node).UncertainOperands() {
+				continue
+			}
+			plan := node.Plan()
+			if plan.Call != contracts.CallStatic && plan.Call != contracts.CallForm || plan.TailCall || plan.ConditionalCall {
+				continue
+			}
+			name := flowir.FunctionReferenceName(v.proof.NamePolicy, node.TargetName())
+			summary := v.effects[name]
+			requests = append(requests, claims.FormCallInput{Node: next, Target: name, Token: summary.PreservationToken, Revision: summary.SourceRevision})
+		}
+		next++
+		sites[i].request = len(requests)
+		summary := v.effects[call.Target]
+		requests = append(requests, claims.FormCallInput{Node: sites[i].node, Target: call.Target, Facts: facts, Token: summary.PreservationToken, Revision: summary.SourceRevision})
+	}
+	if pending == 0 {
+		return
+	}
+	cfg := graph.CFGCertificate{
+		Nodes: v.SourceNodes(), ClosedProfile: closed, FunctionIdentity: flowir.StatementFunctionIdentity(flowcfg.CfgNodeIR(v.nodes[sites[0].node])),
+		NamePolicy: v.proof.NamePolicy, SyntaxPolicy: v.proof.SyntaxPolicy, Profile: v.proof.Profile, Authority: v.proof.CfgAuthority,
+	}
+	proofs := claims.IssueFormCallSequence(cfg, requests)
+	for i, site := range sites {
+		seed := calls[i].FormSeed
+		if seed.Proof != nil {
+			continue
+		}
+		seed.Proof = proofs[site.request]
+		if seed.Proof == nil && !site.tentative {
+			request := requests[site.request]
+			b.add(site.node, request.Target, request.Facts, &seed.Proof)
 		}
 	}
-	return calls
+	b.flush()
 }
 
 func abstractFormCallReaderIn(
@@ -98,7 +201,6 @@ func abstractFormCallReaderModeWithContext(
 	actualsArena, scratch *flowir.Arena,
 	ctx *flowcertificate.FormCache,
 	owned bool,
-	authorities ...*runtimeFactLineageVerifier,
 ) (flowcall.Call, bool) {
 	if ctx == nil {
 		ctx = flowcertificate.NewFormContext()
@@ -110,14 +212,16 @@ func abstractFormCallReaderModeWithContext(
 		return flowcall.Call{}, false
 	}
 	ir := flowcfg.CfgNodeIR(node)
-	if !compactSummaryFormTarget(node.Operands()) {
-		return flowcall.Call{}, false
-	}
 	targetID, targetForm, parts, arguments, typed := ir.CachedFormTargetIdentity()
-	if !typed {
+	if !typed || !formTargetHasDynamicPart(parts) {
 		return flowcall.Call{}, false
 	}
-	if node.TargetName() != "" || !flowir.ValidTypedFormCall(targetForm, node.Command()) {
+	// A conditional can have a fixed target but still evaluate a runtime selector.
+	if targetForm.Structured {
+		if !flowir.ValidStructuredFormCall(targetForm, node.Command()) {
+			return flowcall.Call{}, false
+		}
+	} else if node.TargetName() != "" || !flowir.ValidTypedFormCall(targetForm, node.Command()) {
 		return flowcall.Call{}, false
 	}
 	if scratch == nil {
@@ -134,7 +238,7 @@ func abstractFormCallReaderModeWithContext(
 		return flowcall.Call{}, false
 	}
 	normalizedTarget := flowir.FunctionReferenceName(ir.NamePolicy(), target)
-	if normalizedTarget == "" {
+	if normalizedTarget == "" || node.TargetName() != "" && normalizedTarget != flowir.FunctionReferenceName(ir.NamePolicy(), node.TargetName()) {
 		return flowcall.Call{}, false
 	}
 	if !verifyCompactFormTargetFactsWithProfileContext(model.StatementID(ir.Index()), target, node.Operands(), recording.Facts, ctx, flowcertificate.KernelProofProfile(state), ir.NamePolicy()) {
@@ -143,15 +247,6 @@ func abstractFormCallReaderModeWithContext(
 	var seed *flowcall.FormTargetSeed
 	if owned {
 		proof := recording.Proof(node.Operands(), target, node.Command())
-		if len(authorities) > 0 && authorities[0] != nil && authorities[0].proof != nil {
-			proof = authorities[0].ExistingFormTargetProof(node, target, recording.Facts)
-			if proof == nil {
-				proof = authorities[0].FormTargetProof(node, target, recording.Facts)
-			}
-			if proof == nil {
-				return flowcall.Call{}, false
-			}
-		}
 		seed = &flowcall.FormTargetSeed{
 			Statement: model.StatementID(ir.Index()), TargetID: targetID,
 			Operation: targetForm.Operation, Proof: proof,
@@ -265,7 +360,29 @@ func resolveAbstractTypedFormName(
 		return "", false
 	}
 	var out strings.Builder
+	selected := model.FormAlways
 	for _, part := range parts {
+		if part.Branch == model.FormCondition {
+			if part.Expression == 0 {
+				return "", false
+			}
+			operand, ok := ir.Model.Reader.Operand(part.Expression)
+			if !ok || !operand.Parsed() {
+				return "", false
+			}
+			value := floweval.EvalAbstractReaderID(ir.Model.Arena, operand.Expr, state)
+			if !value.IsConstant() {
+				return "", false
+			}
+			selected = model.FormElse
+			if value.Min != 0 {
+				selected = model.FormThen
+			}
+			continue
+		}
+		if part.Branch != model.FormAlways && part.Branch != selected {
+			continue
+		}
 		if part.Expression == 0 {
 			out.WriteString(ir.Model.Reader.Text(part.Text))
 			continue
@@ -275,19 +392,11 @@ func resolveAbstractTypedFormName(
 			return "", false
 		}
 		value := floweval.EvalAbstractReaderID(ir.Model.Arena, operand.Expr, state)
-		switch {
-		case value.IsConstant():
-			out.WriteString(strconv.Itoa(value.Min))
-		case value.Kind == flowvalue.StringValue:
-			out.WriteString(value.Text)
-		default:
+		text, known := pkform.FieldText(part.Numeric, flowcertificate.KernelProofValue(value))
+		if !known {
 			return "", false
 		}
+		out.WriteString(text)
 	}
 	return out.String(), true
-}
-
-func compactSummaryFormTarget(source string) bool {
-	name, _ := formNameParts(source)
-	return strings.ContainsAny(name, "{%")
 }

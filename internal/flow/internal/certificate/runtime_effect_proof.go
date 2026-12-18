@@ -2,6 +2,7 @@ package certificate
 
 import (
 	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
+	"github.com/prepaser/eracheck/internal/proofpolicy"
 
 	character "github.com/prepaser/eracheck/internal/proofkernel/character"
 
@@ -306,7 +307,7 @@ func newRuntimeProofContext(
 	loader model.LoaderFacts,
 	engine ...string,
 ) *SourceAuthorities {
-	return NewRuntimeProofContextWithPolicy(reader, effects, semantic, loader, flowir.ProofNamePolicy(loader.Runtime), engine...)
+	return NewRuntimeProofContextWithPolicy(reader, effects, semantic, loader, proofpolicy.Names(loader.Runtime), engine...)
 }
 
 func NewRuntimeProofContextWithPolicy(
@@ -322,7 +323,7 @@ func NewRuntimeProofContextWithPolicy(
 		profile = ProofEngineProfile(engine[0])
 	}
 	context := &SourceAuthorities{
-		Reader: reader, Runtime: loader.Runtime, NamePolicy: policy, SyntaxPolicy: flowir.ProofSyntaxPolicy(loader.Runtime, loader.Debug), Profile: profile, Evidence: newRuntimeMutationEvidence(reader, semantic, policy),
+		Reader: reader, Runtime: loader.Runtime, NamePolicy: policy, SyntaxPolicy: proofpolicy.Syntax(loader.Runtime, loader.Debug), Profile: profile, Evidence: newRuntimeMutationEvidence(reader, semantic, policy),
 		Catalog: runtimeCharacterCatalog(loader), GameBase: runtimeGameBaseDefaultCharacter(loader),
 	}
 	context.FontSize, context.FontSizeKnown = loader.Runtime.EffectiveFontSize()
@@ -346,7 +347,7 @@ func NewRuntimeProofContextWithPolicy(
 	context.VariableSizeCatalog = pkclaims.NewVariableSizeCatalogWithAvailability(variableSizes, loader.VariableSizeFacts.Forbidden, loader.VariableSizeFacts.Unknown)
 	context.variableSizeFacts = model.VariableSizeFacts{
 		Bounds: maps.Clone(loader.VariableSizeFacts.Bounds), Forbidden: maps.Clone(loader.VariableSizeFacts.Forbidden),
-		Unknown: maps.Clone(loader.VariableSizeFacts.Unknown),
+		Unknown: maps.Clone(loader.VariableSizeFacts.Unknown), Ambiguous: maps.Clone(loader.VariableSizeFacts.Ambiguous),
 	}
 	context.ExistCSV, context.HasExistCSV = issueExistCSVCapability(context.Catalog)
 	context.arrays, context.localArrays = runtimeSummaryArrayDeclarations(reader, semantic, policy)
@@ -374,6 +375,10 @@ func NewRuntimeProofContextWithPolicy(
 	}
 	context.effectsByStatement = indexRuntimeEffects(context.Effects)
 	return context
+}
+
+func (c *SourceAuthorities) VariableDisabledOrAmbiguous(key string) bool {
+	return c.variableSizeFacts.Forbidden[key] || c.variableSizeFacts.Ambiguous[key]
 }
 
 func (c *SourceAuthorities) UsesDefaultVariableSize(name string) bool {

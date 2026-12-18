@@ -93,7 +93,7 @@ func TestUncertainLabelMayMatchAnyTarget(t *testing.T) {
 		failure int
 	}{
 		{[]Node{{Command: "TRYGOTO", Target: "TARGET"}, {Command: "RETURN"}, {Label: true, Name: "OTHER", LabelUncertain: true}, {Command: "RETURN"}}, 1},
-		{[]Node{{Command: "TRYCGOTO", Target: "TARGET"}, {Command: "CATCH"}, {Command: "RETURN"}, {Command: "ENDCATCH"}, {Label: true, Name: "OTHER", LabelUncertain: true}, {Command: "RETURN"}}, 2},
+		{[]Node{{Command: "TRYCGOTO", Target: "TARGET"}, {Command: "RETURN"}, {Command: "CATCH"}, {Command: "RETURN"}, {Command: "ENDCATCH"}, {Label: true, Name: "OTHER", LabelUncertain: true}, {Command: "RETURN"}}, 1},
 	} {
 		reachable := Build(test.nodes, options).Reachable(nil)
 		if !reachable[test.failure] || !reachable[len(test.nodes)-2] {
@@ -121,5 +121,24 @@ func TestCaseStringMatchRequiresAllClausesKnown(t *testing.T) {
 	}
 	if matched, known := CaseSelectLiteralStringMatch(`"a"`, `"a","b"`, policy.NamePolicy{}, policy.SyntaxPolicy{}); !known || !matched {
 		t.Fatal("matching valid clauses were missed")
+	}
+}
+
+func TestConditionalGotoOnlyReachesSelectedLabelsAndMissingHandler(t *testing.T) {
+	nodes := []Node{
+		{Command: "TRYCGOTOFORM", Operand: "P\\@ARG?ONE#TWO\\@X"},
+		{Command: "RETURN"}, {Command: "CATCH"}, {Command: "RETURN"}, {Command: "ENDCATCH"},
+		{Label: true, Name: "PONEX"}, {Command: "RETURN"},
+		{Label: true, Name: "PTWOX"}, {Command: "RETURN"},
+		{Label: true, Name: "OTHER"}, {Command: "RETURN"},
+	}
+	for _, missing := range []bool{false, true} {
+		if missing {
+			nodes[7].Name = "UNRELATED"
+		}
+		reached := Build(nodes, TopologyOptions{NamePolicy: policy.DefaultNamePolicy()}).Reachable(nil)
+		if reached[1] || reached[3] != missing || !reached[5] || reached[7] == missing || reached[9] {
+			t.Fatalf("missing=%t: %v", missing, reached)
+		}
 	}
 }

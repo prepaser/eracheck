@@ -3,8 +3,6 @@ package eval
 import (
 	"strings"
 	"testing"
-
-	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 )
 
 func TestAuxiliaryScannersHonorEscapedQuotes(t *testing.T) {
@@ -30,16 +28,5 @@ func TestAuxiliaryScannersHonorEscapedQuotes(t *testing.T) {
 	conditional := `"not?yet" == "not?yet"?true#false`
 	if got, want := topLevelQuestion(conditional), strings.LastIndexByte(conditional, '?'); got != want {
 		t.Fatalf("topLevelQuestion=%d, want %d", got, want)
-	}
-}
-
-func TestCertainExpressionTargetIncludesArrayAssignmentValue(t *testing.T) {
-	locals := map[string]flowir.LocalDecl{"VALUES": {}}
-	if !certainExpressionTarget(flowir.ParseStatement("VALUES:1 = CALCULATE(2)"), "CALCULATE", locals, nil) {
-		t.Fatal("numeric array assignment value was not treated as evaluated")
-	}
-	locals["VALUES"] = flowir.LocalDecl{String: true}
-	if certainExpressionTarget(flowir.ParseStatement("VALUES:1 = CALCULATE(2)"), "CALCULATE", locals, nil) {
-		t.Fatal("numeric assignment to a string array was treated as valid")
 	}
 }

@@ -8,10 +8,13 @@ import (
 
 func TestFormWrapperRequiresFullAnalysis(t *testing.T) {
 	for _, command := range []string{"CALLFORM", "JUMPFORM"} {
-		for _, target := range []string{"{USER_TARGET}", "%USER_TARGET%"} {
-			t.Run(command+target, func(t *testing.T) {
+		for _, tc := range []struct{ setup, target string }{
+			{"#DIM USER_ID\nUSER_ID = 1", "STOP_{USER_ID}"},
+			{"#DIMS USER_TARGET\nUSER_TARGET '= \"STOP_1\"", "%USER_TARGET%"},
+		} {
+			t.Run(command+tc.target, func(t *testing.T) {
 				root := t.TempDir()
-				source := "@STOP\nQUIT\n@WRAP\n#DIMS USER_TARGET\nUSER_TARGET '= \"STOP\"\n" + command + " " + target + "\n@MAIN\nCALL WRAP\nPRINTL observed\n"
+				source := "@STOP_1\nQUIT\n@WRAP\n" + tc.setup + "\n" + command + " " + tc.target + "\n@MAIN\nCALL WRAP\nPRINTL observed\n"
 				if err := os.WriteFile(filepath.Join(root, facadeTestFile), []byte(source), 0o600); err != nil {
 					t.Fatal(err)
 				}

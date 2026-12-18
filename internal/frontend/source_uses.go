@@ -5,13 +5,16 @@ import (
 	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
-func compactIndexUses(statement model.Statement, context statementCompactContext) model.IndexUseRange {
+func compactIndexUses(statement model.Statement, context statementCompactContext, assignment model.AssignmentParts) model.IndexUseRange {
+	changed := false
 	if !rawFormStringCommand(statement.Command) {
-		if source, _, changed := model.NormalizeSourceMarkers(statement.Text, context.syntaxPolicy); changed {
+		if source, _, normalized := model.NormalizeSourceMarkers(statement.Text, context.syntaxPolicy); normalized {
 			statement.Text = source
 			statement.Operands = source[operandStart(statement):]
+			changed = true
 		}
 	}
 	spans := []callArgumentSpan{{0, len(statement.Text)}}
@@ -21,7 +24,10 @@ func compactIndexUses(statement model.Statement, context statementCompactContext
 	if context.policyKnown {
 		switch context.expressionPolicy.Mode {
 		case model.ExpressionEvaluationNone, model.ExpressionEvaluationFormatted, model.ExpressionEvaluationEagerPrefix, model.ExpressionEvaluationFirst:
-			spans = evaluatedOperandSpansWithSyntaxPolicy(statement, context.expressionPolicy, true, context.debug, context.syntaxPolicy)
+			if changed {
+				assignment, _ = model.ParseAssignmentParts(statement.Text, context.syntaxPolicy)
+			}
+			spans = evaluatedOperandSpansWithAssignment(statement, context.expressionPolicy, true, context.debug, context.syntaxPolicy, assignment)
 		}
 	}
 	if allowFormattedFragments(statement.Command, context.expressionPolicy, context.policyKnown) {
@@ -205,16 +211,62 @@ func compactFormTarget(statement model.Statement, command string, forceAmbiguous
 	if operation == model.FormOperationNone && !forceAmbiguous {
 		return 0
 	}
-	start, end, rest, complete := formTargetBounds(statement.Operands, policy)
 	base := int(operandStart(statement))
-	parts, ambiguous := compactFormParts(statement.Operands, start, end, base, text, builder, policy)
+	fragments, rest, complete := runtimelex.ParseFormTarget(statement.Operands)
+	parts, ambiguous, structured := compactFormParts(fragments, base, text, builder, policy)
 	arguments := compactFormArguments(statement.Operands, rest, base, text, builder, policy)
-	hasArguments, hasSubname := formTargetSyntax(statement.Operands)
+	hasArguments, hasSubname := formTargetSyntax(statement.Operands[rest:])
 	return builder.AddFormTarget(model.FormTargetRecord{
 		Parts: builder.AddFormParts(parts), Arguments: builder.AddOperandRange(arguments),
 		Operation: operation, Optional: optional, HasArguments: hasArguments, HasSubname: hasSubname,
-		Complete: complete, Ambiguous: forceAmbiguous || ambiguous || !complete,
+		Complete: complete, Structured: structured, Ambiguous: forceAmbiguous || ambiguous || !complete,
 	})
+}
+
+func compactFormParts(fragments []runtimelex.FormPart, base int, text model.TextRef, builder *model.IRBuilder, policy model.SyntaxPolicy) ([]model.FormPartRecord, bool, bool) {
+	parts := make([]model.FormPartRecord, 0, len(fragments))
+	ambiguous, structured := false, false
+	addExpression := func(ref model.TextRef, numeric bool) {
+		id := builder.AddOperandWithPolicy(ref, policy)
+		operand, ok := builder.Reader().Operand(id)
+		ambiguous = ambiguous || !ok || !operand.Parsed()
+		parts = append(parts, model.FormPartRecord{Expression: id, Numeric: numeric})
+	}
+	for _, part := range fragments {
+		ref := builder.SliceText(text, uint32(base+part.Start), uint32(part.End-part.Start))
+		switch part.Kind {
+		case runtimelex.FormNumeric, runtimelex.FormString:
+			addExpression(ref.Slice(1, uint32(len(part.Text))), part.Kind == runtimelex.FormNumeric)
+		case runtimelex.FormLiteral:
+			if part.Text == "" {
+				continue
+			}
+			if builder.Reader().Text(ref) != part.Text {
+				ref = builder.OwnedText(part.Text)
+			}
+			parts = append(parts, model.FormPartRecord{Text: ref})
+		case runtimelex.FormConditional:
+			structured = true
+			addExpression(ref.Slice(2, uint32(len(part.Text))), true)
+			parts[len(parts)-1].Branch = model.FormCondition
+			for i, branch := range [][]runtimelex.FormPart{part.Choice.Yes, part.Choice.No} {
+				nested, invalid, _ := compactFormParts(branch, base, text, builder, policy)
+				ambiguous = ambiguous || invalid
+				arm := model.FormThen
+				if i == 1 {
+					arm = model.FormElse
+				}
+				for j := range nested {
+					nested[j].Branch = arm
+				}
+				parts = append(parts, nested...)
+			}
+		case runtimelex.FormTriple:
+			structured = true
+			parts = append(parts, model.FormPartRecord{Text: ref})
+		}
+	}
+	return parts, ambiguous, structured
 }
 
 func formTargetSyntax(source string) (arguments, subname bool) {
@@ -261,110 +313,6 @@ func formOperation(command string) (model.FormOperation, bool) {
 	default:
 		return model.FormOperationNone, false
 	}
-}
-
-func formTargetBounds(source string, policy model.SyntaxPolicy) (start, end, rest int, complete bool) {
-	start = len(source) - len(strings.TrimLeftFunc(source, func(r rune) bool {
-		return model.IsSyntaxSpaceWithPolicy(r, policy)
-	}))
-	depth, quoted, escaped := 0, false, false
-	for i := start; i < len(source); {
-		c, size := utf8.DecodeRuneInString(source[i:])
-		if quoted {
-			quoted, escaped = consumeFormQuote(c, escaped)
-			i += size
-			continue
-		}
-		if c == '"' {
-			quoted = true
-			i += size
-			continue
-		}
-		if c == '%' && depth == 0 {
-			end := nextFormPercent(source, i+size)
-			if end < 0 {
-				return start, len(source), len(source), false
-			}
-			i = end + 1
-			continue
-		}
-		if c == '[' && depth == 0 && (i == start || source[i-1] != '[') && (i+size >= len(source) || source[i+size] != '[') {
-			return start, i, i, true
-		}
-		nextDepth, stop, valid := formTargetDelimiter(c, depth)
-		if stop || formTargetWhitespace(c, depth, policy) {
-			return start, i, i, valid
-		}
-		depth = nextDepth
-		i += size
-	}
-	return start, len(source), len(source), depth == 0 && !quoted
-}
-
-func formTargetWhitespace(ch rune, depth int, policy model.SyntaxPolicy) bool {
-	return depth == 0 && model.IsSyntaxSpaceWithPolicy(ch, policy)
-}
-
-func consumeFormQuote(ch rune, escaped bool) (bool, bool) {
-	if escaped {
-		return true, false
-	}
-	if ch == '\\' {
-		return true, true
-	}
-	return ch != '"', false
-}
-
-func formTargetDelimiter(ch rune, depth int) (int, bool, bool) {
-	switch ch {
-	case '{':
-		return depth + 1, false, true
-	case '}':
-		if depth == 0 {
-			return depth, true, false
-		}
-		return depth - 1, false, true
-	case '(', ',':
-		return depth, depth == 0, true
-	default:
-		return depth, false, true
-	}
-}
-
-func compactFormParts(source string, start, end, base int, text model.TextRef, builder *model.IRBuilder, policy model.SyntaxPolicy) ([]model.FormPartRecord, bool) {
-	var parts []model.FormPartRecord
-	ambiguous := false
-	literal := start
-	flush := func(until int) {
-		if until > literal {
-			parts = append(parts, model.FormPartRecord{Text: builder.SliceText(text, uint32(base+literal), uint32(until-literal))})
-		}
-	}
-	for i := start; i < end; i++ {
-		var close int
-		switch source[i] {
-		case '{':
-			close = matchingSourceDelimiter(source, i, end, '{', '}')
-		case '%':
-			close = nextFormPercent(source, i+1)
-		default:
-			continue
-		}
-		if close < 0 || close >= end {
-			ambiguous = true
-			continue
-		}
-		flush(i)
-		part := builder.SliceText(text, uint32(base+i+1), uint32(close-i-1))
-		expression := builder.AddOperandWithPolicy(part, policy)
-		if operand, ok := builder.Reader().Operand(expression); !ok || !operand.Parsed() {
-			ambiguous = true
-		}
-		parts = append(parts, model.FormPartRecord{Expression: expression, Numeric: source[i] == '{'})
-		i, literal = close, close+1
-	}
-	flush(end)
-	return parts, ambiguous
 }
 
 func compactFormArguments(source string, rest, base int, text model.TextRef, builder *model.IRBuilder, policy model.SyntaxPolicy) []model.OperandID {

@@ -35,7 +35,7 @@ func (c *DeclarationCatalog) Usable() bool {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.reader != nil && binarySaveMode(c.reader) == c.binarySave && spCharactersMode(c.reader) == c.spCharacters && functionNamesOpaque(c.reader) == c.functionNamesOpaque && (c.snapshot == nil || c.snapshotUsableLocked())
+	return c.reader != nil && binarySaveMode(c.reader) == c.binarySave && spCharactersMode(c.reader) == c.spCharacters && functionNamesOpaque(c.reader) == c.functionNamesOpaque && builtinOverridesKey(c.reader) == c.builtinOverrideKey && (c.snapshot == nil || c.snapshotUsableLocked())
 }
 
 func (c *DeclarationCatalog) HeadersCurrent() bool {

@@ -82,7 +82,7 @@ func TestCultureSensitiveDynamicLabelPrefix(t *testing.T) {
 		{"emuera-1824", "OTHER_", true},
 	} {
 		root := t.TempDir()
-		source := "\ufeff@MAIN\nTRYGOTOLIST\nFUNC " + test.prefix + "{ARGS}\nENDFUNC\nRETURN\n$item_A\nRETURN\n"
+		source := "\ufeff@MAIN\nTRYGOTOLIST\nFUNC " + test.prefix + "%ARGS%\nENDFUNC\nRETURN\n$item_A\nRETURN\n"
 		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
 		result, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine, World: "closed"})
 		if err != nil {

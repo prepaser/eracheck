@@ -76,20 +76,13 @@ func collectMetadataExpressions(operand flowir.OperandIR, state flowstate.Reader
 		}
 	case model.ExprBinary:
 		operator := operand.Arena.SymbolValue(node.Symbol())
-		switch operator {
-		case "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&", "|", "^", "<<", ">>", "&&", "||", "^^", "!&", "!|":
-		default:
+		order := contracts.BinaryFor(operator)
+		leftString, leftOK := collectMetadataExpressions(operand.Subexpression(node.Left), state, calls, ir, runtime, conditional || order.DivisorFirst)
+		rightString, rightOK := collectMetadataExpressions(operand.Subexpression(node.Right), state, calls, ir, runtime, conditional || order.DivisorFirst || order.Lazy)
+		if !leftOK || !rightOK {
 			return false, false
 		}
-		division := contracts.BinaryFor(operator).DivisorFirst
-		shortCircuit := contracts.BinaryFor(operator).Lazy
-		leftString, leftOK := collectMetadataExpressions(operand.Subexpression(node.Left), state, calls, ir, runtime, conditional || division)
-		rightString, rightOK := collectMetadataExpressions(operand.Subexpression(node.Right), state, calls, ir, runtime, conditional || division || shortCircuit)
-		stringOperator := operator == "+" || operator == "==" || operator == "!=" || operator == "<" || operator == "<=" || operator == ">" || operator == ">="
-		if !leftOK || !rightOK || leftString != rightString || leftString && !stringOperator {
-			return false, false
-		}
-		return leftString && operator == "+", true
+		return contracts.BinaryType(operator, leftString, rightString)
 	case model.ExprConditional:
 		conditionString, conditionOK := collectMetadataExpressions(operand.Subexpression(node.Left), state, calls, ir, runtime, conditional)
 		leftString, leftOK := collectMetadataExpressions(operand.Subexpression(node.Right), state, calls, ir, runtime, true)

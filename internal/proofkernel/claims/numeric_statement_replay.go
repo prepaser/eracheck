@@ -60,15 +60,10 @@ func OrderedNumericStatementOperands(text string, syntaxPolicy policy.SyntaxPoli
 		return "", operands, ok
 	}
 	left, right, operator, ok := syntax.AssignmentParts(text, syntaxPolicy)
-	if !ok {
+	if !ok || !contracts.AssignmentFor(operator).Accepts(false, false) {
 		return "", nil, false
 	}
-	switch operator {
-	case "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=":
-		return syntax.TrimSpace(left, syntaxPolicy), []string{right}, true
-	default:
-		return "", nil, false
-	}
+	return syntax.TrimSpace(left, syntaxPolicy), []string{right}, true
 }
 
 func ReachedOrderedNumericStatement(operands []ExprCertificate, target source.VariableShapeCapability, statement uint32, authorities ...*graph.CFGAuthority) expr.OrderedOutcome {

@@ -1,6 +1,13 @@
 package value
 
-import "strconv"
+import (
+	"strings"
+)
+
+const (
+	StringRepeatLimit     = 10000
+	MaxTrackedStringBytes = 4096
+)
 
 func MaxInt() int { return int(^uint(0) >> 1) }
 func MinInt() int { return -MaxInt() - 1 }
@@ -40,7 +47,7 @@ func IntBinary(op string, left, right int) (int, bool) {
 
 var intBinaryOperations = map[string]func(int, int) (int, bool){
 	"+": CheckedAdd, "-": CheckedSub, "*": CheckedMul, "/": intDivide, "%": intRemainder,
-	"==": intEqual, "!=": intNotEqual, "<>": intNotEqual, "<": intLess, "<=": intLessEqual,
+	"==": intEqual, "!=": intNotEqual, "<": intLess, "<=": intLessEqual,
 	">": intGreater, ">=": intGreaterEqual, "&&": intAnd, "||": intOr, "^^": intXor,
 	"!&": intNand, "!|": intNor, "&": intBitAnd, "|": intBitOr, "^": intBitXor,
 	"<<": intShiftLeft, ">>": intShiftRight,
@@ -79,22 +86,27 @@ func intNor(left, right int) (int, bool)          { return boolean(left == 0 && 
 func intBitAnd(left, right int) (int, bool)       { return left & right, true }
 func intBitOr(left, right int) (int, bool)        { return left | right, true }
 func intBitXor(left, right int) (int, bool)       { return left ^ right, true }
-func validShift(right int) bool                   { return right >= 0 && right < strconv.IntSize }
-func intShiftLeft(left, right int) (int, bool) {
-	if !validShift(right) {
-		return 0, false
+
+// Shift64 follows the runtime's signed 64-bit shifts and masks the count to six bits.
+func Shift64(left, right int64, leftShift bool) int64 {
+	count := uint(right & 63)
+	if leftShift {
+		return left << count
 	}
-	result := left << right
-	if result>>right != left {
-		return 0, false
-	}
-	return result, true
+	return left >> count
 }
+
+func Shift(left, right int, leftShift bool) (int, bool) {
+	result := Shift64(int64(left), int64(right), leftShift)
+	return int(result), int64(int(result)) == result
+}
+
+func intShiftLeft(left, right int) (int, bool) {
+	return Shift(left, right, true)
+}
+
 func intShiftRight(left, right int) (int, bool) {
-	if !validShift(right) {
-		return 0, false
-	}
-	return left >> right, true
+	return Shift(left, right, false)
 }
 
 func ResourceResult(effect, transfer string, current Value) Value {
@@ -163,6 +175,17 @@ func Binary(op string, left, right Value) Value {
 }
 
 func StringBinary(op string, left, right Value) Value {
+	if op == "*" {
+		if left.Kind != StringValue {
+			left, right = right, left
+		}
+		if left.Kind == StringValue && right.Constant() {
+			if text, ok := RepeatString(left.Text, right.Min, MaxTrackedStringBytes); ok {
+				return String(text)
+			}
+		}
+		return Unknown()
+	}
 	if left.Kind != StringValue || right.Kind != StringValue {
 		return Unknown()
 	}
@@ -172,10 +195,20 @@ func StringBinary(op string, left, right Value) Value {
 	if op == "==" {
 		return Constant(boolean(left.Text == right.Text))
 	}
-	if op == "!=" || op == "<>" {
+	if op == "!=" {
 		return Constant(boolean(left.Text != right.Text))
 	}
 	return Unknown()
+}
+
+func RepeatString(value string, count, maxBytes int) (string, bool) {
+	if count < 0 || count >= StringRepeatLimit || maxBytes < 0 {
+		return "", false
+	}
+	if count != 0 && len(value) > maxBytes/count {
+		return "", false
+	}
+	return strings.Repeat(value, count), true
 }
 
 func concatStrings(left, right Value) Value {
@@ -185,7 +218,7 @@ func concatStrings(left, right Value) Value {
 	if right.Text == "" {
 		return left
 	}
-	if len(left.Text) <= 4096-len(right.Text) {
+	if len(left.Text) <= MaxTrackedStringBytes-len(right.Text) {
 		return String(left.Text + right.Text)
 	}
 	return Unknown()
@@ -263,7 +296,7 @@ func intervalBinary(op string, left, right Value) Value {
 	return Unknown()
 }
 
-var intervalOperations = map[string]func(Value, Value) Value{"+": intervalAdd, "-": intervalSub, "*": intervalMul, "/": intervalDiv, "%": intervalMod, "==": intervalEqual, "!=": intervalNotEqual, "<>": intervalNotEqual, "<": intervalLess, "<=": intervalLessEqual}
+var intervalOperations = map[string]func(Value, Value) Value{"+": intervalAdd, "-": intervalSub, "*": intervalMul, "/": intervalDiv, "%": intervalMod, "==": intervalEqual, "!=": intervalNotEqual, "<": intervalLess, "<=": intervalLessEqual}
 
 func intervalAdd(left, right Value) Value {
 	minimum, minOK := CheckedAdd(left.Min, right.Min)

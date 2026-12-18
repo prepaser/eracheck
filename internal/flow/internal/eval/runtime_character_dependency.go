@@ -6,17 +6,22 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
 
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
 
 func CharacterArrayIdentityFact(fact string) bool {
-	if !strings.HasPrefix(fact, flowvalue.AbstractArrayPrefix) || !flowvalue.CharacterArrayFact(fact) {
+	if !strings.HasPrefix(fact, flowvalue.AbstractArrayPrefix) {
 		return false
 	}
 	parts := strings.Split(strings.TrimPrefix(fact, flowvalue.AbstractArrayPrefix), ":")
 	if len(parts) < 2 || len(parts) > 3 || parts[0] == "" {
+		return false
+	}
+	spec, known := contracts.SystemVariable(parts[0])
+	if !known || spec.Storage != contracts.VariableCharacter || len(parts)-1 < int(spec.Rank) || len(parts)-1 > int(spec.Rank)+1 {
 		return false
 	}
 	for _, part := range parts[1:] {
