@@ -54,6 +54,7 @@ type variableKey struct {
 }
 
 type Index struct {
+	paths              map[string]string
 	policy             Policy
 	functions          []model.FunctionSymbol
 	variables          []model.VariableSymbol
@@ -76,6 +77,22 @@ type Index struct {
 func New(policy Policy) *Index {
 	return &Index{policy: policy, functionIndex: map[string]int{}, globalIndex: map[string]int{}, localIndex: map[ScopeKey]map[string]int{}, scopeConstants: map[ScopeKey]map[string]int{}, declarations: map[string]model.DeclarationSyntax{}, declarationAt: map[string]model.Location{}, labelIndex: map[model.StatementID]*labelScope{}, ambiguous: map[string]bool{}, conditionalGlobals: map[string]bool{}, conditionalLocals: map[string]map[string]bool{}}
 }
+func (i *Index) IndexPaths(sources []model.SourceFile) {
+	i.paths = make(map[string]string, len(sources))
+	for _, source := range sources {
+		path := model.NormalizeLazyPath("", source.Path)
+		i.paths[source.Path] = path
+		i.paths[path] = path
+	}
+}
+
+func (i *Index) ScopePath(path string) string {
+	if key, ok := i.paths[path]; ok {
+		return key
+	}
+	return model.NormalizeLazyPath("", path)
+}
+
 func (i *Index) Policy() Policy                       { return i.policy }
 func (i *Index) Functions() []model.FunctionSymbol    { return i.functions }
 func (i *Index) Variables() []model.VariableSymbol    { return i.variables }
@@ -137,12 +154,12 @@ func (i *Index) SetVariable(index int, value model.VariableSymbol) {
 		return
 	}
 	old := i.variables[index]
-	oldLookup := variableKey{owner: i.policy.Function(old.Function), path: model.NormalizeLazyPath("", old.At.File), name: i.policy.Variable(old.Name)}
-	newLookup := variableKey{owner: i.policy.Function(value.Function), path: model.NormalizeLazyPath("", value.At.File), name: i.policy.Variable(value.Name)}
+	oldLookup := variableKey{owner: i.policy.Function(old.Function), path: i.ScopePath(old.At.File), name: i.policy.Variable(old.Name)}
+	newLookup := variableKey{owner: i.policy.Function(value.Function), path: i.ScopePath(value.At.File), name: i.policy.Variable(value.Name)}
 	if oldLookup != newLookup || old.Scope != value.Scope {
 		i.firstVariable = nil
 	}
-	oldKey := ScopeKey{Owner: i.policy.ScopeOwner(old.Function), Path: model.NormalizeLazyPath("", old.At.File)}
+	oldKey := ScopeKey{Owner: i.policy.ScopeOwner(old.Function), Path: i.ScopePath(old.At.File)}
 	oldName := i.policy.Variable(old.Name)
 	if names := i.localIndex[oldKey]; names != nil {
 		if current, ok := names[oldName]; ok && current == index {
@@ -150,7 +167,7 @@ func (i *Index) SetVariable(index int, value model.VariableSymbol) {
 		}
 	}
 	i.variables[index] = value
-	key := ScopeKey{Owner: i.policy.ScopeOwner(value.Function), Path: model.NormalizeLazyPath("", value.At.File)}
+	key := ScopeKey{Owner: i.policy.ScopeOwner(value.Function), Path: i.ScopePath(value.At.File)}
 	if i.localIndex[key] == nil {
 		i.localIndex[key] = map[string]int{}
 	}
@@ -195,7 +212,7 @@ func (i *Index) AddVariable(value model.VariableSymbol) int {
 	if i.firstVariable != nil {
 		i.addFirstVariable(n, value)
 	}
-	key := ScopeKey{Owner: i.policy.ScopeOwner(value.Function), Path: model.NormalizeLazyPath("", value.At.File)}
+	key := ScopeKey{Owner: i.policy.ScopeOwner(value.Function), Path: i.ScopePath(value.At.File)}
 	if i.localIndex[key] == nil {
 		i.localIndex[key] = map[string]int{}
 	}
@@ -211,7 +228,7 @@ func (i *Index) addFirstVariable(index int, value model.VariableSymbol) {
 	if _, exists := i.firstVariable[key]; !exists {
 		i.firstVariable[key] = index
 	}
-	key.path = model.NormalizeLazyPath("", value.At.File)
+	key.path = i.ScopePath(value.At.File)
 	if _, exists := i.firstVariable[key]; !exists {
 		i.firstVariable[key] = index
 	}
@@ -226,7 +243,7 @@ func (i *Index) FirstVariable(owner, path, name string) (model.VariableSymbol, b
 		}
 	}
 	if path != "" {
-		path = model.NormalizeLazyPath("", path)
+		path = i.ScopePath(path)
 	}
 	key := variableKey{owner: i.policy.Function(owner), path: path, name: i.policy.Variable(name)}
 	index, ok := i.firstVariable[key]
@@ -429,7 +446,7 @@ func (i *Index) GlobalIndex(name string) (int, bool) {
 	return index, ok
 }
 func (i *Index) Variable(owner, path, name string) (model.VariableSymbol, LookupStatus) {
-	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: model.NormalizeLazyPath("", path)}
+	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: i.ScopePath(path)}
 	if i.IsConditionalLocal(owner, name) {
 		return model.VariableSymbol{}, LookupUnknown
 	}
@@ -440,7 +457,7 @@ func (i *Index) Variable(owner, path, name string) (model.VariableSymbol, Lookup
 	return i.variables[n], LookupKnown
 }
 func (i *Index) Scope(owner, path string) (ScopeKey, map[string]model.VariableSymbol, bool) {
-	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: model.NormalizeLazyPath("", path)}
+	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: i.ScopePath(path)}
 	values := map[string]model.VariableSymbol{}
 	for name, n := range i.localIndex[key] {
 		if n >= 0 && n < len(i.variables) {
@@ -450,7 +467,7 @@ func (i *Index) Scope(owner, path string) (ScopeKey, map[string]model.VariableSy
 	return key, values, len(values) > 0
 }
 func (i *Index) ScopeIndices(owner, path string) map[string]int {
-	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: model.NormalizeLazyPath("", path)}
+	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: i.ScopePath(path)}
 	return i.localIndex[key]
 }
 func (i *Index) ScopeKeys() []ScopeKey {
@@ -461,16 +478,16 @@ func (i *Index) ScopeKeys() []ScopeKey {
 	return out
 }
 func (i *Index) ScopeConstants(owner, path string) (map[string]int, bool) {
-	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: model.NormalizeLazyPath("", path)}
+	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: i.ScopePath(path)}
 	values, ok := i.scopeConstants[key]
 	return values, ok
 }
 func (i *Index) CacheScopeConstants(owner, path string, values map[string]int) {
-	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: model.NormalizeLazyPath("", path)}
+	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: i.ScopePath(path)}
 	i.scopeConstants[key] = values
 }
 func (i *Index) InvalidateScopeConstants(owner, path string) {
-	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: model.NormalizeLazyPath("", path)}
+	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: i.ScopePath(path)}
 	delete(i.scopeConstants, key)
 }
 func (i *Index) Rebuild() { i.rebuildFunctions(); i.rebuildGlobals(); i.rebuildVariables() }
@@ -500,7 +517,7 @@ func (i *Index) rebuildVariables() {
 	i.firstVariable = nil
 	clear(i.localIndex)
 	for n, value := range i.variables {
-		key := ScopeKey{Owner: i.policy.ScopeOwner(value.Function), Path: model.NormalizeLazyPath("", value.At.File)}
+		key := ScopeKey{Owner: i.policy.ScopeOwner(value.Function), Path: i.ScopePath(value.At.File)}
 		if i.localIndex[key] == nil {
 			i.localIndex[key] = map[string]int{}
 		}

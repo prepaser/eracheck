@@ -1,9 +1,34 @@
 package analysis
 
 import (
+	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
 	"github.com/prepaser/eracheck/internal/semantic/internal/check"
 )
+
+func (a *projectAnalyzer) assignmentType(reader model.IRReader, assignment model.AssignmentRecord) (stringTarget, known, conditional bool) {
+	target, ok := reader.Operand(assignment.Target)
+	if !ok {
+		return false, false, false
+	}
+	node, ok := reader.Expr(target.Expr)
+	if !ok || node.Kind != model.ExprName && node.Kind != model.ExprArray {
+		return false, false, false
+	}
+	name := a.names.VariableReference(reader.Symbol(node.Symbol()))
+	if a.unknownConditionalVariable(name) {
+		return false, false, true
+	}
+	if value, known := a.variableValueType(name); known {
+		return value, true, false
+	}
+	binding, known := (sourceLookup{a}).Predeclared(name)
+	if known {
+		return binding.String, true, false
+	}
+	spec, found := contracts.SystemVariableSpecFor(name)
+	return spec.Value == contracts.VariableString, found && !spec.Modeled && contracts.ReadonlyBuiltinVariable(name), false
+}
 
 func (a *projectAnalyzer) assignment(source model.SourceFile, statement model.StatementID, record model.StatementRecord, at model.Location) {
 	if record.Flags&model.StatementMutationTargetFlag == 0 || record.Target == 0 {

@@ -1010,7 +1010,7 @@ func TestAnalyzeStoresEvaluatedOperands(t *testing.T) {
 	}
 	file, _ := preprocessFixture("@MAIN\nPRINTV 1 / 0\nPRINTL 1 / 0\nPRINTSINGLEV 'value=, 1 % 0\nVALUE = 2 / 0\n", Request{ExpressionPolicies: policies})
 	want := map[int][]string{
-		1: {"1 / 0"}, 2: nil, 3: {"'value=", "1 % 0"}, 4: {"2 / 0"},
+		1: {"1 / 0"}, 2: nil, 3: {"1 % 0"}, 4: {"2 / 0"},
 	}
 	for line, expected := range want {
 		record, _ := file.IR.Statement(file.Lines[line].Statement)

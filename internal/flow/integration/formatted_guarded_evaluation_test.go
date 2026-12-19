@@ -14,6 +14,16 @@ func TestFormattedGuardedEvaluation(t *testing.T) {
 			name, command, want string
 			q, z                int
 		}{
+			{"nested active and", `PRINTS @"{1 && STRLENS(@"{1/USER_Z}")}"`, "ERA146", 0, 0},
+			{"raw nested inactive and", `USER_S = {0 && STRLENS(@"{1/USER_Z}")}`, "", 0, 0},
+			{"raw nested active and", `USER_S = {1 && STRLENS(@"{1/USER_Z}")}`, "ERA146", 0, 0},
+			{"nested inactive ternary", `PRINTS @"{0 ? STRLENS(@"{1/USER_Z}") # 1}"`, "", 0, 0},
+			{"nested active ternary", `PRINTS @"{1 ? STRLENS(@"{1/USER_Z}") # 1}"`, "ERA146", 0, 0},
+			{"raw nested inactive or", `USER_S = {1 || STRLENS(@"{1/USER_Z}")}`, "", 0, 0},
+			{"raw nested active or", `USER_S = {0 || STRLENS(@"{1/USER_Z}")}`, "ERA146", 0, 0},
+			{"raw sibling failure", `USER_S = {0 && STRLENS(@"{1/USER_Z}")} {1/USER_Z}`, "ERA146", 0, 0},
+			{"nested inactive and", `PRINTS @"{0 && STRLENS(@"{1/USER_Z}")}"`, "", 0, 0},
+			{"unknown form condition", `PRINTFORM \@RAND:2?{1/USER_Z}#ok\@`, "", 0, 0},
 			{"inactive ternary", `PRINTS 0?@"{1/USER_Z}"#"ok"`, "", 0, 0},
 			{"active ternary", `PRINTS 1?@"{1/USER_Z}"#"ok"`, "ERA146", 0, 0},
 			{"inactive assignment", `USER_S '= 0?@"{1/USER_Z}"#"ok"`, "", 0, 0},

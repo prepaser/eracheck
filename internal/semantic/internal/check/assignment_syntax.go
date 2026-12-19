@@ -74,24 +74,32 @@ func (c *Checker) checkAssignmentSyntax(reader model.IRReader, detail model.Stat
 		return
 	}
 	name := c.names.VariableReference(reader.Symbol(operandSymbol(reader, target)))
-	declaration, status := c.lookupNamedVariable(c.function, name)
-	if status == namedVariableUnknown || c.unknownConditionalVariable(name) {
-		return
-	}
-	if status == namedVariableAbsent {
-		spec, builtin := contracts.SystemVariable(name)
-		available, availabilityKnown := runtimeSystemVariableAvailable(name, c.config.Engine)
-		if !builtin || !availabilityKnown || !available {
+	if detail.AssignmentMode == model.AssignmentText {
+		if c.loader.Runtime.SystemIgnoreStringSet == model.TriEnabled {
 			return
 		}
-		declaration.String = spec.Value == contracts.VariableString
-	}
-	operator := reader.Symbol(assignment.Operator)
-	if operator == "=" && declaration.String {
+		for _, field := range reader.Operands(detail.Construction) {
+			if field.Parsed() {
+				continue
+			}
+			text := reader.Text(field.Text)
+			if policy, certain := c.inputSyntaxPolicy(text); certain && model.InvalidAssignmentExpression(text, policy) {
+				c.result.Candidates = append(c.result.Candidates, model.DiagnosticCandidate{At: at, Code: "ERA159", Message: "invalid token in evaluated expression"})
+				return
+			}
+		}
 		return
 	}
+	if detail.AssignmentMode == model.AssignmentUncertain || c.unknownConditionalVariable(name) {
+		return
+	}
+	targetString, known := c.variableValueType(name)
+	if !known {
+		return
+	}
+	operator := reader.Symbol(assignment.Operator)
 	plan := contracts.AssignmentFor(operator)
-	if _, valid := plan.RequiresString(declaration.String); !valid {
+	if _, valid := plan.RequiresString(targetString); !valid {
 		return
 	}
 	source := reader.Text(value.Text)

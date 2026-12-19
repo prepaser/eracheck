@@ -1,5 +1,26 @@
 package model
 
+import "slices"
+
+// WithAssignments selects the typed assignment view without changing the shared frontend store.
+func (p Project) WithAssignments(bindings *AssignmentBindings) Project {
+	if bindings == nil || len(p.sources) == 0 || p.sources[0].IR.assignments == bindings {
+		return p
+	}
+	p.sources = slices.Clone(p.sources)
+	for i := range p.sources {
+		p.sources[i].IR.assignments = bindings
+	}
+	return p
+}
+
+func (r IRReader) AssignmentMode(id StatementDetailID) (AssignmentMode, bool) {
+	if r.assignments == nil {
+		return AssignmentExpression, false
+	}
+	return r.assignments.ByDetail[id].Mode, true
+}
+
 type SourceFile struct {
 	ID                  FileID
 	Path                string

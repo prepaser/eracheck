@@ -40,6 +40,8 @@ func isHeader(source model.SourceFile) bool {
 
 func PrepareLoading(project model.Project, config model.Config) *LoadingResult {
 	a := newProjectAnalyzer(project, config)
+	a.result.Assignments = new(model.AssignmentBindings)
+	project = project.WithAssignments(a.result.Assignments)
 	a.initial.SetLoaderRuntime(config.Engine, a.loader.Runtime.SPCharacters)
 	a.initial.SetLoaderVariableSizeFacts(a.loader.VariableSizeFacts)
 	a.prepareUserTableBinding()

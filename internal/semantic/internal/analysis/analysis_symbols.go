@@ -187,7 +187,7 @@ func (a *projectAnalyzer) selectedFunctionPath(name string) string {
 	if !ok || index < 0 || index >= len(a.result.Functions) {
 		return ""
 	}
-	return model.NormalizeLazyPath("", a.result.Functions[index].At.File)
+	return a.symbols.ScopePath(a.result.Functions[index].At.File)
 }
 
 func splitQualifiedLocal(name string) (string, string, bool) {

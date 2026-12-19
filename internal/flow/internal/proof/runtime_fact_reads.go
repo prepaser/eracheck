@@ -80,6 +80,17 @@ func (v runtimeFactLineageVerifier) VerifyNamedVariableRead(at int, arena *flowi
 	return v.VerifyOrigin(at, fact, value)
 }
 
+func (v runtimeFactLineageVerifier) stableFactCache(name string) *runtimeLineageFactCache {
+	if v.lineage == nil || !v.lineage.stable || v.withoutStringFacts || len(v.breakSelectorGuard) != 0 || len(v.lineage.activeFacts) != 0 || v.proof == nil {
+		return nil
+	}
+	authority := v.proof.CfgAuthority
+	if authority == nil || !authority.Valid() || authority.Catalog() == nil || !authority.Catalog().HasPrivateSnapshot() {
+		return nil
+	}
+	return v.lineage.fact(name)
+}
+
 func (v runtimeFactLineageVerifier) NeedsOrigin(at int, fact string) (bool, bool) {
 	if v.proof != nil && v.FormattedOriginNeeded(at, fact) {
 		return true, false
@@ -90,11 +101,8 @@ func (v runtimeFactLineageVerifier) NeedsOrigin(at int, fact string) (bool, bool
 	if flowstate.ClassifyFactFamily(fact) == flowstate.FactResource {
 		return true, false
 	}
-	var cache *runtimeLineageFactCache
-	if v.lineage != nil && v.lineage.stable && v.proof != nil && v.proof.CfgAuthority != nil &&
-		v.proof.CfgAuthority.Valid() && v.proof.CfgAuthority.Catalog() != nil && v.proof.CfgAuthority.Catalog().HasPrivateSnapshot() &&
-		!v.withoutStringFacts && len(v.breakSelectorGuard) == 0 && len(v.lineage.activeFacts) == 0 {
-		cache = v.lineage.fact(fact)
+	cache := v.stableFactCache(fact)
+	if cache != nil {
 		if cache.needActive {
 			cache = nil
 		} else {
@@ -257,7 +265,7 @@ func (v runtimeFactLineageVerifier) CharacterOriginApplies(at int) bool {
 	return false
 }
 
-func (v runtimeFactLineageVerifier) VerifyOrigin(at int, name string, value flowvalue.Value) bool {
+func (v runtimeFactLineageVerifier) VerifyOrigin(at int, name string, value flowvalue.Value) (verified bool) {
 	if v.proof == nil {
 		return true
 	}
@@ -281,7 +289,18 @@ func (v runtimeFactLineageVerifier) VerifyOrigin(at int, name string, value flow
 			return true
 		}
 	}
+	cached := v.stableFactCache(name)
+	if cached != nil {
+		defer func() {
+			if verified {
+				cached.originAt, cached.originValue, cached.originCached = at, value, true
+			}
+		}()
+	}
 	for index := at - 1; index >= 0; index-- {
+		if cached != nil && cached.originCached && cached.originAt == index+1 && cached.originValue == value && v.proof.CfgAuthority.Valid() {
+			return true
+		}
 		if _, reached := v.states.Reader(index); !reached {
 			continue
 		}

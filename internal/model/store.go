@@ -36,7 +36,8 @@ type IRBuilder struct {
 }
 
 type IRReader struct {
-	store *IRStore
+	assignments *AssignmentBindings
+	store       *IRStore
 }
 
 func NewIRBuilder(sources []string) *IRBuilder {
@@ -149,6 +150,14 @@ func (b *IRBuilder) AddOperand(ref TextRef) OperandID {
 
 func (b *IRBuilder) AddOperandWithPolicy(ref TextRef, policy SyntaxPolicy) OperandID {
 	return b.addOperand(ref, true, policy)
+}
+
+func (b *IRBuilder) AddFormField(ref TextRef, policy SyntaxPolicy, stringField bool) OperandID {
+	id := b.AddOperandWithPolicy(ref, policy)
+	if stringField {
+		b.store.operands[id].Flags |= OperandStringField
+	}
+	return id
 }
 
 func (b *IRBuilder) AddUnparsedOperand(ref TextRef) OperandID {
@@ -335,7 +344,41 @@ func (r IRReader) StatementDetail(id StatementDetailID) (StatementDetail, bool) 
 	if r.store == nil || id == 0 || int(id) >= len(r.store.details) {
 		return StatementDetail{}, false
 	}
-	return r.store.details[id], true
+	detail := r.store.details[id]
+	if detail.Assignment == 0 || r.assignments == nil {
+		return detail, true
+	}
+	detail.AssignmentMode = r.assignments.ByDetail[id].Mode
+	switch detail.AssignmentMode {
+	case AssignmentText:
+		rawID := r.store.assignments[detail.Assignment].RawDetail
+		raw := r.store.details[rawID]
+		if rawID != 0 {
+			detail.Calls, detail.Indexes = raw.Calls, raw.Indexes
+		}
+		detail.Evaluated, detail.Construction = raw.Evaluated, raw.Construction
+	case AssignmentUncertain:
+		assignment := r.store.assignments[detail.Assignment]
+		target := r.store.operands[assignment.Target]
+		end := uint64(target.Text.Offset) + uint64(target.Text.Length)
+		detail.Evaluated, detail.Construction = OperandRange{}, OperandRange{}
+		calls := r.ExpressionCalls(detail.Calls)
+		for i, call := range calls {
+			if call.Text.Store != target.Text.Store || uint64(call.Text.Offset) >= end {
+				detail.Calls.Count = uint32(i)
+				break
+			}
+		}
+		// Index use offsets are relative to the start of the statement and target starts there.
+		indexes := r.IndexUses(detail.Indexes)
+		for i, use := range indexes {
+			if uint32(use.Offset) >= target.Text.Length {
+				detail.Indexes.Count = uint32(i)
+				break
+			}
+		}
+	}
+	return detail, true
 }
 
 func (r IRReader) Operand(id OperandID) (OperandRecord, bool) {

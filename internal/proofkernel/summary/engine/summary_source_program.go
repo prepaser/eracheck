@@ -34,6 +34,7 @@ type summarySourceTarget struct {
 }
 
 type summarySourceAssignment struct {
+	rhs      string
 	target   summarySourceTarget
 	value    summaryExprRef
 	operator string
@@ -325,7 +326,7 @@ func compileSummarySourceAssignment(
 	}
 	assignment := summarySourceAssignment{
 		target:   summarySourceTargetFor(summarySourceOperand{expression: target, valid: targetOK}),
-		operator: operator, valid: targetOK,
+		operator: operator, valid: targetOK, rhs: right,
 	}
 	if operator == "++" || operator == "--" {
 		return assignment, true

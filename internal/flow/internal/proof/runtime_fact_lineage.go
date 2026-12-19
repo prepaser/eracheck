@@ -74,6 +74,9 @@ type runtimeLineageFactCache struct {
 	preservationDigest    string
 	preservationIdentity  string
 	preservationAvailable proofsource.FunctionAvailability
+	originAt              int
+	originValue           flowvalue.Value
+	originCached          bool
 	session               pklineage.RuntimeFactLineageSession
 }
 

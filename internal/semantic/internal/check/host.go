@@ -51,17 +51,7 @@ func functionSignature(header model.FunctionHeader) model.FunctionSignature {
 
 func runtimeSystemVariableAvailable(name, engine string) (bool, bool) {
 	spec, known := contracts.SystemVariable(name)
-	if !known {
-		return false, false
-	}
-	switch strings.ToLower(strings.TrimSpace(engine)) {
-	case "emuera-em":
-		return spec.EmueraEM, true
-	case "emuera-1824":
-		return spec.Emuera1824, true
-	default:
-		return spec.EmueraEM && spec.Emuera1824, true
-	}
+	return spec.Available(engine), known
 }
 
 type LookupStatus uint8

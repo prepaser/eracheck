@@ -3,6 +3,8 @@ package model
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type WhitespaceFieldCursor struct {
@@ -769,11 +771,7 @@ func statementSyntaxPolicy(raw string, policy SyntaxPolicy) SyntaxPolicy {
 }
 
 func preservesRawTextSemicolons(command string) bool {
-	if strings.HasPrefix(command, "PRINTFORMS") || strings.HasPrefix(command, "PRINTSINGLEFORMS") {
-		return false
-	}
-	if isSimplePrintCommand(command) || strings.HasPrefix(command, "PRINTFORM") ||
-		strings.HasPrefix(command, "PRINTPLAINFORM") || strings.HasPrefix(command, "PRINTSINGLEFORM") {
+	if runtimelex.RawPrintCommand(command) {
 		return true
 	}
 	switch command {
@@ -782,22 +780,6 @@ func preservesRawTextSemicolons(command string) bool {
 	default:
 		return false
 	}
-}
-
-func isSimplePrintCommand(command string) bool {
-	if !strings.HasPrefix(command, "PRINT") {
-		return false
-	}
-	if strings.HasPrefix(command, "PRINTBUTTON") || command == "PRINTCPERLINE" || command == "PRINTCLENGTH" {
-		return false
-	}
-	suffix := strings.TrimPrefix(command, "PRINT")
-	for _, prefix := range []string{"V", "S", "FORM", "DATA", "PLAINFORM", "SINGLEV", "SINGLES", "SINGLEFORM", "_"} {
-		if strings.HasPrefix(suffix, prefix) {
-			return false
-		}
-	}
-	return true
 }
 
 func ParseStatementWithPolicy(raw string, policy SyntaxPolicy) Statement {

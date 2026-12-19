@@ -7,12 +7,7 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-type callExecution struct {
-	name     string
-	excluded bool
-}
-
-func markExcludedCalls(statement model.Statement, context statementCompactContext, calls []expressionCallSyntax, records []model.ExpressionCallRecord, assignment model.AssignmentParts) {
+func markExcludedCalls(statement model.Statement, context statementCompactContext, calls []expressionCallSyntax, records []model.ExpressionCallRecord, assignment model.AssignmentParts, spans []callArgumentSpan) {
 	if !strings.ContainsAny(statement.Text, "&|?") {
 		return
 	}
@@ -21,24 +16,38 @@ func markExcludedCalls(statement model.Statement, context statementCompactContex
 		scratch := model.NewExprStore()
 		store = &scratch
 	}
-	for _, span := range evaluatedOperandSpansWithAssignment(statement, context.expressionPolicy, context.policyKnown, context.debug, context.syntaxPolicy, assignment) {
-		indexes := callsInSpan(calls, span)
-		if len(indexes) == 0 {
+	raw := spans != nil
+	if !raw {
+		spans = evaluatedOperandSpansWithAssignment(statement, context.expressionPolicy, context.policyKnown, context.debug, context.syntaxPolicy, assignment)
+	}
+	for _, span := range spans {
+		source := statement.Text[span.start:span.end]
+		if !strings.ContainsAny(source, "&|?") {
 			continue
 		}
 		store.Reset()
-		id, ok := model.ParseExecutionExpressionWithPolicy(store, statement.Text[span.start:span.end], context.syntaxPolicy)
+		_, ends, ok := model.ParseExecutionExpressionPositions(store, source, context.syntaxPolicy)
 		if !ok {
 			continue
 		}
-		var execution []callExecution
-		visitCallExecution(store, id, false, &execution)
-		if !callExecutionMatches(execution, calls, indexes) {
-			continue
+		// Source ranges also cover calls inside nested formatted literals.
+		for id := range ends {
+			node, _ := store.Node(id)
+			before, last, skipped := skippedBranch(store, node)
+			if !skipped {
+				continue
+			}
+			start, end := span.start+ends[before], span.start+ends[last]
+			for i, call := range calls {
+				if call.start >= start && call.end <= end {
+					records[i].Excluded = true
+					records[i].KnownSkipped = true
+				}
+			}
 		}
-		for i, index := range indexes {
-			records[index].Excluded = execution[i].excluded
-		}
+	}
+	if raw {
+		return
 	}
 	all := formattedExpressionSpansWithPolicy(statement.Text, context.syntaxPolicy)
 	evaluated := formattedEvaluatedExpressionSpansWithPolicy(statement.Text, context.syntaxPolicy)
@@ -59,55 +68,24 @@ func spanContainsCall(spans []expressionSpan, call expressionCallSyntax) bool {
 	return false
 }
 
-func callsInSpan(calls []expressionCallSyntax, span callArgumentSpan) []int {
-	var indexes []int
-	for i, call := range calls {
-		if call.start >= span.start && call.end <= span.end {
-			indexes = append(indexes, i)
-		}
-	}
-	return indexes
-}
-
-func callExecutionMatches(execution []callExecution, calls []expressionCallSyntax, indexes []int) bool {
-	if len(execution) != len(indexes) {
-		return false
-	}
-	for i, index := range indexes {
-		if !strings.EqualFold(execution[i].name, calls[index].target) {
-			return false
-		}
-	}
-	return true
-}
-
-func visitCallExecution(store *model.ExprStore, id model.ExprID, excluded bool, out *[]callExecution) {
-	node, ok := store.Node(id)
-	if !ok {
-		return
-	}
+func skippedBranch(store *model.ExprStore, node model.ExprNode) (before, last model.ExprID, skipped bool) {
 	switch node.Kind {
-	case model.ExprCall, model.ExprArray:
-		if node.Kind == model.ExprCall {
-			*out = append(*out, callExecution{store.Symbol(node.Symbol()), excluded})
-		}
-		for _, child := range store.Args(node) {
-			visitCallExecution(store, child, excluded, out)
-		}
-	case model.ExprUnary:
-		visitCallExecution(store, node.Left, excluded, out)
 	case model.ExprBinary:
-		visitCallExecution(store, node.Left, excluded, out)
-		value, known := literalConditionValue(store, node.Left)
 		op := store.Symbol(node.Symbol())
-		skip := known && (value == 0 && (op == "&&" || op == "!&") || value != 0 && (op == "||" || op == "!|"))
-		visitCallExecution(store, node.Right, excluded || skip, out)
+		if op == "&&" || op == "!&" || op == "||" || op == "!|" {
+			value, known := literalConditionValue(store, node.Left)
+			skipOnZero := op == "&&" || op == "!&"
+			return node.Left, node.Right, known && (value == 0) == skipOnZero
+		}
 	case model.ExprConditional:
-		visitCallExecution(store, node.Left, excluded, out)
-		value, known := literalConditionValue(store, node.Left)
-		visitCallExecution(store, node.Right, excluded || known && value == 0, out)
-		visitCallExecution(store, node.Third, excluded || known && value != 0, out)
+		if value, known := literalConditionValue(store, node.Left); known {
+			if value == 0 {
+				return node.Left, node.Right, true
+			}
+			return node.Right, node.Third, true
+		}
 	}
+	return 0, 0, false
 }
 
 func literalConditionValue(store *model.ExprStore, id model.ExprID) (int64, bool) {

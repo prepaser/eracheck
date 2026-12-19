@@ -11,6 +11,15 @@ from tempfile import TemporaryDirectory
 
 from scores import measures
 
+# Secondary diagnostics also required by the synthetic fixtures.
+SECONDARY = {
+    "pair-1-1": [("ERA022", "main.erb", 4)],
+    "pair-3-1": [("ERA023", "main.erb", 2)],
+    "pair-4-1": [("ERA200", "main.erb", 4)],
+    "pair-34-0": [("ERA202", "main.erb", 2)],
+    "mixed-1": [("ERA002", "main.erb", 1)],
+}
+
 
 def checks():
     # A pair differs at one input feature. The diagnostic is anchored in the mutant.
@@ -149,7 +158,7 @@ def native(data):
         )
 
 
-def observe(binary, engine, files):
+def observe(binary, engine, files, level="full"):
     with TemporaryDirectory() as name:
         root = Path(name)
         for filename, body in files.items():
@@ -161,7 +170,7 @@ def observe(binary, engine, files):
             "-engine",
             engine,
             "-analysis-level",
-            "full",
+            level,
             "-world",
             "closed",
             "-fail-level",
@@ -171,9 +180,8 @@ def observe(binary, engine, files):
             "-proofs",
             root,
         ]
-        diagnostics = json.loads(
-            subprocess.check_output(args, env=dict(os.environ, GOMAXPROCS="1"), timeout=30)
-        )["diagnostics"]
+        output = subprocess.check_output(args, env=dict(os.environ, GOMAXPROCS="1"), timeout=30)
+        diagnostics = json.loads(output)["diagnostics"]
         return [(d["code"], str(Path(d["file"]).relative_to(root)), d["line"]) for d in diagnostics]
 
 
@@ -193,6 +201,14 @@ def main():
         if len(data["cases"]) != 48 or not source_hashes:
             parser.error("expected the complete Emuera probe output")
         groups.append(("emuera-em", list(native(data))))
+    strict = []
+
+    def check_all(name, engine, level, expected, actual):
+        row = {"case": name, "engine": engine, "level": level, "expected": sorted(expected), "observed": sorted(actual)}
+        strict.append(row)
+        if row["expected"] != row["observed"]:
+            print(row)
+
     for engine, tests in groups:
         for name, number, line, files in tests:
             code = f"ERA{number:03}"
@@ -200,6 +216,8 @@ def main():
             actual = sorted({(file, n) for c, file, n in ds if c == code})
             file = {3: ".", 160: "CSV/FLAG.csv", 170: "main.erh"}.get(number, "main.erb")
             target = (file, line) if line is not None else None
+            expected = [(code, file, line)] if target else []
+            check_all(name, engine, "full", expected + SECONDARY.get(name, []), ds)
             tp = int(target in actual)
             tally = counts[code]
             tally.update(
@@ -210,8 +228,20 @@ def main():
             )
             row = {"case": name, "engine": engine, "code": code, "expected": target, "observed": actual}
             results.append(row)
-            if len(actual) != tp or (line is not None and not tp):
-                print(row)
+
+    cases = [
+        ("literal", "LOCALS = bonus(15)", []),
+        ("builtin-literal", 'LOCALS = ABS("abc")', []),
+        ("argument-literal", "LOCALS = ARG", []),
+        ("mixed", "LOCALS = bonus(15) {OTHER(1)}", [("ERA177", "main.erb", 2)]),
+        ("target", "LOCALS:OTHER(1) = hello", [("ERA177", "main.erb", 2)]),
+        ("expression", "LOCAL = OTHER(1)", [("ERA177", "main.erb", 2)]),
+    ]
+    for engine in ("emuera-em", "emuera-1824", "common"):
+        for level in ("light", "full"):
+            for name, statement, expected in cases:
+                files = {"main.erb": f"@MAIN\n{statement}\nRETURN\n"}
+                check_all(name, engine, level, expected, observe(args.binary.resolve(), engine, files, level))
     args.output.write_text(
         json.dumps(
             {
@@ -220,6 +250,7 @@ def main():
                 "total": measures(sum(counts.values(), Counter())),
                 "scores": {k: measures(v) for k, v in sorted(counts.items())},
                 "observations": results,
+                "strict_observations": strict,
             },
             indent=2,
         )
@@ -227,7 +258,9 @@ def main():
     )
     total = sum(counts.values(), Counter())
     print(len(results), "cases", measures(total))
-    if total["fp"] or total["fn"]:
+    failed = sum(row["observed"] != row["expected"] for row in strict)
+    print(len(strict), "complete diagnostic lists,", failed, "mismatches")
+    if total["fp"] or total["fn"] or failed:
         raise SystemExit(1)
 
 

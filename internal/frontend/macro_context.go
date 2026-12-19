@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
 )
 
@@ -20,6 +21,7 @@ type MacroExpansionContext struct {
 	ExpandDeclarationNames bool
 	SyntaxPolicy           model.SyntaxPolicy
 	SyntaxPolicyKnown      bool
+	StringAssignment       bool
 }
 
 func ExpandStatementMacros(line string, macros map[string]string, context MacroExpansionContext) (string, bool, bool) {
@@ -57,6 +59,12 @@ func ExpandStatementMacros(line string, macros map[string]string, context MacroE
 		context.assignment = &local
 	}
 	assignment := context.assignment.scan(line, policy)
+	if assignment.Operator == "=" && (context.StringAssignment || systemStringAssignment(line[:assignment.Start])) {
+		var fields formattedFields
+		fields.body(line[assignment.Equal+1:], assignment.Equal+1, policy, 0, model.TriEnabled, false)
+		spans := append([]expressionSpan{{start: 0, end: assignment.Start}}, fields.spans(true)...)
+		return expandMacroSpans(line, spans, macros, policy, context.OrdinalIgnoreCase, context.CommonFold, false, true, context.tokenCache)
+	}
 	if equal := assignment.Equal; assignment.Operator != "" && strings.HasPrefix(strings.TrimSpace(line[equal+1:]), `\@`) {
 		spans := formattedExpressionSpans(line[equal+1:])
 		for index := range spans {
@@ -86,17 +94,24 @@ func ExpandStatementMacros(line string, macros map[string]string, context MacroE
 		return expandMacroSpans(line, formattedExpressionSpans(line), macros, policy, context.OrdinalIgnoreCase, context.CommonFold, preserveSingleQuote, true, context.tokenCache)
 	}
 	if assignment.Operator != "" && assignment.Operator != "'=" {
-		spans := formattedAssignmentSpans(line)
+		spans := formattedLiteralMacroSpans(line, 0, policy)
 		if len(spans) == 0 {
 			return expandMacrosWithOptions(line, macros, policy, context.OrdinalIgnoreCase, context.CommonFold, context.tokenCache)
 		}
-		spans = append(spans, expressionSpan{start: 0, end: assignment.Equal})
 		return expandMacroSpans(line, spans, macros, policy, context.OrdinalIgnoreCase, context.CommonFold, false, true, context.tokenCache)
 	}
 	if spans := formattedArgumentMacroSpans(line, policy); len(spans) != 0 {
 		return expandMacroSpans(line, spans, macros, policy, context.OrdinalIgnoreCase, context.CommonFold, false, true, context.tokenCache)
 	}
 	return expandMacrosWithOptions(line, macros, policy, context.OrdinalIgnoreCase, context.CommonFold, context.tokenCache)
+}
+
+func systemStringAssignment(target string) bool {
+	target = strings.TrimSpace(target)
+	name, _, _ := strings.Cut(target, ":")
+	name, _, _ = strings.Cut(name, "@")
+	spec, ok := contracts.SystemVariable(strings.ToUpper(strings.TrimSpace(name)))
+	return ok && spec.Value == contracts.VariableString
 }
 
 func intersectMacroSpans(selected, parts []expressionSpan) []expressionSpan {
@@ -464,22 +479,4 @@ func expandMacroRegion(line string, macros map[string]string, policy model.Synta
 	}
 	out.WriteString(line[previous:])
 	return out.String(), false, true, used
-}
-
-func formattedAssignmentSpans(source string) []expressionSpan {
-	var spans []expressionSpan
-	for i := 0; i+1 < len(source); i++ {
-		if source[i:i+2] != `@"` {
-			continue
-		}
-		end := formattedStringEnd(source, i)
-		if end < 0 {
-			continue
-		}
-		for _, span := range formattedExpressionSpans(source[i+2 : end]) {
-			spans = append(spans, expressionSpan{start: i + 2 + span.start, end: i + 2 + span.end})
-		}
-		i = end
-	}
-	return spans
 }

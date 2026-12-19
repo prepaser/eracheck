@@ -55,6 +55,24 @@ func TestSummaryMixedDeclarationRetainsPossibleAssignmentEffects(t *testing.T) {
 	}
 }
 
+func TestSummaryPlainStringDoesNotCallLiteral(t *testing.T) {
+	for _, tc := range []struct {
+		function SummaryFunction
+		target   string
+	}{
+		{SummaryFunction{Declarations: []string{"#DIMS USER_X"}}, "USER_X"},
+		{SummaryFunction{GlobalDeclarations: []proofsource.GlobalDeclaration{{Source: "#DIMS USER_X"}}}, "USER_X"},
+		{SummaryFunction{}, "LOCALS"},
+	} {
+		tc.function.Name, tc.function.Header, tc.function.Profile = "F", "@F", value.EngineCommon
+		tc.function.CFG.Nodes = []graph.Node{{Source: tc.target + ` = MAP_SET("m", "k", "v")`}}
+		program := compileSummaryProgram(tc.function, nil, newSummaryExpressionCache())
+		if !program.operations[0].assignment.rawString || (program.effects|program.unknown)&summaryEffectMap != 0 {
+			t.Fatalf("%s literal gained call effects: %#v", tc.target, program)
+		}
+	}
+}
+
 func TestSummaryEffectiveDeclarationCommand(t *testing.T) {
 	for _, test := range []struct {
 		source  string
@@ -530,5 +548,44 @@ func TestVerifySummaryClaimsReportsMissingCallClaim(t *testing.T) {
 	}
 	if verification.Fields&SummaryControlFields != SummaryControlFields {
 		t.Fatalf("matching call claim fields = %#x", verification.Fields)
+	}
+}
+
+func TestSummaryStaticFormattedAssignment(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		valid  bool
+	}{
+		{`FAKE(1) {1}`, true},
+		{`ordinary text`, true},
+		{`text {1} {2}`, true},
+		{`text {1+2} %"hi"%`, true},
+		{`text {0 && FAKE(1)}`, false},
+		{`text {1,5}`, false},
+		{`text {FAKE(1)}`, false},
+		{`text {++USER_N}`, false},
+		{`text {1/0}`, false},
+		{`text \@1?yes#no\@`, false},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			fn := SummaryFunction{Name: "F", Header: "@F", Profile: value.EngineCommon, Declarations: []string{"#DIMS USER_X"}, CFG: graph.CFGCertificate{Nodes: []graph.Node{{Source: "USER_X = " + tc.source}}}}
+			program := compileSummaryProgram(fn, nil, newSummaryExpressionCache())
+			if got := program.operations[0].assignment.valid; got != tc.valid {
+				t.Fatalf("assignment valid = %t, want %t", got, tc.valid)
+			}
+		})
+	}
+}
+
+func TestSummaryStaticFormValue(t *testing.T) {
+	for _, tc := range []struct{ source, want string }{
+		{` \sA{1+2}%" hi "%\s `, `A3 hi `},
+		{`{1}%" x " %{2}`, `1 x 2`},
+		{`\{x\} {2}`, `{x} 2`},
+	} {
+		got, ok := summaryStaticForm(tc.source, newSummaryExpressionCache(), policy.NamePolicy{})
+		if !ok || got != tc.want {
+			t.Errorf("summaryStaticForm(%q) = %q, %v; want %q", tc.source, got, ok, tc.want)
+		}
 	}
 }

@@ -311,6 +311,14 @@ func (c abstractCheckContext) executeAssignment(at int, node flowcfg.Node, state
 		if c.formattedConstructionFault(at, node, state) {
 			return c.rejected(at, execution.Construction, 0, rejectedConstruction)
 		}
+		if target, ok := assignment.Target.Node(); ok && target.Kind == model.ExprArray {
+			operands := flowcfg.CfgNodeEvaluatedOperands(node, flowcfg.CfgNodeSyntaxPolicy(node).Effective().Debug)
+			if len(operands) >= int(target.Count) {
+				if outcome := c.evaluateOperands(at, node, operands[:target.Count], state, readValues); outcome.Stops() {
+					return outcome
+				}
+			}
+		}
 		return c.runtimeCheck(at, c.reportFormattedRuntimeFailure(at, node, state), failedOutput)
 	}
 	if assignment.Operator != "=" && assignment.Operator != "'=" {

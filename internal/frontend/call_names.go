@@ -28,6 +28,7 @@ type expressionCallSyntax struct {
 	arguments         []callArgumentSpan
 	start, end        int
 	formattedDeferred bool
+	knownSkipped      bool
 }
 
 type callArgumentSpan struct {
@@ -45,14 +46,7 @@ func evaluatedOperandSpansWithAssignment(statement model.Statement, policy model
 		return spans
 	}
 	if !policyKnown && assignment.Operator != "" && assignment.Operator != "'=" {
-		equal := assignment.Equal
-		spans := []callArgumentSpan{{equal + 1, len(statement.Text)}}
-		for _, formatted := range formattedEvaluatedExpressionSpansWithPolicy(statement.Text[equal+1:], syntaxPolicy) {
-			spans = appendUniqueExpressionSpans(spans, []expressionSpan{
-				{start: equal + 1 + formatted.start, end: equal + 1 + formatted.end},
-			})
-		}
-		return spans
+		return []callArgumentSpan{{assignment.Equal + 1, len(statement.Text)}}
 	}
 	base := int(operandStart(statement))
 	switch policy.Mode {
@@ -64,6 +58,9 @@ func evaluatedOperandSpansWithAssignment(statement model.Statement, policy model
 		}
 		return topLevelOperandSpans(statement.Operands, base, -1)
 	case model.ExpressionEvaluationTopLevel:
+		if printValueExpressionCommand(statement.Command) {
+			return printValueOperandSpans(statement, syntaxPolicy)
+		}
 		return topLevelOperandSpans(statement.Operands, base, -1)
 	case model.ExpressionEvaluationWhole:
 		if model.TrimSyntaxSpace(statement.Operands, syntaxPolicy) != "" {
@@ -84,7 +81,7 @@ func evaluatedOperandSpansWithAssignment(statement model.Statement, policy model
 }
 
 func stringAssignmentEvaluatedSpans(statement model.Statement, policy model.SyntaxPolicy, parts model.AssignmentParts) []callArgumentSpan {
-	if parts.Operator != "'=" || rawTextBuiltin(statement.Command) {
+	if parts.Operator != "'=" || rawTextCommand(statement.Command) {
 		return nil
 	}
 	equal := parts.Equal
@@ -94,43 +91,9 @@ func stringAssignmentEvaluatedSpans(statement model.Statement, policy model.Synt
 		spans = append(spans, callArgumentSpan{targetStart, targetEnd})
 	}
 	spans = append(spans, topLevelOperandSpans(statement.Text[equal+1:], equal+1, -1)...)
-	for _, formatted := range stringAssignmentFormattedSpans(statement.Text[equal+1:], policy) {
-		spans = appendUniqueExpressionSpans(spans, []expressionSpan{
-			{start: equal + 1 + formatted.start, end: equal + 1 + formatted.end},
-		})
-	}
-	return spans
-}
-
-func stringAssignmentFormattedSpans(source string, policy model.SyntaxPolicy) []expressionSpan {
-	return quotedFormattedSpans(source, policy, false)
-}
-
-func quotedFormattedSpans(source string, policy model.SyntaxPolicy, construction bool) []expressionSpan {
-	var spans []expressionSpan
-	for i := 0; i < len(source); {
-		if source[i] == '"' {
-			i = callStringEnd(source, i+1)
-			continue
-		}
-		if i+1 < len(source) && source[i:i+2] == `@"` {
-			end := formattedStringEndWithPolicy(source, i, policy)
-			if end < 0 {
-				break
-			}
-			fields := formattedEvaluatedExpressionSpansWithPolicy(source[i+2:end], policy)
-			if construction {
-				fields = formattedExpressionSpansWithPolicy(source[i+2:end], policy)
-			}
-			for _, span := range fields {
-				spans = append(spans, expressionSpan{start: i + 2 + span.start, end: i + 2 + span.end})
-			}
-			i = end + 1
-			continue
-		}
-		i++
-	}
-	return spans
+	var fields formattedFields
+	fields.expression(statement.Text[equal+1:], equal+1, policy, 0, model.TriEnabled)
+	return appendUniqueExpressionSpans(spans, fields.spans(false))
 }
 
 func printValueRawEnd(source string, start int) int {
@@ -144,19 +107,16 @@ func printValueRawEnd(source string, start int) int {
 	return end
 }
 
-func printValueFormattedSpans(source string, base int, policy model.SyntaxPolicy) []expressionSpan {
-	var spans []expressionSpan
+func printValueOperandSpans(statement model.Statement, policy model.SyntaxPolicy) []callArgumentSpan {
+	source, base := statement.Operands, int(operandStart(statement))
+	var spans []callArgumentSpan
 	for offset := 0; offset < len(source); {
 		start, _ := syntaxTrimBounds(source, offset, len(source), policy)
 		if start == len(source) {
 			break
 		}
 		if source[start] == '\'' {
-			end := printValueRawEnd(source, start)
-			if end == len(source) {
-				break
-			}
-			offset = end + 1
+			offset = printValueRawEnd(source, start) + 1
 			continue
 		}
 		cursor := model.NewTopLevelCursor(source[offset:])
@@ -164,15 +124,18 @@ func printValueFormattedSpans(source string, base int, policy model.SyntaxPolicy
 		if !ok {
 			break
 		}
-		for _, span := range quotedFormattedSpans(source[offset+begin:offset+end], policy, true) {
-			spans = append(spans, expressionSpan{start: base + offset + begin + span.start, end: base + offset + begin + span.end})
-		}
-		offset += end
-		if offset < len(source) {
-			offset++
-		}
+		spans = append(spans, callArgumentSpan{base + offset + begin, base + offset + end})
+		offset += end + 1
 	}
 	return spans
+}
+
+func printValueFields(source string, spans []callArgumentSpan, policy model.SyntaxPolicy) formattedFields {
+	var fields formattedFields
+	for _, span := range spans {
+		fields.expression(source[span.start:span.end], span.start, policy, 0, model.TriEnabled)
+	}
+	return fields
 }
 
 func syntaxTrimBounds(source string, start, end int, policy model.SyntaxPolicy) (int, int) {
@@ -410,6 +373,15 @@ func statementCallsWithAssignment(statement model.Statement, policy model.Expres
 	base := int(operandStart(statement))
 	switch policy.Mode {
 	case model.ExpressionEvaluationTopLevel:
+		if printValueExpressionCommand(statement.Command) {
+			spans := printValueOperandSpans(statement, syntaxPolicy)
+			var calls []expressionCallSyntax
+			for _, span := range spans {
+				calls = append(calls, expressionCallsWithPolicy(statement.Text[span.start:span.end], span.start, "", false, syntaxPolicy)...)
+			}
+			fields := printValueFields(statement.Text, spans, syntaxPolicy)
+			return appendUniqueExpressionCalls(calls, fields.calls(statement.Text, syntaxPolicy))
+		}
 		calls := topLevelExpressionCalls(statement.Operands, base)
 		formatted := formattedStringExpressionCallsWithPolicy(statement.Text, syntaxPolicy)
 		for i := range formatted {
@@ -480,120 +452,21 @@ func formattedExpressionCalls(source string) []expressionCallSyntax {
 }
 
 func formattedExpressionCallsWithPolicy(source string, policy model.SyntaxPolicy) []expressionCallSyntax {
-	var out []expressionCallSyntax
-	for _, span := range formattedExpressionSpansWithPolicy(source, policy) {
-		out = append(out, expressionCallsWithPolicy(source[span.start:span.end], span.start, "", false, policy)...)
-	}
-	return out
+	var fields formattedFields
+	fields.body(source, 0, policy, 0, model.TriEnabled, false)
+	return fields.calls(source, policy)
 }
 
 func formattedStringExpressionCallsWithPolicy(source string, policy model.SyntaxPolicy) []expressionCallSyntax {
-	var out []expressionCallSyntax
-	quoted, escaped := false, false
-	for i := 0; i+1 < len(source); i++ {
-		if quoted {
-			switch {
-			case escaped:
-				escaped = false
-			case source[i] == '\\':
-				escaped = true
-			case source[i] == '"':
-				quoted = false
-			}
-			continue
-		}
-		if source[i:i+2] == `@"` {
-			end := formattedStringEndWithPolicy(source, i, policy)
-			if end < 0 {
-				continue
-			}
-			calls := formattedFragmentCalls(source[i+2:end], i+2, policy)
-			for i := range calls {
-				calls[i].formattedDeferred = true
-			}
-			out = append(out, calls...)
-			i = end
-			continue
-		}
-		if source[i] == '"' {
-			quoted = true
-			continue
-		}
-		if source[i] == ';' {
-			break
-		}
-		if source[i:i+2] != `\@` {
-			continue
-		}
-		spans, end, ok := formattedSpanAtWithPolicy(source, i, policy)
-		if !ok {
-			continue
-		}
-		for _, span := range spans {
-			out = append(out, expressionCallsWithPolicy(source[span.start:span.end], span.start, "", false, policy)...)
-		}
-		i = end
-	}
-	return out
-}
-
-func formattedFragmentCalls(source string, base int, policy model.SyntaxPolicy) []expressionCallSyntax {
-	var out []expressionCallSyntax
-	for i := 0; i < len(source); i++ {
-		switch {
-		case source[i] == '{':
-			end := matchingDelimiter(source, i, '{', '}')
-			if end < 0 {
-				continue
-			}
-			out = append(out, expressionCallsWithPolicy(source[i+1:end], base+i+1, "", false, policy)...)
-			i = end
-		case source[i] == '%':
-			end := nextFormPercent(source, i+1)
-			if end < 0 {
-				continue
-			}
-			out = append(out, expressionCallsWithPolicy(source[i+1:end], base+i+1, "", false, policy)...)
-			i = end
-		case i+1 < len(source) && source[i:i+2] == `\@`:
-			spans, end, ok := formattedSpanAtWithPolicy(source, i, policy)
-			if !ok {
-				continue
-			}
-			for _, span := range spans {
-				out = append(out, expressionCallsWithPolicy(source[span.start:span.end], base+span.start, "", false, policy)...)
-			}
-			i = end
-		}
-	}
-	return out
+	var fields formattedFields
+	fields.expression(source, 0, policy, 0, model.TriEnabled)
+	return fields.calls(source, policy)
 }
 
 func formattedStringExpressionSpansWithPolicy(source string, policy model.SyntaxPolicy) []expressionSpan {
-	var out []expressionSpan
-	for i := 0; i+1 < len(source); i++ {
-		if source[i:i+2] == `@"` {
-			end := formattedStringEndWithPolicy(source, i, policy)
-			if end < 0 {
-				continue
-			}
-			for _, span := range formattedEvaluatedExpressionSpansWithPolicy(source[i+2:end], policy) {
-				out = append(out, expressionSpan{start: i + 2 + span.start, end: i + 2 + span.end})
-			}
-			i = end
-			continue
-		}
-		if source[i:i+2] != `\@` {
-			continue
-		}
-		spans, end, ok := formattedEvaluatedSpanAtWithPolicy(source, i, policy)
-		if !ok {
-			continue
-		}
-		out = append(out, spans...)
-		i = end
-	}
-	return out
+	var fields formattedFields
+	fields.expression(source, 0, policy, 0, model.TriEnabled)
+	return fields.spans(false)
 }
 
 func allowFormattedFragments(command string, policy model.ExpressionPolicy, policyKnown bool) bool {
@@ -707,61 +580,9 @@ func formattedExpressionSpansMode(source string, policy model.SyntaxPolicy, lexi
 }
 
 func formattedEvaluatedExpressionSpansWithPolicy(source string, policy model.SyntaxPolicy) []expressionSpan {
-	var out []expressionSpan
-	for i := 0; i < len(source); i++ {
-		if source[i] == '\\' && i+1 < len(source) && source[i+1] != '@' {
-			i++
-			continue
-		}
-		spans, end, ok := formattedEvaluatedSpanAtWithPolicy(source, i, policy)
-		if ok {
-			out = append(out, spans...)
-			i = end
-		}
-	}
-	return out
-}
-
-func formattedEvaluatedSpanAtWithPolicy(source string, at int, policy model.SyntaxPolicy) ([]expressionSpan, int, bool) {
-	if at+1 >= len(source) || source[at:at+2] != `\@` {
-		return formattedSpanAtWithPolicy(source, at, policy)
-	}
-	end := formattedRegionEndWithPolicy(source, at, policy)
-	if end < 0 {
-		return nil, at, false
-	}
-	bodyStart := at + 2
-	body := source[bodyStart:end]
-	question := topLevelQuestion(body)
-	if question < 0 {
-		spans := formattedEvaluatedExpressionSpansWithPolicy(body, policy)
-		for i := range spans {
-			spans[i].start += bodyStart
-			spans[i].end += bodyStart
-		}
-		return spans, formattedRegionClose(source, end), true
-	}
-	conditionSpan := expressionSpan{start: bodyStart, end: bodyStart + question}
-	condition, known := constantIntegerWithPolicy(body[:question], policy)
-	if !known {
-		return []expressionSpan{conditionSpan}, formattedRegionClose(source, end), true
-	}
-	hash := topLevelHash(body[question+1:])
-	if hash < 0 {
-		return []expressionSpan{conditionSpan}, formattedRegionClose(source, end), true
-	}
-	branchStart, branchEnd := question+1, len(body)
-	if condition == 0 {
-		branchStart = question + 1 + hash + 1
-	} else {
-		branchEnd = question + 1 + hash
-	}
-	branchSpans := formattedEvaluatedExpressionSpansWithPolicy(body[branchStart:branchEnd], policy)
-	for i := range branchSpans {
-		branchSpans[i].start += bodyStart + branchStart
-		branchSpans[i].end += bodyStart + branchStart
-	}
-	return append([]expressionSpan{conditionSpan}, branchSpans...), formattedRegionClose(source, end), true
+	var fields formattedFields
+	fields.body(source, 0, policy, 0, model.TriEnabled, false)
+	return fields.spans(false)
 }
 
 func formattedSpanAt(source string, at int) ([]expressionSpan, int, bool) {
@@ -1040,7 +861,19 @@ func (c *callTokenCursor) next() (callToken, bool) {
 		return callToken{}, false
 	}
 	start := c.at
+	if r == '\\' && strings.HasPrefix(c.source[start:], `\@`) {
+		if end := formattedRegionEndWithPolicy(c.source, start, c.policy); end >= 0 {
+			c.at = formattedRegionClose(c.source, end) + 1
+			return callToken{kind: model.TokenString, text: c.source[start:c.at], at: start}, true
+		}
+	}
 	if r == '"' {
+		if start > 0 && c.source[start-1] == '@' {
+			if end := formattedStringEndWithPolicy(c.source, start-1, c.policy); end >= 0 {
+				c.at = end + 1
+				return callToken{kind: model.TokenString, text: c.source[start:c.at], at: start}, true
+			}
+		}
 		c.at = callStringEnd(c.source, c.at+size)
 		return callToken{kind: model.TokenString, text: c.source[start:c.at], at: start}, true
 	}

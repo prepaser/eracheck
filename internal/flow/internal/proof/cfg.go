@@ -40,6 +40,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/application"
 	pksummary "github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 	"github.com/prepaser/eracheck/internal/stagemetrics"
 )
 
@@ -391,7 +392,7 @@ func (s *cfgStream) BuildNode(sourceIndex int, line flowir.Statement) flowcfg.No
 		Guarded:           guarded, ConditionTrue: -1, ProofFacts: proofFacts,
 		ConfigProof:         configProof,
 		RawStringAssignment: rawStringAssignment,
-		StringMayAlias:      s.hasStringReference && s.StringAssignment(line),
+		StringMayAlias:      s.hasStringReference && (rawStringAssignment || s.StringAssignment(line)),
 	}
 	if !uncertain {
 		if form, _, _, ok := line.CachedFormTarget(); ok && form.Complete && !form.Ambiguous && form.Operation != model.FormOperationNone {
@@ -425,6 +426,13 @@ func (s *cfgStream) BuildNode(sourceIndex int, line flowir.Statement) flowcfg.No
 }
 
 func (s *cfgStream) RawStringAssignment(line flowir.Statement) bool {
+	if line.Model != nil {
+		if record := line.Model.Reader.StatementRef(model.StatementID(line.Index())); record != nil {
+			if mode, bound := line.Model.Reader.AssignmentMode(record.Detail); bound {
+				return mode == model.AssignmentText
+			}
+		}
+	}
 	assignment, ok := line.CachedAssignment()
 	return ok && assignment.Operator == "=" && s.StringAssignment(line)
 }
@@ -461,17 +469,7 @@ func (s *cfgStream) StringAssignment(line flowir.Statement) bool {
 		name = base
 	}
 	spec, ok := contracts.SystemVariable(name)
-	if !ok || !spec.Writable || spec.Value != contracts.VariableString {
-		return false
-	}
-	switch s.Engine {
-	case "emuera-em":
-		return spec.EmueraEM
-	case "emuera-1824":
-		return spec.Emuera1824
-	default:
-		return spec.EmueraEM && spec.Emuera1824
-	}
+	return ok && spec.Writable && spec.Value == contracts.VariableString && spec.Available(s.Engine)
 }
 
 func (s *cfgStream) HasStringReference() bool {
@@ -592,7 +590,7 @@ func (s *cfgStream) TransferConstants(line flowir.Statement, guarded bool) {
 }
 
 func invalidatesNestedConstants(command string) bool {
-	if strings.HasPrefix(command, "PRINTDATA") {
+	if runtimelex.PrintDataCommand(command) {
 		return true
 	}
 	switch command {

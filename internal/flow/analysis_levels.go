@@ -61,6 +61,7 @@ func analyzeStaticProject(root string, project model.Project, semantics *model.S
 	if semantics == nil {
 		return nil, fmt.Errorf("semantic result is nil")
 	}
+	project = project.WithAssignments(semantics.Assignments)
 	result, err := sourceResult(project, options, root)
 	if err != nil {
 		return nil, err

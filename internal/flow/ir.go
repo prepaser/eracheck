@@ -47,6 +47,7 @@ type projectIR struct {
 	checkedCalls           map[string]struct{}
 	callEvents             []flowcall.CallEventRef
 	exprRefs               []flowcall.ExprRef
+	cycleExprRefs          []flowcall.ExprRef
 	formRefs               []flowcall.FormRef
 	declarationValidity    map[model.StatementID]bool
 	parseFailures          map[model.StatementID]bool

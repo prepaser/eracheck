@@ -33,7 +33,7 @@ func SourceCallSignature(authority *graph.CFGAuthority, target string) ([]value.
 }
 
 func SourceCallAdmissionSignature(authority *graph.CFGAuthority, target string) (SourceCallAdmission, bool) {
-	function, ok := CurrentSourceFunction(authority, target)
+	function, _, ok := cachedSourceFunction(authority, target, false)
 	if !ok {
 		return SourceCallAdmission{}, false
 	}

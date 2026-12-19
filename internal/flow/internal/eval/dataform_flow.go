@@ -1,11 +1,10 @@
 package eval
 
 import (
-	"strings"
-
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func SummaryDataFormIsSoleEntry(flow flowcall.SummaryControlFlow, source flowir.Source, at int) bool {
@@ -47,7 +46,7 @@ func RequiredDataForm(count, at int, command func(int) string) bool {
 		case "ENDDATA":
 			return index > at && !inList && choices == 1
 		default:
-			if strings.HasPrefix(cmd, "PRINTDATA") || cmd == "STRDATA" {
+			if runtimelex.PrintDataCommand(cmd) || cmd == "STRDATA" {
 				return false
 			}
 		}
@@ -62,7 +61,7 @@ func DataFormBlockStart(at int, command func(int) string) int {
 		if cmd == "ENDDATA" {
 			return -1
 		}
-		if strings.HasPrefix(cmd, "PRINTDATA") || cmd == "STRDATA" {
+		if runtimelex.PrintDataCommand(cmd) || cmd == "STRDATA" {
 			break
 		}
 	}

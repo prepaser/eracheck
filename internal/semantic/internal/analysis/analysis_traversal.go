@@ -151,6 +151,15 @@ func (a *projectAnalyzer) ignoredFileDirective(path string, statement model.Stat
 }
 
 func (a *projectAnalyzer) commandStatement(source model.SourceFile, statementID model.StatementID, record model.StatementRecord, statement model.Statement, at model.Location) {
+	detail, _ := source.IR.StatementDetail(record.Detail)
+	if assignment, ok := source.IR.Assignment(detail.Assignment); ok && source.IR.Symbol(assignment.Operator) == "=" {
+		stringTarget, known, conditional := a.assignmentType(source.IR, assignment)
+		if known && stringTarget {
+			a.result.Assignments.Bind(source.IR, statementID, model.AssignmentText)
+		} else if conditional {
+			a.result.Assignments.Bind(source.IR, statementID, model.AssignmentUncertain)
+		}
+	}
 	candidateStart := len(a.result.Candidates)
 	a.checkUnknownCommand(source.IR, record, statement, at)
 	if a.current == nil && semanticExecutableCommand(statement) {

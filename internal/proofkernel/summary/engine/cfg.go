@@ -13,6 +13,7 @@ import (
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 
 	proofcfg "github.com/prepaser/eracheck/internal/proofkernel/cfg"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func CompileLiteralDisabledVerifier(c graph.CFGCertificate) *graph.LiteralDisabledVerifier {
@@ -557,7 +558,7 @@ func sourceSkipDisplayZero(node graph.Node, policy policy2.NamePolicy, syntax po
 }
 
 func sourceDataBlockOpener(command string) bool {
-	return strings.HasPrefix(command, "PRINTDATA") || command == "STRDATA"
+	return runtimelex.PrintDataCommand(command) || command == "STRDATA"
 }
 
 func sourceNodeCommand(node graph.Node, policy policy2.NamePolicy, syntax policy2.SyntaxPolicy, profile value2.EngineProfile) string {

@@ -45,7 +45,11 @@ func (ir Statement) UncertainOperands() bool {
 		return false
 	}
 	record := ir.Model.Reader.StatementRef(model.StatementID(ir.Index()))
-	return record != nil && record.Flags&(model.StatementUncertainOperands|model.StatementSyntaxInvalid|model.StatementFlowInvalid) != 0
+	if record == nil {
+		return false
+	}
+	mode, _ := ir.Model.Reader.AssignmentMode(record.Detail)
+	return mode == model.AssignmentUncertain || record.Flags&(model.StatementUncertainOperands|model.StatementSyntaxInvalid|model.StatementFlowInvalid) != 0
 }
 
 func (ir Statement) ConditionalPresence() bool {

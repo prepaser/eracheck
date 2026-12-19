@@ -14,6 +14,7 @@ func TestAssignmentArrayAndCompoundOrder(t *testing.T) {
 			tail                                        bool
 		}{
 			{"string selector", "#DIMS USER_M,2,3", "", `USER_M:0:(1/USER_Z) '= "ok"`, "ERA146", false},
+			{"raw string selector", "#DIMS USER_M,2", "", "USER_M:(1/USER_Z) = hello", "ERA146", false},
 			{"string literal bounds", "#DIMS USER_M,2,3", "", `USER_M:0:3 '= TOSTR(1/USER_Z)`, "ERA138", false},
 			{"numeric wrong type", "#DIM USER_M,4", "", `USER_M:0=TOSTR(1/USER_Z)`, "ERA148", false},
 			{"string wrong type", "#DIMS USER_M,4", "", `USER_M:0 '= 1/USER_Z`, "ERA148", false},

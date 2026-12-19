@@ -164,7 +164,7 @@ func (c *Checker) checkDeclaredAssignmentType(reader model.IRReader, detail mode
 		return
 	}
 	actualString, known := false, false
-	if value.Parsed() && !(targetString && operator == "=") {
+	if value.Parsed() && detail.AssignmentMode == model.AssignmentExpression {
 		actualString, known = c.expressionReaderValueType(reader, value.Expr)
 	}
 	c.result.Candidates = append(c.result.Candidates, contracts.CheckAssignmentType(
@@ -172,32 +172,13 @@ func (c *Checker) checkDeclaredAssignmentType(reader model.IRReader, detail mode
 	)...)
 }
 
-func (c *Checker) continuousComparison(reader model.IRReader, record model.StatementRecord, detail model.StatementDetail) bool {
-	if c.stringAssignment(reader, detail) {
-		return false
-	}
+func (c *Checker) continuousComparison(reader model.IRReader, detail model.StatementDetail) bool {
 	for _, operand := range reader.Operands(detail.Evaluated) {
-		if _, assigned := reader.Assignment(detail.Assignment); assigned && model.PlainStringContainsOperand(reader.Text(record.Text), record.Text, operand.Text, model.DefaultSyntaxPolicy()) {
-			continue
-		}
 		if c.continuousOperandComparison(reader, operand) {
 			return true
 		}
 	}
 	return false
-}
-
-func (c *Checker) stringAssignment(reader model.IRReader, detail model.StatementDetail) bool {
-	assignment, ok := reader.Assignment(detail.Assignment)
-	if !ok {
-		return false
-	}
-	target, ok := reader.Operand(assignment.Target)
-	if !ok {
-		return false
-	}
-	declaration, declared := c.variable(c.names.VariableReference(reader.Symbol(operandSymbol(reader, target))))
-	return declared && declaration.String
 }
 
 func (c *Checker) continuousOperandComparison(reader model.IRReader, operand model.OperandRecord) bool {

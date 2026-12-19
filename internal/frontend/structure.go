@@ -1,9 +1,8 @@
 package frontend
 
 import (
-	"strings"
-
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type structureFrame struct {
@@ -140,7 +139,7 @@ func (b *structureBuilder) annotate(id model.StatementID, annotation model.Block
 }
 
 func structuralCommand(command string) string {
-	if strings.HasPrefix(command, "PRINTDATA") || command == "STRDATA" {
+	if runtimelex.PrintDataCommand(command) || command == "STRDATA" {
 		return "DATA"
 	}
 	if command == "DATA" || command == "DATAFORM" {

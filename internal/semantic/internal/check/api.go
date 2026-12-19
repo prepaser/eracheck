@@ -147,7 +147,7 @@ func (c SourceChecker) Control(input SourceInput) Report {
 func (c SourceChecker) Assignment(input SourceInput) Report {
 	c.checker.resetReport()
 	c.checker.checkDeclaredAssignmentType(input.Reader, input.Detail, input.At)
-	if c.checker.continuousComparison(input.Reader, input.Record, input.Detail) {
+	if c.checker.continuousComparison(input.Reader, input.Detail) {
 		c.checker.result.Candidates = append(c.checker.result.Candidates, contracts.CheckSourceFacts(input.At, true, false)...)
 	}
 	return c.checker.Result()

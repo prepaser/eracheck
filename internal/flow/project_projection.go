@@ -21,7 +21,7 @@ func (p *projectIR) projectedBodies(bodies map[string]flowir.Body) map[string]fl
 // projectedCallFree admits only operations that cannot consume a function
 // summary. The complete source catalog is still used to authenticate proofs.
 func (p *projectIR) projectedCallFree(bodies map[string]flowir.Body) bool {
-	if p.cfgReportFunctions == nil || len(p.calls) != 0 || len(p.exprRefs) != 0 || len(p.formRefs) != 0 || len(p.callEvents) != 0 || len(p.globalDecls) != 0 || len(p.macros) != 0 || len(p.result.DeferredForRanges) != 0 {
+	if p.cfgReportFunctions == nil || len(p.calls) != 0 || len(p.exprRefs) != 0 || len(p.cycleExprRefs) != 0 || len(p.formRefs) != 0 || len(p.callEvents) != 0 || len(p.globalDecls) != 0 || len(p.macros) != 0 || len(p.result.DeferredForRanges) != 0 {
 		return false
 	}
 	for path, lines := range p.cfgReportFunctions {

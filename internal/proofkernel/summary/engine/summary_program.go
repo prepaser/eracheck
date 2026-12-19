@@ -1,24 +1,19 @@
 package engine
 
 import (
-	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
-
-	contracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
-
-	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
-
 	"crypto/sha256"
 	"encoding/hex"
-
-	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
-
+	"strconv"
 	"strings"
 
-	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
-
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	mutation2 "github.com/prepaser/eracheck/internal/proofkernel/mutation"
-
+	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
+	"github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
+	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
+	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type summaryAssignmentOp struct {
@@ -207,7 +202,19 @@ func (p *summaryProgram) prepareSummaryOperation(
 	if assignment, ok := summaryExactNamedSetter(function, source, expressions); ok {
 		op.assignment = assignment
 	}
-	op.assignment.rawString = p.assignmentTypes.plainStringAssignment(function, op.assignment)
+	kind := p.assignmentTypes.assignmentKind(function, op.assignment)
+	op.assignment.rawString = op.assignment.valid && (kind == summaryDeclarationString || kind == summaryDeclarationUncertainString)
+	if kind == summaryDeclarationString && source.kind == summarySourceAssignmentOperation {
+		if text, plain := summaryStaticForm(source.assignment.rhs, expressions, function.NamePolicy); plain {
+			source.assignment.valid = true
+			op.assignment.valid = true
+			op.assignment.rawString = true
+			arena := &expressions.arena
+			id := arena.impl.Add(pksyntax.Node{Kind: pksyntax.String, Symbol: arena.impl.Intern(text)})
+			arena.sync()
+			op.assignment.value = summaryExprRef{arena: arena, id: id}
+		}
+	}
 	if source.assignment.rawCall && (!op.assignment.rawString || !p.assignmentTypes.exactRawCall(function, source.assignment)) {
 		source.assignment.valid = false
 		op.assignment.valid = false
@@ -231,6 +238,69 @@ func (p *summaryProgram) prepareSummaryOperation(
 		widenSummaryUnsupportedOperation(&op)
 	}
 	return op, unsupported
+}
+
+func summaryStaticForm(source string, expressions *summaryExpressionCache, names policy2.NamePolicy) (string, bool) {
+	var parts []runtimelex.FormPart
+	ok := runtimelex.WalkForm(source, func(part runtimelex.FormPart) bool {
+		parts = append(parts, part)
+		return true
+	})
+	if !ok {
+		return "", false
+	}
+	var out strings.Builder
+	for i, part := range parts {
+		switch part.Kind {
+		case runtimelex.FormLiteral:
+			text := part.Text
+			if i == 0 {
+				text = strings.TrimLeft(text, " \t")
+			}
+			if i == len(parts)-1 {
+				text = strings.TrimRight(text, " \t")
+			}
+			out.WriteString(text)
+		case runtimelex.FormNumeric, runtimelex.FormString:
+			if strings.Contains(part.Text, `@"`) {
+				return "", false
+			}
+			expression, parsed := expressions.parse(strings.TrimSpace(part.Text))
+			if !parsed || !summaryStaticExpression(expression.syntaxRef()) {
+				return "", false
+			}
+			value, state := pksyntax.EvaluateConstant(expression.syntaxRef(), nil, names)
+			if state != pksyntax.ConstantKnown {
+				return "", false
+			}
+			if part.Kind == runtimelex.FormNumeric && value.Constant() {
+				out.WriteString(strconv.Itoa(value.Min))
+			} else if part.Kind == runtimelex.FormString && value.Kind == value2.StringValue {
+				out.WriteString(value.Text)
+			} else {
+				return "", false
+			}
+		default:
+			return "", false
+		}
+	}
+	return out.String(), true
+}
+
+func summaryStaticExpression(expression pksyntax.Ref) bool {
+	node := expression.Node()
+	switch node.Kind {
+	case pksyntax.Integer, pksyntax.String:
+		return true
+	case pksyntax.Unary:
+		return summaryStaticExpression(expression.Child(node.Left))
+	case pksyntax.Binary:
+		return summaryStaticExpression(expression.Child(node.Left)) && summaryStaticExpression(expression.Child(node.Right))
+	case pksyntax.Conditional:
+		return summaryStaticExpression(expression.Child(node.Left)) && summaryStaticExpression(expression.Child(node.Right)) && summaryStaticExpression(expression.Child(node.Third))
+	default:
+		return false
+	}
 }
 
 func (types *summaryAssignmentTypes) exactRawCall(function SummaryFunction, assignment summarySourceAssignment) bool {
@@ -292,6 +362,7 @@ const (
 	summaryDeclarationAmbiguous summaryDeclarationType = iota
 	summaryDeclarationNumeric
 	summaryDeclarationString
+	summaryDeclarationUncertainString
 )
 
 type summaryAssignmentTypes struct {
@@ -354,23 +425,25 @@ func addSummaryDeclarationType(types map[string]summaryDeclarationType, source s
 		return
 	}
 	kind := summaryDeclarationNumeric
-	if command == "#DIMS" || !known {
+	if !known {
+		kind = summaryDeclarationUncertainString
+	} else if command == "#DIMS" {
 		kind = summaryDeclarationString
 	}
 	types[name] = kind
 }
 
-func (types *summaryAssignmentTypes) plainStringAssignment(function SummaryFunction, assignment summaryAssignmentOp) bool {
-	if !assignment.valid || assignment.operator != "=" || !assignment.target.valid() {
-		return false
+func (types *summaryAssignmentTypes) assignmentKind(function SummaryFunction, assignment summaryAssignmentOp) summaryDeclarationType {
+	if assignment.operator != "=" || !assignment.target.valid() {
+		return summaryDeclarationAmbiguous
 	}
 	node := assignment.target.node()
 	if node.kind != sourceIdentifier && node.kind != sourceArray {
-		return false
+		return summaryDeclarationAmbiguous
 	}
 	name, ok := function.NamePolicy.Normalize(policy2.NameVariables, assignment.target.symbol())
 	if !ok {
-		return false
+		return summaryDeclarationAmbiguous
 	}
 	if types.locals == nil {
 		types.locals = make(map[string]summaryDeclarationType, len(function.Declarations))
@@ -379,7 +452,7 @@ func (types *summaryAssignmentTypes) plainStringAssignment(function SummaryFunct
 		}
 	}
 	if kind := types.locals[name]; kind != summaryDeclarationAmbiguous {
-		return kind == summaryDeclarationString
+		return kind
 	}
 	if types.parameters == nil {
 		parameters := summaryFunctionParameterTargets(function)
@@ -393,10 +466,16 @@ func (types *summaryAssignmentTypes) plainStringAssignment(function SummaryFunct
 		}
 	}
 	if stringValue, found := types.parameters[name]; found {
-		return stringValue
+		if stringValue {
+			return summaryDeclarationUncertainString
+		}
+		return summaryDeclarationNumeric
 	}
 	if contract, system := summarySystemVariable(name); system {
-		return contract.stringValue
+		if contract.stringValue {
+			return summaryDeclarationString
+		}
+		return summaryDeclarationNumeric
 	}
 	if types.globals == nil {
 		types.globals = make(map[string]summaryDeclarationType, len(function.GlobalDeclarations))
@@ -404,7 +483,7 @@ func (types *summaryAssignmentTypes) plainStringAssignment(function SummaryFunct
 			addSummaryDeclarationType(types.globals, declaration.Source, function)
 		}
 	}
-	return types.globals[name] == summaryDeclarationString
+	return types.globals[name]
 }
 
 func (p *summaryProgram) appendOperationOperands(op *summaryOperation, source []summarySourceOperand) {

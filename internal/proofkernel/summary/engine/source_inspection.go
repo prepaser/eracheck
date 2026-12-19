@@ -25,6 +25,7 @@ func summaryFunctionFromInspection(snapshot source.FunctionSnapshot) SummaryFunc
 	if len(lines) == 0 {
 		return SummaryFunction{}
 	}
+	function.SourceLines = make([]source.FunctionLine, 0, len(lines)-1)
 	for index, line := range lines[1:] {
 		digest := sha256.Sum256([]byte(line.Text))
 		function.SourceLines = append(function.SourceLines, source.FunctionLine{

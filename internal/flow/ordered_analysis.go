@@ -19,6 +19,7 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 const functionDirective = "#FUNCTIONS"
@@ -260,7 +261,7 @@ func (s structureAnalyzer) Command(st flowir.SyntaxStatement) (string, string) {
 			}
 		}
 	}
-	if strings.HasPrefix(cmd, "PRINTDATA") || cmd == "STRDATA" {
+	if runtimelex.PrintDataCommand(cmd) || cmd == "STRDATA" {
 		cmd = "DATA"
 	} else if cmd == "DATA" && strings.TrimSpace(st.Text) != "DATA" {
 		cmd = ""

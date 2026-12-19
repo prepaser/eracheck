@@ -46,7 +46,11 @@ Rename tokens cannot cross physical lines, and a disabled `_Rename.csv` does not
 
 Macro names end at native lexical delimiters, so replacement text need not follow whitespace. Definitions tokenize replacements even when unused. Replacement tokens may form balanced fragments rather than complete expressions; nested formatted literals retain their own quote and expression contexts.
 
-For a known string variable, plain `=` assignment evaluates formatted fragments rather than interpreting the whole RHS as arithmetic. Assignment destination selectors are evaluated before the RHS. Metadata reference methods preserve the first variable's identity without evaluating its selectors; optional dimensions in defaults may use known global initial values.
+For a known string variable, plain `=` uses FORM syntax. In `LOCALS = LABEL bonus(15) {PRICE(2)}`, `LABEL` and `bonus(15)` are literal text. Only `PRICE(2)` is an expression. Macro expansion and call discovery follow the same boundary. An apostrophe in `PRINTV` starts literal text through the next unescaped comma or the end of the operand list.
+
+The frontend records nested fields with their source ranges. A field can be checked during construction even when its runtime branch is skipped. The flow analyzer evaluates nested fields through the enclosing expression so that short-circuit operators and conditional branches still apply. The recursion check includes possible calls from these fields and excludes calls on statically skipped paths.
+
+Assignment destination selectors are evaluated before the RHS. Metadata reference methods preserve the first variable's identity without evaluating its selectors. Optional dimensions in defaults may use known global initial values.
 
 Quoted semicolons and conditional markers inside interpolations remain part of the expression. Nested conditional regions are scanned without recursive suffix rescanning. Malformed evaluated fragments invalidate their statement, while raw PRINT text and uncertain preprocessor branches do not produce formatted-expression errors.
 

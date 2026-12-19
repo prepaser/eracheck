@@ -121,7 +121,7 @@ func (m *projectionBindings) details(a model.IRReader, ai model.StatementDetailI
 	if left.Assignment != 0 {
 		x, xok := a.Assignment(left.Assignment)
 		y, yok := b.Assignment(right.Assignment)
-		if !xok || !yok || a.Symbol(x.Operator) != b.Symbol(y.Operator) || !m.operand(a, x.Target, b, y.Target) || !m.operand(a, x.Value, b, y.Value) {
+		if !xok || !yok || !m.details(a, x.RawDetail, b, y.RawDetail) || a.Symbol(x.Operator) != b.Symbol(y.Operator) || !m.operand(a, x.Target, b, y.Target) || !m.operand(a, x.Value, b, y.Value) {
 			return false
 		}
 	}

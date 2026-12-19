@@ -53,10 +53,10 @@ func compactStatement(statement model.Statement, assignment model.AssignmentPart
 	c.compactEvaluated()
 	c.compactCalls()
 	c.compactSyntax()
-	c.compactAssignment()
 	c.compactMutation()
 	c.detail.FormTarget = compactFormTarget(statement, context.formCommand, context.formAmbiguous, context.text, builder, context.syntaxPolicy)
 	c.detail.Indexes = compactIndexUses(statement, context, c.assignment)
+	c.compactAssignment()
 	if c.detail != (model.StatementDetail{}) {
 		c.record.Detail = builder.AddStatementDetail(c.detail)
 	}
@@ -78,20 +78,13 @@ func (c *statementCompactor) compactEvaluated() {
 		c.detail.Construction = builder.AddOperandRange(operands)
 	}
 	formatted := []expressionSpan(nil)
-	assignment := c.assignment
-	assigned := assignment.Operator != ""
-	equal := -1
-	if assigned {
-		equal = assignment.Equal
-	}
-	stringAssignment := assigned && assignment.Operator == "'=" && !rawTextBuiltin(c.statement.Command)
-	if stringAssignment {
-		for _, span := range stringAssignmentFormattedSpans(c.statement.Text[equal+1:], c.context.syntaxPolicy) {
-			formatted = append(formatted, expressionSpan{start: equal + 1 + span.start, end: equal + 1 + span.end})
-		}
+	if c.assignment.Operator == "'=" && !rawTextCommand(c.statement.Command) {
+		equal := c.assignment.Equal
+		var fields formattedFields
+		fields.expression(c.statement.Text[equal+1:], equal+1, c.context.syntaxPolicy, 0, model.TriEnabled)
+		formatted = fields.spans(false)
 	} else if printValueExpressionCommand(strings.TrimPrefix(c.statement.Command, "DEBUG")) {
-		base := int(operandStart(c.statement))
-		spans := printValueFormattedSpans(c.statement.Operands, base, c.context.syntaxPolicy)
+		spans := printValueFields(c.statement.Text, spans, c.context.syntaxPolicy).spans(true)
 		if len(spans) != 0 {
 			operands := make([]model.OperandID, len(spans))
 			for i, span := range spans {
@@ -109,15 +102,6 @@ func (c *statementCompactor) compactEvaluated() {
 	formattedSet := make(map[expressionSpan]struct{}, len(formatted))
 	for _, span := range formatted {
 		formattedSet[span] = struct{}{}
-	}
-	if equal >= 0 && !stringAssignment && c.context.expressionPolicy.Mode != model.ExpressionEvaluationFirst {
-		for _, span := range formattedEvaluatedExpressionSpansWithPolicy(c.statement.Text[equal+1:], c.context.syntaxPolicy) {
-			candidate := expressionSpan{start: equal + 1 + span.start, end: equal + 1 + span.end}
-			if _, exists := formattedSet[candidate]; !exists {
-				formatted = append(formatted, candidate)
-				formattedSet[candidate] = struct{}{}
-			}
-		}
 	}
 	if len(formatted) != 0 {
 		spans = appendUniqueExpressionSpans(spans, formatted)
@@ -148,33 +132,39 @@ func rangeOutputCommand(command string) bool {
 }
 
 func (c *statementCompactor) compactCalls() {
+	calls := statementCallsWithAssignment(c.statement, c.context.expressionPolicy, c.context.policyKnown, c.context.debug, c.context.syntaxPolicy, c.assignment)
+	c.detail.Calls = c.storeCalls(calls, nil)
+}
+
+func (c *statementCompactor) storeCalls(calls []expressionCallSyntax, fields []callArgumentSpan) model.ExpressionCallRange {
+	if len(calls) == 0 {
+		return model.ExpressionCallRange{}
+	}
 	builder, text := c.context.builder, c.context.text
-	if calls := statementCallsWithAssignment(c.statement, c.context.expressionPolicy, c.context.policyKnown, c.context.debug, c.context.syntaxPolicy, c.assignment); len(calls) != 0 {
-		records := make([]model.ExpressionCallRecord, len(calls))
-		for i, call := range calls {
-			target := call.target
-			if !c.context.functionCaseSensitive {
-				if c.context.functionOrdinalIgnoreCase {
-					target = model.OrdinalIgnoreCaseFold(target)
-				} else if !c.context.functionCommonFold || !model.CommonFoldAmbiguous(target) {
-					target = strings.ToUpper(target)
-				}
-			}
-			var arguments []model.OperandID
-			for _, argument := range call.arguments {
-				arguments = append(arguments, builder.AddOperandWithPolicy(builder.SliceText(
-					text, uint32(argument.start), uint32(argument.end-argument.start),
-				), c.context.syntaxPolicy))
-			}
-			records[i] = model.ExpressionCallRecord{
-				Target: builder.Intern(target), Arguments: builder.AddOperandRange(arguments),
-				Text:     builder.SliceText(text, uint32(call.start), uint32(call.end-call.start)),
-				Excluded: call.formattedDeferred,
+	records := make([]model.ExpressionCallRecord, len(calls))
+	for i, call := range calls {
+		target := call.target
+		if !c.context.functionCaseSensitive {
+			if c.context.functionOrdinalIgnoreCase {
+				target = model.OrdinalIgnoreCaseFold(target)
+			} else if !c.context.functionCommonFold || !model.CommonFoldAmbiguous(target) {
+				target = strings.ToUpper(target)
 			}
 		}
-		markExcludedCalls(c.statement, c.context, calls, records, c.assignment)
-		c.detail.Calls = builder.AddExpressionCalls(records)
+		var arguments []model.OperandID
+		for _, argument := range call.arguments {
+			arguments = append(arguments, builder.AddOperandWithPolicy(builder.SliceText(
+				text, uint32(argument.start), uint32(argument.end-argument.start),
+			), c.context.syntaxPolicy))
+		}
+		records[i] = model.ExpressionCallRecord{
+			Target: builder.Intern(target), Arguments: builder.AddOperandRange(arguments),
+			Text:     builder.SliceText(text, uint32(call.start), uint32(call.end-call.start)),
+			Excluded: call.formattedDeferred, KnownSkipped: call.knownSkipped,
+		}
 	}
+	markExcludedCalls(c.statement, c.context, calls, records, c.assignment, fields)
+	return builder.AddExpressionCalls(records)
 }
 
 func (c *statementCompactor) compactSyntax() {
@@ -225,18 +215,59 @@ func compactTypedOperands(statement model.Statement, text model.TextRef, builder
 
 func (c *statementCompactor) compactAssignment() {
 	statement, builder, text := c.statement, c.context.builder, c.context.text
-	if parts := c.assignment; parts.Operator != "" && !rawTextBuiltin(statement.Command) {
+	if parts := c.assignment; parts.Operator != "" && !rawTextCommand(statement.Command) {
 		target := model.TrimSyntaxSpace(statement.Text[:parts.Start], c.context.syntaxPolicy)
 		targetID := builder.AddOperandWithPolicy(builder.SliceText(text, 0, uint32(parts.Start)), c.context.syntaxPolicy)
 		valueID := builder.AddOperandWithPolicy(builder.SliceText(text, uint32(parts.Equal+1), uint32(len(statement.Text)-parts.Equal-1)), c.context.syntaxPolicy)
 		c.detail.Assignment = builder.AddAssignment(model.AssignmentRecord{
-			Target: targetID, Value: valueID, Operator: builder.Intern(parts.Operator),
+			Target: targetID, Value: valueID, Operator: builder.Intern(parts.Operator), RawDetail: c.rawAssignmentDetail(),
 		})
 		setMutationTarget(&c.record, builder, target)
 	}
 	if start, end, ok := doubleEqualTargetSpan(statement.Text); ok {
 		c.detail.DoubleEqual = builder.AddOperandWithPolicy(builder.SliceText(text, uint32(start), uint32(end-start)), c.context.syntaxPolicy)
 	}
+}
+
+// The target type is resolved after preprocessing. Only the target and form fields can contain expressions in a plain string store.
+func (c *statementCompactor) rawAssignmentDetail() model.StatementDetailID {
+	if c.assignment.Operator != "=" {
+		return 0
+	}
+	source, policy := c.statement.Text, c.context.syntaxPolicy
+	base := c.assignment.Equal + 1
+	rhs := source[base:]
+	var fields formattedFields
+	fields.body(rhs, base, policy, 0, model.TriEnabled, false)
+	// Without fields or RHS references both views share the target.
+	if len(fields) == 0 && (c.detail.Calls.Count == 0 && c.detail.Indexes.Count == 0 || !strings.ContainsAny(rhs, ":(")) {
+		return 0
+	}
+	builder := c.context.builder
+	var raw model.StatementDetail
+	operands := make([]model.OperandID, len(fields))
+	spans := make([]callArgumentSpan, 1, len(fields)+1)
+	spans[0].end = c.assignment.Start
+	for i, field := range fields {
+		ref := c.context.text.Slice(uint32(field.start), uint32(field.end-field.start))
+		operands[i] = builder.AddFormField(ref, policy, source[field.start-1] == '%')
+		spans = append(spans, callArgumentSpan(field.expressionSpan))
+	}
+	raw.Construction = builder.AddOperandRange(operands)
+	active := operands[:0]
+	for i, field := range fields {
+		if field.active == model.TriEnabled {
+			active = append(active, operands[i])
+		}
+	}
+	raw.Evaluated = builder.AddOperandRange(active)
+	target := source[:c.assignment.Start]
+	calls := expressionCallsWithPolicy(target, 0, "", false, policy)
+	calls = appendUniqueExpressionCalls(calls, formattedStringExpressionCallsWithPolicy(target, policy))
+	calls = appendUniqueExpressionCalls(calls, fields.calls(source, policy))
+	raw.Calls = c.storeCalls(calls, spans)
+	raw.Indexes = compactIndexSpans(c.statement, c.context, spans)
+	return builder.AddStatementDetail(raw)
 }
 
 func (c *statementCompactor) compactMutation() {

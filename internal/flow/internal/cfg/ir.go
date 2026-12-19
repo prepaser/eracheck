@@ -199,7 +199,7 @@ func (s *Frame) EvaluatedOperands(ir flowir.Statement, debug bool) flowir.Operan
 	}
 	var span flowir.OperandSpan
 	if evaluated, ok := ir.CachedEvaluatedOperandView(); ok {
-		span = s.AppendCachedEvaluatedOperands(evaluated, ir)
+		span = s.AppendCachedEvaluatedOperands(evaluated)
 	} else if cached, ok := cachedEvaluatedOperandSpan(ir, debug); ok {
 		span = cached
 	} else {
@@ -245,18 +245,9 @@ func (s *Frame) normalizeImageOperands(span flowir.OperandSpan, ir flowir.Statem
 	return span
 }
 
-func (s *Frame) AppendCachedEvaluatedOperands(evaluated flowir.OperandView, ir flowir.Statement) flowir.OperandSpan {
+func (s *Frame) AppendCachedEvaluatedOperands(evaluated flowir.OperandView) flowir.OperandSpan {
 	start := len(s.operands)
-	var text model.TextRef
-	if _, ok := ir.CachedAssignment(); ok && ir.Model != nil {
-		if record := ir.Model.Reader.StatementRef(model.StatementID(ir.Index())); record != nil {
-			text = record.Text
-		}
-	}
 	evaluated.Each(func(operand flowir.OperandIR) bool {
-		if text != (model.TextRef{}) && model.PlainStringContainsOperand(ir.Statement().Text, text, operand.TextRef(), s.SyntaxPolicy) {
-			return true
-		}
 		s.operands = append(s.operands, s.ParsedOperand(operand))
 		return true
 	})
@@ -299,19 +290,21 @@ func (s *Frame) RawStringAssignmentOperands(ir flowir.Statement, debug bool) flo
 	values := make([]flowir.OperandIR, 0, 4)
 	if target, targetOK := assignment.Target.Node(); targetOK && target.Kind == model.ExprArray {
 		for index := 0; index < int(target.Count); index++ {
-			values = flowir.AppendUniqueExpressionOperand(values, flowir.OperandIR{
-				Arena: assignment.Target.Arena, Expression: assignment.Target.Arena.ArgumentAt(int(target.Left) + index), Parsed: true,
-			})
+			values = flowir.AppendUniqueExpressionOperand(values, assignment.Target.Subexpression(assignment.Target.Arena.ArgumentAt(int(target.Left)+index)))
 		}
 	}
 	cached := false
 	if evaluated, present := ir.CachedEvaluatedOperandView(); present {
 		cached = true
+		// A nested field runs under its enclosing expression's guards.
+		var outer model.TextRef
 		evaluated.Each(func(operand flowir.OperandIR) bool {
-			if flowir.SameAssignmentOperand(operand, assignment.Value) {
+			ref := operand.TextRef()
+			if ref.Store == outer.Store && ref.Offset < outer.Offset+outer.Length {
 				return true
 			}
-			values = flowir.AppendUniqueExpressionOperand(values, s.ParsedOperand(operand))
+			outer = ref
+			values = append(values, s.ParsedOperand(operand))
 			return true
 		})
 	}

@@ -307,6 +307,14 @@ func (c abstractCheckContext) reportFormattedRuntimeFailure(at int, node flowcfg
 	if !ok || !strings.ContainsAny(source, "{%") {
 		return false
 	}
+	return c.reportFormattedSourceFailure(at, node, state, source, 0)
+}
+
+func (c abstractCheckContext) reportFormattedSourceFailure(at int, node flowcfg.Node, state flowstate.Reader, source string, depth int) bool {
+	if depth >= 32 {
+		return false
+	}
+	ir := flowcfg.CfgNodeIR(node)
 	statement := model.StatementID(ir.Index())
 	if !strings.Contains(source, "/") && (c.result == nil || len(runtimeCheckIndexes(c.result, statement)) == 0) {
 		possibleFailure := false
@@ -354,6 +362,12 @@ func (c abstractCheckContext) reportFormattedRuntimeFailure(at int, node flowcfg
 			operand := flowir.NewOperandIRIn(arena, expression)
 			if !operand.Parsed {
 				return false
+			}
+			if strings.Contains(expression, `@"`) {
+				inner, _, found := c.formattedPaddingExpression(at, node, operand, fieldState, ir.NamePolicy(), 0)
+				if found && c.reportFormattedSourceFailure(at, node, fieldState, inner, depth+1) {
+					return true
+				}
 			}
 			if root, ok := operand.Node(); ok && root.Kind == model.ExprCall &&
 				flowir.FunctionReferenceName(c.namePolicy, arena.SymbolValue(root.Symbol())) == "STRFORM" &&

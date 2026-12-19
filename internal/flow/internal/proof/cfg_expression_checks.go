@@ -443,17 +443,6 @@ func (c abstractCheckContext) ordinaryFormattedOperands(at int, node flowcfg.Nod
 	} else {
 		return nil, false
 	}
-	if formattedCount > 1 {
-		if len(operands) == 1 {
-			root, ok := operands[0].Node()
-			if !ok || root.Kind != model.ExprConditional &&
-				(root.Kind != model.ExprBinary || operands[0].Arena.SymbolValue(root.Symbol()) != "+") {
-				return nil, false
-			}
-		} else if !flowir.PrintValueCommand(strings.TrimPrefix(flowir.Key(node.Command()), "DEBUG")) {
-			return nil, false
-		}
-	}
 	if _, found := c.formattedPaddingSource(at, node, state); found {
 		return operands, true
 	}
@@ -533,9 +522,6 @@ func (c abstractCheckContext) runtimeFormattedOperands(at int, node flowcfg.Node
 		operands = filtered
 	}
 	if !conditional {
-		return operands
-	}
-	if !selection.complete && !selection.hadEffect {
 		return operands
 	}
 	all := make(map[string]bool)

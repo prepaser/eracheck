@@ -72,6 +72,7 @@ func analyzeLoadedProjectSelectedWithTiming(
 	if semanticResult == nil {
 		return nil, fmt.Errorf("semantic result is nil")
 	}
+	loaded = loaded.WithAssignments(semanticResult.Assignments)
 	if err := validateRuntimeOptions(options); err != nil {
 		return nil, err
 	}
@@ -227,6 +228,7 @@ func analyzeLoadedProjectSelectedWithTiming(
 		p.formRefs = formsFromSemanticWithPolicy(*semanticResult, p.namePolicy)
 		p.callEvents = eventCallsFromSemanticWithPolicy(*semanticResult, p.namePolicy)
 		p.exprRefs = expressionsFromSemanticWithPolicy(*semanticResult, p.namePolicy)
+		p.cycleExprRefs = expressionRefsWithPolicy(*semanticResult, p.namePolicy, true)
 		p.calls = mergeSourceCalls(callsFromSemanticWithPolicy(*semanticResult, p.namePolicy), nil)
 	} else {
 		p.checkedCalls = checkedCallIdentities(*semanticResult, p.namePolicy)
@@ -341,11 +343,13 @@ func (p *projectIR) CheckSemantics() {
 	}
 	addDisabledBuiltinFacts(summaries, options.Engine)
 	addRuntimeValueFacts(summaries, symbolFacts)
-	cycles := flowproof.PrepareCallCycles(p.calls, p.exprRefs, p.functions, p.activeBuiltins)
+	cycleRefs := append(p.exprRefs, p.cycleExprRefs...)
+	cycles := flowproof.PrepareCallCycles(p.calls, cycleRefs, p.functions, p.activeBuiltins)
 	if len(p.callEvents) != 0 || cycles.HasReferences() {
 		p.cfgReportFunctions = nil
 	}
 	p.exprRefs = nil
+	p.cycleExprRefs = nil
 	p.formRefs = nil
 	finishCFG := p.stageTimer.Begin("cfg")
 	deadLines := p.CheckCFGs(globalConstants, summaries, symbolFacts, available, closedProfile, invocations, authorities, cycles.Sites)

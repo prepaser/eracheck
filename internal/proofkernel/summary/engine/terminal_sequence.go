@@ -670,11 +670,7 @@ func TerminalGlobals(authority *graph.CFGAuthority, owner string, targets ...str
 
 // TerminalActualKind derives a pure actual's type from the caller's declarations.
 func TerminalActualKind(authority *graph.CFGAuthority, owner string, ref syntax.Ref) (ValueKind, bool) {
-	function, ok := CurrentSourceFunction(authority, owner)
-	if !ok {
-		return 0, false
-	}
-	declarations, ok := summaryFunctionSourceDeclarations(function)
+	function, declarations, ok := terminalSource(authority, owner)
 	if !ok {
 		return 0, false
 	}

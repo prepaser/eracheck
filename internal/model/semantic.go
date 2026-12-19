@@ -28,6 +28,7 @@ type ExpressionReference struct {
 	Arguments            []Argument
 	Certain              bool
 	Flow                 bool
+	CycleFlow            bool
 	FlowCertain          bool
 	BuiltinFallback      bool
 	CallText             TextRef
@@ -59,7 +60,18 @@ type JumpReference struct {
 	Optional  bool
 }
 
+// Only stores that need a different view from the frontend's expression operands are recorded.
+type AssignmentBindings struct {
+	ByDetail map[StatementDetailID]AssignmentBinding
+}
+
+type AssignmentBinding struct {
+	Statement StatementID
+	Mode      AssignmentMode
+}
+
 type SemanticResult struct {
+	Assignments            *AssignmentBindings
 	InvalidFunctionHeaders map[Location]bool
 	ConditionalGlobals     map[string]bool
 	ConditionalLocals      map[string]map[string]bool
@@ -78,6 +90,13 @@ type SemanticResult struct {
 	// BoundERDNameTables is the declaration-bound ERD copy for flow.
 	BoundERDNameTables NameTables
 	Candidates         []DiagnosticCandidate
+}
+
+func (b *AssignmentBindings) Bind(reader IRReader, id StatementID, mode AssignmentMode) {
+	if b.ByDetail == nil {
+		b.ByDetail = make(map[StatementDetailID]AssignmentBinding)
+	}
+	b.ByDetail[reader.StatementRef(id).Detail] = AssignmentBinding{Statement: id, Mode: mode}
 }
 
 type ArgumentGuard uint8

@@ -59,6 +59,7 @@ func TestExpandStatementMacrosContext(t *testing.T) {
 		name, line, command, want string
 		kind                      model.StatementKind
 	}{
+		{"print prefix variable", `PRINT_TEXT:INDEX = hello`, "PRINT_TEXT", `PRINT_TEXT:0 = hello`, model.StatementCommand},
 		{"raw print", `PRINTL TARGET`, "PRINTL", `PRINTL TARGET`, model.StatementCommand},
 		{"raw color", `SETCOLORBYNAME COLOR`, "SETCOLORBYNAME", `SETCOLORBYNAME COLOR`, model.StatementCommand},
 		{"directive", `[IF_TARGET]`, "IF_TARGET", `[IF_TARGET]`, model.StatementDirective},

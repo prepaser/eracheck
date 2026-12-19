@@ -38,10 +38,7 @@ func collectSourceGotoTargets(source model.SourceFile, lines []model.SourceLine,
 }
 
 func rawTextCommand(command string) bool {
-	if strings.HasPrefix(command, "PRINT") || strings.HasPrefix(command, "DEBUGPRINT") {
-		return true
-	}
-	if rawFormStringCommand(command) {
+	if printBuiltin(command) || rawFormStringCommand(command) {
 		return true
 	}
 	switch command {
@@ -51,9 +48,12 @@ func rawTextCommand(command string) bool {
 	return false
 }
 
-func rawTextBuiltin(command string) bool {
+func printBuiltin(command string) bool {
+	if !strings.HasPrefix(command, "PRINT") && !strings.HasPrefix(command, "DEBUGPRINT") {
+		return false
+	}
 	spec, ok := contracts.BuiltinView(command)
-	return ok && spec.Kind&contracts.BuiltinCommand != 0 && rawTextCommand(command)
+	return ok && spec.Kind&contracts.BuiltinCommand != 0
 }
 
 func rawFormStringCommand(command string) bool {
@@ -62,8 +62,7 @@ func rawFormStringCommand(command string) bool {
 		"REUSELASTLINE", "RETURNFORM", "SETBGIMAGE", "STRLENFORM", "STRLENFORMU", "THROW":
 		return true
 	}
-	return (strings.HasPrefix(command, "PRINT") || strings.HasPrefix(command, "DEBUGPRINT")) &&
-		strings.Contains(command, "FORM") && !strings.Contains(command, "FORMS")
+	return strings.Contains(command, "FORM") && !strings.Contains(command, "FORMS") && printBuiltin(command)
 }
 
 func debugOnlyCommand(command string) bool {
@@ -227,38 +226,42 @@ func malformedFormattedSyntax(source string) bool {
 	return malformedFormattedSyntaxWithCommand(source, model.ParseStatement(source).Command)
 }
 
+func malformedFormBody(source string) bool {
+	for i := 0; i < len(source); i++ {
+		switch source[i] {
+		case '\\':
+			if i+1 >= len(source) {
+				return true
+			}
+			if source[i+1] != '@' {
+				i++
+				continue
+			}
+			end := formattedRegionEnd(source, i)
+			if end < 0 {
+				return true
+			}
+			i = formattedRegionClose(source, end)
+		case '{':
+			end := matchingDelimiter(source, i, '{', '}')
+			if end < 0 {
+				return true
+			}
+			i = end
+		case '%':
+			end := nextFormPercent(source, i+1)
+			if end < 0 {
+				return true
+			}
+			i = end
+		}
+	}
+	return false
+}
+
 func malformedFormattedSyntaxWithCommand(source, command string) bool {
 	if rawFormStringCommand(command) {
-		for i := 0; i < len(source); i++ {
-			switch source[i] {
-			case '\\':
-				if i+1 >= len(source) {
-					return true
-				}
-				if source[i+1] != '@' {
-					i++
-					continue
-				}
-				end := formattedRegionEnd(source, i)
-				if end < 0 {
-					return true
-				}
-				i = formattedRegionClose(source, end)
-			case '{':
-				end := matchingDelimiter(source, i, '{', '}')
-				if end < 0 {
-					return true
-				}
-				i = end
-			case '%':
-				end := nextFormPercent(source, i+1)
-				if end < 0 {
-					return true
-				}
-				i = end
-			}
-		}
-		return false
+		return malformedFormBody(source)
 	}
 	printValue := printValueExpressionCommand(command)
 	quoted, escaped := false, false

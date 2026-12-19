@@ -26,8 +26,7 @@ func (a *projectAnalyzer) expressionReferences(
 		detail = model.StatementDetail{}
 	}
 	assignment, hasAssignment := source.IR.Assignment(detail.Assignment)
-	flowReference, certainReference, skip := a.expressionReferenceFlow(source.IR, assignment, hasAssignment, statement)
-	if skip {
+	if detail.AssignmentMode == model.AssignmentText && a.loader.Runtime.SystemIgnoreStringSet == model.TriEnabled {
 		return
 	}
 	if !hasAssignment {
@@ -39,6 +38,18 @@ func (a *projectAnalyzer) expressionReferences(
 	calls := source.IR.ExpressionCalls(detail.Calls)
 	if len(calls) == 0 {
 		return
+	}
+	var rawValue model.OperandRecord
+	certainReference := certainExpressionStatement(statement)
+	if hasAssignment {
+		// A system variable's type alone does not certify the origin of a flow fact.
+		target, _ := source.IR.Operand(assignment.Target)
+		declaration, declared := a.argumentDeclaration(a.argument(source.IR.Text(target.Text)))
+		_, valid := contracts.AssignmentFor(source.IR.Symbol(assignment.Operator)).RequiresString(declaration.String)
+		certainReference = declared && valid
+		if detail.AssignmentMode == model.AssignmentText {
+			rawValue, _ = source.IR.Operand(assignment.Value)
+		}
 	}
 	var deferred, blocked []model.TextRef
 	if a.config.Engine != "emuera-1824" {
@@ -107,8 +118,13 @@ func (a *projectAnalyzer) expressionReferences(
 				continue
 			}
 		}
-		a.appendExpressionCall(source.IR, statementID, uint32(i+1), call, at, flowReference, certainReference)
+		a.appendExpressionCall(source.IR, statementID, uint32(i+1), call, at, certainReference)
 		reference := &a.result.Expressions[len(a.result.Expressions)-1]
+		// The formatted evaluator applies field effects in branch order. Target indices are ordinary expressions.
+		if detail.AssignmentMode == model.AssignmentText && containedCallSpan(rawValue.Text, call.Text) {
+			reference.Flow = false
+			reference.CycleFlow = !call.KnownSkipped
+		}
 		reference.DeferredFormatted = contracts.FormattedArguments(statement.Command) || call.Excluded && (strings.Contains(statement.Text, `\@`) || strings.Contains(statement.Text, `@"`))
 		reference.DeferredConstruction = expressionWithinSpans(deferred, call.Text)
 		reference.BlockedByParent = expressionWithinSpans(blocked, call.Text)
@@ -128,6 +144,7 @@ func (a *projectAnalyzer) expressionReferences(
 			reference := &a.result.Expressions[len(a.result.Expressions)-1]
 			reference.Excluded = true
 			reference.Flow = false
+			reference.CycleFlow = false
 		}
 	}
 }
@@ -267,29 +284,6 @@ func (a *projectAnalyzer) declarationReferenceFrontier(reader model.IRReader, re
 	return -1, -1
 }
 
-func (a *projectAnalyzer) expressionReferenceFlow(reader model.IRReader, assignment model.AssignmentRecord, hasAssignment bool, statement model.Statement) (bool, bool, bool) {
-	if !hasAssignment {
-		return true, certainExpressionStatement(statement), false
-	}
-	target, ok := reader.Operand(assignment.Target)
-	if !ok {
-		return true, certainExpressionStatement(statement), false
-	}
-	argument := a.argument(reader.Text(target.Text))
-	declaration, known := a.argumentDeclaration(argument)
-	operator := reader.Symbol(assignment.Operator)
-	stringAssignment := strings.HasPrefix(operator, "'")
-	certain := known && declaration.String == stringAssignment
-	if (!known || !declaration.String) && !a.unknownConditionalVariable(argument.Actual.Name) && !contracts.BuiltinVariableString(argument.Actual.Name) {
-		return true, certain, false
-	}
-	formatted := operator == "=" && runtimeFormattedAssignment(statement.Text)
-	if formatted && a.runtimeStringAssignmentDenied(argument, operator) {
-		return true, certain, true
-	}
-	return strings.HasPrefix(operator, "'"), certain, operator == "=" && !formatted
-}
-
 func (a *projectAnalyzer) methodStatementReference(source model.SourceFile, statementID model.StatementID, record model.StatementRecord, statement model.Statement, operands model.OperandRange, at model.Location) {
 	spec, ok := contracts.BuiltinView(statement.Command)
 	if !ok || spec.Kind&contracts.BuiltinMethod == 0 || spec.Kind&contracts.BuiltinCommand != 0 {
@@ -317,7 +311,7 @@ func (a *projectAnalyzer) methodStatementReference(source model.SourceFile, stat
 	})
 }
 
-func (a *projectAnalyzer) appendExpressionCall(reader model.IRReader, statementID model.StatementID, site uint32, call model.ExpressionCallRecord, at model.Location, flow, certain bool) {
+func (a *projectAnalyzer) appendExpressionCall(reader model.IRReader, statementID model.StatementID, site uint32, call model.ExpressionCallRecord, at model.Location, certain bool) {
 	operands := reader.Operands(call.Arguments)
 	arguments := make([]model.Argument, len(operands))
 	for i, operand := range operands {
@@ -326,7 +320,7 @@ func (a *projectAnalyzer) appendExpressionCall(reader model.IRReader, statementI
 	a.result.Expressions = append(a.result.Expressions, model.ExpressionReference{
 		At: at, Statement: statementID, Site: site, Owner: a.function,
 		Target: reader.Symbol(call.Target), Operands: call.Arguments, Arguments: arguments,
-		Certain: true, Flow: flow, FlowCertain: certain,
+		Certain: true, Flow: true, FlowCertain: certain,
 		CallText: call.Text, Excluded: call.Excluded,
 	})
 }

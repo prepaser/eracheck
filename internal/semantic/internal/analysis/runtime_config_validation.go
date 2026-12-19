@@ -46,14 +46,6 @@ func (a *projectAnalyzer) runtimeFunctionOverrideDenied(name string) bool {
 	return known && spec.Name == key && spec.Kind&contracts.BuiltinMethod != 0 && contracts.BuiltinAvailable(spec, engine)
 }
 
-func (a *projectAnalyzer) runtimeStringAssignmentDenied(target model.Argument, operator string) bool {
-	if a.loader.Runtime.SystemIgnoreStringSet != model.TriEnabled || operator != "=" {
-		return false
-	}
-	declaration, known := a.runtimeArgumentDeclaration(target)
-	return known && declaration.String
-}
-
 func (a *projectAnalyzer) runtimeArgumentDeclaration(argument model.Argument) (model.ValueDeclaration, bool) {
 	if declaration, known := a.argumentDeclaration(argument); known {
 		return declaration, true
@@ -66,12 +58,13 @@ func (a *projectAnalyzer) validateRuntimeConfigOperand(reader expr.Reader, opera
 	expressions := reader
 	id := operand.Expr
 	if !operand.Parsed() {
-		store := model.NewExprStore()
-		parsed, ok := model.ParseExpression(&store, readerText(reader, operand))
+		store := a.expressionScratch()
+		defer store.Rollback(store.Mark())
+		parsed, ok := model.ParseExpression(store, readerText(reader, operand))
 		if !ok {
 			return
 		}
-		expressions, id = &store, parsed
+		expressions, id = store, parsed
 	}
 	a.validateRuntimeConfigExpression(expressions, id, at, "", false)
 }

@@ -27,7 +27,7 @@ func (v runtimeFactLineageVerifier) EvaluatedStatementPreserves(at int, node flo
 		return v.evaluatedStatementPreserves(at, node, ir, fact)
 	}
 	if !v.cacheableBatchPreservation(node, ir, fact) &&
-		(!v.lineage.stable || !contracts.FormattedArguments(node.Command()) && !flowir.PrintFormStringCommand(node.Command())) {
+		(!v.lineage.stable || !node.RawStringAssignment && !contracts.FormattedArguments(node.Command()) && !flowir.PrintFormStringCommand(node.Command())) {
 		return v.evaluatedStatementPreserves(at, node, ir, fact)
 	}
 	catalog := v.proof.CfgAuthority.Catalog()

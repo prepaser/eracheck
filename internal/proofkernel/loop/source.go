@@ -8,6 +8,7 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 // Source owns a complete preprocessed file. A Scope cannot be supplied by a caller.
@@ -175,7 +176,7 @@ func (s Scope) HasValidSIFSuccessor() bool {
 		return false
 	}
 	command, _ = cfg.CommandWithPolicy(strings.TrimSpace(next.Text), policy.DefaultSyntaxPolicy())
-	if command == "" || strings.HasPrefix(command, "#") || strings.HasPrefix(command, "PRINTDATA") {
+	if command == "" || strings.HasPrefix(command, "#") || runtimelex.PrintDataCommand(command) {
 		return false
 	}
 	switch command {

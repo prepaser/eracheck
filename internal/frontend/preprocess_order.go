@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func sourceSHA256(source string) string {
@@ -365,7 +366,7 @@ func applyRenamePredecessor(request Request, source, text string) string {
 	var chosen string
 	for _, line := range lines {
 		statement := model.ParseStatementWithPolicy(line.Text, policy)
-		if statement.Command == "SIF" || statement.Command == "#DEFINE" || strings.HasPrefix(statement.Command, "PRINTDATA") ||
+		if statement.Command == "SIF" || statement.Command == "#DEFINE" || runtimelex.PrintDataCommand(statement.Command) ||
 			statement.Command == "STRDATA" || statement.Command == "DATA" || statement.Command == "DATAFORM" ||
 			statement.Command == "DATALIST" || statement.Command == "ENDLIST" || statement.Command == "ENDDATA" {
 			return text
@@ -460,6 +461,7 @@ func preprocessProjectWithSuppressions(project model.Project, request Request, c
 	macroTokens := make(map[string][]macroAtom)
 	unknownMacros := map[string]bool{}
 	sources := project.SourceView()
+	request.macroTypes = collectMacroAssignmentTypes(sources, requestSyntaxPolicy(request))
 	if request.renameAmbiguous {
 		if len(request.renameAlternatives) != 0 {
 			request.renameAmbiguousTargets = nil

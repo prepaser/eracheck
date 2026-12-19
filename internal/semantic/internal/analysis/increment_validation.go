@@ -71,8 +71,6 @@ func (a *projectAnalyzer) checkIncrementExpressions(project model.Project) {
 				}
 			}
 			assignment, assigned := source.IR.Assignment(detail.Assignment)
-			rawString := false
-			var rawValue string
 			if assigned {
 				target, targetOK := source.IR.Operand(assignment.Target)
 				if !targetOK {
@@ -80,24 +78,14 @@ func (a *projectAnalyzer) checkIncrementExpressions(project model.Project) {
 				}
 				targetText := source.IR.Text(target.Text)
 				a.checkIncrementExpression(targetText, at, "ERA159", &seen)
-				argument := a.argument(targetText)
-				declaration, known := a.argumentDeclaration(argument)
-				if !known {
+				if detail.AssignmentMode == model.AssignmentUncertain {
 					continue
 				}
-				operator := source.IR.Symbol(assignment.Operator)
-				if strings.HasPrefix(operator, "'") && !declaration.String || declaration.String && operator != "=" && !strings.HasPrefix(operator, "'") {
-					continue
-				}
-				rawString = declaration.String && operator == "="
-				if value, ok := source.IR.Operand(assignment.Value); ok {
-					rawValue = strings.TrimSpace(source.IR.Text(value.Text))
-					if rawString {
-						model.WalkFormattedBodyExpressions(rawValue, model.DefaultSyntaxPolicy(), func(expression string) {
-							a.checkPlainIncrementExpression(expression, at, "ERA159", &seen)
-						})
-					} else {
-						a.checkIncrementExpression(rawValue, at, "ERA159", &seen)
+				if detail.AssignmentMode == model.AssignmentExpression {
+					stringTarget, known, _ := a.assignmentType(source.IR, assignment)
+					plan := contracts.AssignmentFor(source.IR.Symbol(assignment.Operator))
+					if _, valid := plan.RequiresString(stringTarget); !known || !valid {
+						continue
 					}
 				}
 			}
@@ -116,6 +104,22 @@ func (a *projectAnalyzer) checkIncrementExpressions(project model.Project) {
 					a.result.Candidates = append(a.result.Candidates, candidate)
 				}
 			}
+			if detail.AssignmentMode == model.AssignmentText {
+				if a.loader.Runtime.SystemIgnoreStringSet == model.TriEnabled {
+					continue
+				}
+				for _, field := range source.IR.Operands(detail.Construction) {
+					text := source.IR.Text(field.Text)
+					role := model.FormattedValue
+					if field.Flags&model.OperandStringField != 0 {
+						role = model.FormattedStringValue
+					}
+					checkType(text, role)
+					a.checkPlainIncrementExpression(text, at, "ERA159", &seen)
+					a.checkOperatorExpression(text, at, line.Statement, field.Text, &seen)
+				}
+				continue
+			}
 			formattedOffset := 0
 			checkFormatted := func(expression string, role model.FormattedExpressionRole) {
 				checkType(expression, role)
@@ -129,23 +133,15 @@ func (a *projectAnalyzer) checkIncrementExpressions(project model.Project) {
 				a.checkOperatorExpression(expression, at, line.Statement, span, &seen)
 				formattedOffset += len(expression)
 			}
-			if rawString {
-				model.WalkFormattedBodyDirectExpressions(rawValue, model.DefaultSyntaxPolicy(), checkFormatted)
-			} else if !assigned && contracts.FormattedArguments(statement.Command) {
+			if !assigned && contracts.FormattedArguments(statement.Command) {
 				model.WalkFormattedBodyDirectExpressions(statement.Operands, model.DefaultSyntaxPolicy(), checkFormatted)
 			}
 			model.WalkFormattedStringTypedExpressions(statement.Text, model.DefaultSyntaxPolicy(), checkType)
 			for _, operand := range source.IR.Operands(detail.Evaluated) {
 				text := source.IR.Text(operand.Text)
-				if rawString && strings.TrimSpace(text) == rawValue {
-					continue
-				}
-				if assigned && !rawString && model.PlainStringContainsOperand(statement.Text, record.Text, operand.Text, model.DefaultSyntaxPolicy()) {
-					continue
-				}
 				a.checkIncrementExpression(text, at, "ERA159", &seen)
 				command := strings.TrimPrefix(statement.Command, "DEBUG")
-				if assigned && !rawString || operatorExpressionCommand(command) {
+				if assigned || operatorExpressionCommand(command) {
 					a.checkOperatorExpression(text, at, line.Statement, operand.Text, &seen)
 				}
 			}
@@ -173,8 +169,9 @@ func (a *projectAnalyzer) checkOperatorExpression(source string, at model.Locati
 	if !known {
 		return
 	}
-	store := model.NewExprStore()
-	root, positions, ok := model.ParseExecutionExpressionPositions(&store, source, policy)
+	store := a.expressionScratch()
+	defer store.Rollback(store.Mark())
+	root, positions, ok := model.ParseExecutionExpressionPositions(store, source, policy)
 	if !ok {
 		return
 	}
@@ -256,7 +253,7 @@ func (a *projectAnalyzer) checkOperatorExpression(source string, at model.Locati
 			}
 			return kinds[1], known[0] && known[1] && known[2], "", 0
 		default:
-			value, valid := a.expressionValueType(&store, id)
+			value, valid := a.expressionValueType(store, id)
 			return value, valid, "", 0
 		}
 	}
@@ -300,8 +297,9 @@ func (a *projectAnalyzer) checkPlainIncrementExpression(source string, at model.
 	if !strings.Contains(source, "++") && !strings.Contains(source, "--") {
 		return
 	}
-	store := model.NewExprStore()
-	id, ok := model.ParseExecutionExpressionWithPolicy(&store, source, model.DefaultSyntaxPolicy())
+	store := a.expressionScratch()
+	defer store.Rollback(store.Mark())
+	id, ok := model.ParseExecutionExpressionWithPolicy(store, source, model.DefaultSyntaxPolicy())
 	if !ok {
 		return
 	}

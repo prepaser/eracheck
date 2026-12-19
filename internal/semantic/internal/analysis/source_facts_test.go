@@ -250,7 +250,7 @@ USER_N = STRFIND("abc",,"b")
 					lines = append(lines, candidate.At.Line)
 				}
 			}
-			if !slices.Equal(lines, []int{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21}) {
+			if !slices.Equal(lines, []int{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 27}) {
 				t.Fatalf("syntax diagnostics = %v; frontend=%#v semantic=%#v", lines, loaded.Candidates, result.Candidates)
 			}
 		})

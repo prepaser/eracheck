@@ -316,20 +316,8 @@ func (e semanticDeclarationEvaluator) ReservedIdentifier(name string) bool {
 }
 
 func runtimeSystemVariableAvailable(name, engine string) (bool, bool) {
-	for spec := range contracts.SystemVariables() {
-		if spec.Name != name {
-			continue
-		}
-		switch strings.ToUpper(strings.TrimSpace(engine)) {
-		case "EMUERA-EM":
-			return spec.EmueraEM, true
-		case "EMUERA-1824":
-			return spec.Emuera1824, true
-		default:
-			return spec.EmueraEM && spec.Emuera1824, true
-		}
-	}
-	return false, false
+	spec, known := contracts.SystemVariableSpecFor(name)
+	return spec.Available(engine), known
 }
 
 func (e semanticDeclarationEvaluator) ReservedPrivateIdentifier(name string) bool {

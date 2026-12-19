@@ -10,6 +10,7 @@ import (
 )
 
 type Request struct {
+	macroTypes                       *macroAssignmentTypes
 	Root                             string
 	Engine                           string
 	Encoding                         string

@@ -9,12 +9,13 @@ import (
 )
 
 func (a *projectAnalyzer) argumentValueType(source string, deferred bool) (bool, bool) {
-	store := model.NewExprStore()
-	id, ok := model.ParseExpression(&store, strings.TrimSpace(source))
-	if !ok || deferred && expressionTypeDependsOnScope(&store, id) {
+	store := a.expressionScratch()
+	defer store.Rollback(store.Mark())
+	id, ok := model.ParseExpression(store, strings.TrimSpace(source))
+	if !ok || deferred && expressionTypeDependsOnScope(store, id) {
 		return false, false
 	}
-	return a.expressionValueType(&store, id)
+	return a.expressionValueType(store, id)
 }
 
 func (a *projectAnalyzer) expressionValueType(store *model.ExprStore, id model.ExprID) (bool, bool) {

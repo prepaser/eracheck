@@ -20,6 +20,9 @@ IF USER_S != "ababab" ; medium ERA200
 PRINTL unexpected
 ENDIF
 RETURN
+@NESTED_INDEX
+LOCALS = {STRLENS(@"{FLAG:-1}")} ; medium ERA137
+RETURN
 @BAD_TYPE
 #DIMS USER_S
 USER_S *= "x" ; light ERA148
@@ -130,7 +133,7 @@ RETURN
 		}
 		level, code, _ := strings.Cut(expect, " ")
 		want := site{code, "error"}
-		if code == "ERA148" || code == "ERA200" {
+		if code == "ERA137" || code == "ERA148" || code == "ERA200" {
 			want.severity = "warn"
 		}
 		switch level {
@@ -182,5 +185,70 @@ RETURN
 				}
 			}
 		}
+	}
+}
+
+func TestRawStringAssignmentCLI(t *testing.T) {
+	for _, tc := range []struct {
+		name, declaration, statement, code, target string
+	}{
+		{"system literal", "", "LOCALS = bonus(15)", "", ""},
+		{"system builtin literal", "", `LOCALS = ABS("abc")`, "", ""},
+		{"system argument literal", "", "LOCALS = ARG", "", ""},
+		{"user literal", "#DIMS USER_S,10\n", "USER_S = bonus(15)", "", ""},
+		{"mixed", "", "LOCALS = bonus(15) {OTHER(1)}", "ERA177", "OTHER"},
+		{"width", "", "LOCALS = bonus(15) {1,OTHER(1)}", "ERA177", "OTHER"},
+		{"escaped field", "", `LOCALS = \{OTHER(1)}`, "", ""},
+		{"same name", "", "LOCALS = OTHER(1) {OTHER(1)}", "ERA177", "OTHER"},
+		{"user mixed", "#DIMS USER_S,10\n", "USER_S = bonus(15) {OTHER(1)}", "ERA177", "OTHER"},
+		{"system target", "", "LOCALS:OTHER(1) = hello", "ERA177", "OTHER"},
+		{"user target", "#DIMS USER_S,10\n", "USER_S:OTHER(1) = hello", "ERA177", "OTHER"},
+		{"numeric", "", "LOCAL = OTHER(1)", "ERA177", "OTHER"},
+		{"quoted assignment", "", "LOCALS '= OTHER(1)", "ERA177", "OTHER"},
+		{"formatted numeric", "", "LOCALS = {OTHER(1)}", "ERA177", "OTHER"},
+		{"formatted string", "", "LOCALS = %OTHER(1)%", "ERA177", "OTHER"},
+		{"formatted type", "", "LOCALS = {TOSTR(1)}", "ERA159", ""},
+		{"formatted argument", "", "LOCALS = {ARG}", "ERA199", "ARG"},
+		{"nested division", "", `LOCALS = {STRLENS(@"{1/0}")}`, "ERA146", ""},
+		{"nested argument", "", `LOCALS = {STRLENS(@"{ARG}")}`, "ERA199", "ARG"},
+		{"nested escapes", "", `LOCALS = {STRLENS(@"\{FAKE(1)\} \%FAKE(2)\%")}`, "", ""},
+		{"nested conditional", "", `LOCALS = {STRLENS(\@1?FAKE(1){OTHER(1)}#ok\@)}`, "ERA177", "OTHER"},
+		{"print prefix", "#DIMS PRINT_TEXT,3\n", "PRINT_TEXT:BAD(1) = hello", "ERA177", "BAD"},
+		{"print prefix comment", "#DIM PRINTMSG\n", "PRINTMSG = 1 ; comment", "", ""},
+		{"print data prefix", "#DIMS PRINTDATAFILE\n", "PRINTDATAFILE = hello ; {BAD()}", "", ""},
+		{"print value text", "", `PRINTV 'text @"{BAD()}",STRLENS(@"{OTHER()}")`, "ERA177", "OTHER"},
+		{"inline marker", "", `LOCALS = {1 ;!; + STRLENS(@"{OTHER()}")}`, "ERA177", "OTHER"},
+		{"unclosed interpolation", "", "LOCALS = {1", "ERA159", ""},
+		{"unclosed percent", "#DIMS USER_S\n", "USER_S = %TOSTR(1)", "ERA159", ""},
+		{"literal quote", "", `LOCALS = text @"literal`, "", ""},
+		{"field syntax", "", "LOCALS = raw 1..2 {1 $ 2}", "ERA159", ""},
+		{"conditional target", "[IF AS_STRING]\n#DIMS USER_TXT\n[ELSE]\n#DIM USER_TXT\n[ENDIF]\n", "USER_TXT = BONUS(15)", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			file := filepath.Join(root, "main.erb")
+			if err := os.WriteFile(file, []byte("@MAIN\n"+tc.declaration+tc.statement+"\nRETURN\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
+				for _, level := range []string{"light", "full"} {
+					var out, stderr bytes.Buffer
+					args := []string{"-engine", engine, "-analysis-level", level, "-format", "json", "-fail-level", "none", root}
+					if run(args, &out, &stderr) != 0 {
+						t.Fatalf("%v: %s", args, stderr.String())
+					}
+					var report jsonResult
+					if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+						t.Fatal(err)
+					}
+					if tc.code == "" && len(report.Diagnostics) == 0 {
+						continue
+					}
+					if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != tc.code || !strings.Contains(report.Diagnostics[0].Message, tc.target) {
+						t.Errorf("%v: diagnostics = %+v, want %s %s", args, report.Diagnostics, tc.code, tc.target)
+					}
+				}
+			}
+		})
 	}
 }

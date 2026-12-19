@@ -6,7 +6,9 @@ import (
 	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
 
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/source"
@@ -69,18 +71,17 @@ func sourceFunctionIdentity(header source.Header) string {
 }
 
 func CurrentSourceFunction(a *graph.CFGAuthority, name string) (SummaryFunction, bool) {
-	if a == nil || a.Context() == nil || !a.Valid() {
+	function, _, ok := cachedSourceFunction(a, name, false)
+	if !ok {
 		return SummaryFunction{}, false
 	}
-	catalog := a.Context().SourceCatalog()
-	if catalog == nil {
-		return SummaryFunction{}, false
-	}
-	snapshot, found := catalog.InspectFunctionSnapshot(name)
-	if !found || !snapshot.Valid() {
-		return SummaryFunction{}, false
-	}
-	return currentSourceFunctionSnapshot(a, catalog, snapshot)
+	function.SourceLines = slices.Clone(function.SourceLines)
+	function.Parameters = slices.Clone(function.Parameters)
+	function.ParameterTargets = slices.Clone(function.ParameterTargets)
+	function.Declarations = slices.Clone(function.Declarations)
+	function.GlobalDeclarations = slices.Clone(function.GlobalDeclarations)
+	function.CFG.Nodes = slices.Clone(function.CFG.Nodes)
+	return function, true
 }
 
 // CurrentSourceEvent resolves a particular event occurrence in the source catalog.
@@ -97,6 +98,95 @@ func CurrentSourceEvent(a *graph.CFGAuthority, name, identity string) (SummaryFu
 		return SummaryFunction{}, false
 	}
 	return currentSourceFunctionSnapshot(a, catalog, snapshot)
+}
+
+type terminalSourceKey struct {
+	authority *graph.CFGAuthority
+	owner     string
+}
+
+type terminalSourceEntry struct {
+	function          SummaryFunction
+	declarations      []source.GlobalDeclaration
+	snapshot          source.FunctionSnapshot
+	declarationsKnown bool
+}
+
+type terminalSourceCache struct {
+	mu      sync.Mutex
+	entries map[terminalSourceKey]terminalSourceEntry
+	order   []terminalSourceKey
+}
+
+type terminalSourceCacheKey struct{}
+
+func terminalSource(authority *graph.CFGAuthority, owner string) (SummaryFunction, []source.GlobalDeclaration, bool) {
+	return cachedSourceFunction(authority, owner, true)
+}
+
+func cachedSourceFunction(authority *graph.CFGAuthority, owner string, withDeclarations bool) (SummaryFunction, []source.GlobalDeclaration, bool) {
+	if authority == nil || !authority.Valid() || authority.Context() == nil {
+		return SummaryFunction{}, nil, false
+	}
+	context := authority.Context()
+	catalog := context.SourceCatalog()
+	if catalog == nil {
+		return SummaryFunction{}, nil, false
+	}
+	if !catalog.HasPrivateSnapshot() {
+		snapshot, ok := catalog.InspectFunctionSnapshot(owner)
+		if !ok || !snapshot.Valid() {
+			return SummaryFunction{}, nil, false
+		}
+		function, ok := currentSourceFunctionSnapshot(authority, catalog, snapshot)
+		if !ok || !withDeclarations {
+			return function, nil, ok
+		}
+		declarations, ok := summaryFunctionSourceDeclarations(function)
+		return function, declarations, ok
+	}
+	item, ok := context.LoadPrivateCache(terminalSourceCacheKey{})
+	if !ok {
+		item, ok = context.StorePrivateCache(terminalSourceCacheKey{}, &terminalSourceCache{entries: make(map[terminalSourceKey]terminalSourceEntry)})
+		if !ok {
+			return SummaryFunction{}, nil, false
+		}
+	}
+	cache := item.(*terminalSourceCache)
+	key := terminalSourceKey{authority, owner}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	entry, found := cache.entries[key]
+	if !found || !authority.Valid() || context.SourceCatalog() != catalog || !entry.snapshot.Valid() || !catalog.HasPrivateSnapshot() {
+		snapshot, valid := catalog.InspectFunctionSnapshot(owner)
+		if !valid || !snapshot.Valid() {
+			return SummaryFunction{}, nil, false
+		}
+		function, valid := currentSourceFunctionSnapshot(authority, catalog, snapshot)
+		if !valid {
+			return SummaryFunction{}, nil, false
+		}
+		entry = terminalSourceEntry{function: function, snapshot: snapshot}
+	}
+	if withDeclarations && !entry.declarationsKnown {
+		entry.declarations, ok = summaryFunctionSourceDeclarations(entry.function)
+		if !ok {
+			return SummaryFunction{}, nil, false
+		}
+		entry.declarationsKnown = true
+	}
+	if !authority.Valid() || !entry.snapshot.Valid() || !catalog.HasPrivateSnapshot() {
+		return SummaryFunction{}, nil, false
+	}
+	if !found {
+		if len(cache.order) >= 64 {
+			delete(cache.entries, cache.order[0])
+			cache.order = cache.order[1:]
+		}
+		cache.order = append(cache.order, key)
+	}
+	cache.entries[key] = entry
+	return entry.function, entry.declarations, true
 }
 
 func currentSourceFunctionSnapshot(a *graph.CFGAuthority, catalog *source.DeclarationCatalog, snapshot source.FunctionSnapshot) (SummaryFunction, bool) {
@@ -116,6 +206,7 @@ func currentSourceFunctionSnapshot(a *graph.CFGAuthority, catalog *source.Declar
 	function.CFG.Authority = a
 	function.CFG.FunctionIdentity = sourceFunctionIdentity(header)
 	function.GlobalDeclarations = currentFunctionGlobalDeclarations(catalog, function)
+	function.CFG.Nodes = make([]graph.Node, 0, len(function.SourceLines))
 	for _, line := range function.SourceLines {
 		if !line.Active {
 			continue

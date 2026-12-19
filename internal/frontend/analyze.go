@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type preprocessCounts struct {
@@ -32,6 +33,7 @@ func preprocessSource(source model.SourceFile, text string, macros map[string]st
 		p.add(model.Location{File: source.Path, Line: 1, Column: 1}, "ERA002", message)
 	}
 	cursor := NewLineCursor(text)
+	original := text == source.Text
 	policy := requestSyntaxPolicy(request)
 	continuationIssue := func(line int, message string) {
 		p.add(model.Location{File: source.Path, Line: line, Column: 1}, "ERA159", message)
@@ -43,7 +45,7 @@ func preprocessSource(source model.SourceFile, text string, macros map[string]st
 		}
 		src := model.LogicalLine{Text: raw, Line: uint32(line), EndLine: uint32(line)}
 		p.syntaxLineAmbiguous = syntaxLinePolicyUncertain(request, raw, false)
-		if text == source.Text {
+		if original {
 			src.TextRef = model.TextRef{Store: uint32(source.ID), Offset: offset, Length: length}
 		}
 		if normalized, _, changed := model.NormalizeLeadingSourceMarkers(src.Text, policy); changed {
@@ -89,6 +91,7 @@ func preprocessSource(source model.SourceFile, text string, macros map[string]st
 }
 
 type sourcePreprocessor struct {
+	macroCurrent             map[string]macroAssignmentType
 	source                   model.SourceFile
 	macros                   map[string]string
 	unknownMacros            map[string]bool
@@ -162,6 +165,9 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	at := model.Location{File: p.source.Path, Line: int(src.Line), Column: 1}
 	policy := requestSyntaxPolicy(p.request)
 	statement := model.ParseStatementWithPolicy(src.Text, policy)
+	if statement.Kind == model.StatementFunction && p.conditions.Current() == model.TriEnabled {
+		p.macroCurrent = nil
+	}
 	var assignment lineAssignment
 	p.syntaxLineAmbiguous = p.syntaxUncertainForStatement(src, src.Text, statement, &assignment)
 	p.syntaxFileAmbiguous = p.syntaxFileAmbiguous || p.syntaxLineAmbiguous
@@ -335,6 +341,9 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 		ExpandDeclarationNames: p.erb,
 		SyntaxPolicy:           policy, SyntaxPolicyKnown: !p.syntaxLineAmbiguous && !caseAmbiguous,
 	}
+	parts := assignment.scan(line, policy)
+	targetType := p.assignmentType(line, parts)
+	macroContext.StringAssignment = targetType == macroString
 	if !p.erh && !p.ambiguousMacro && len(p.unknownMacros) != 0 {
 		markers := p.uncertainMacroMarkers(policy)
 		_, _, ambiguous := ExpandStatementMacros(line, markers, macroContext)
@@ -357,6 +366,15 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 		}
 	}
 	var cyclic, expanded bool
+	if targetType == macroUncertain && !p.ambiguousMacro && len(p.macros) != 0 {
+		a, _, _ := ExpandStatementMacros(line, p.macros, macroContext)
+		macroContext.StringAssignment = true
+		b, _, _ := ExpandStatementMacros(line, p.macros, macroContext)
+		if a != b {
+			p.ambiguousMacro = true
+		}
+		macroContext.StringAssignment = false
+	}
 	if !p.erh {
 		if !p.ambiguousMacro {
 			line, cyclic, expanded = ExpandStatementMacros(line, p.macros, macroContext)
@@ -373,7 +391,10 @@ func (p *sourcePreprocessor) consume(src model.LogicalLine) {
 	if expanded {
 		statement = model.ParseStatementWithPolicy(line, policy)
 	}
-	parts := assignment.scan(statement.Text, policy)
+	parts = assignment.scan(statement.Text, policy)
+	if !p.erh && p.request.macroTypes != nil && (statement.Command == "#DIM" || statement.Command == "#DIMS") && p.conditions.Current() == model.TriEnabled && p.conditions.AmbiguousDepth() == 0 && !p.ambiguousMacro {
+		p.recordLocalType(statement, policy)
+	}
 	p.syntaxLineAmbiguous = p.syntaxLineAmbiguous || p.syntaxUncertainForStatement(src, line, statement, &assignment)
 	p.syntaxFileAmbiguous = p.syntaxFileAmbiguous || p.syntaxLineAmbiguous
 	uncertainFunctionName = uncertainFunctionName || p.syntaxUncertainFunctionName(src, line, statement)
@@ -508,7 +529,14 @@ func (p *sourcePreprocessor) checkSyntax(statement model.Statement, assignment m
 		invalid = true
 		fullWidthInvalid = true
 	}
-	malformedFormatted := p.conditions.Current() != model.TriUnknown && formattedSyntaxChecked(statement, p.request.Debug) && malformedFormattedSyntaxWithCommand(line, statement.Command)
+	malformedFormatted := false
+	if p.conditions.Current() != model.TriUnknown && formattedSyntaxChecked(statement, p.request.Debug) {
+		if p.assignmentType(line, assignment) == macroString {
+			malformedFormatted = malformedFormattedSyntaxWithCommand(line[:assignment.Start], statement.Command) || malformedFormBody(line[assignment.Equal+1:])
+		} else {
+			malformedFormatted = malformedFormattedSyntaxWithCommand(line, statement.Command)
+		}
+	}
 	if malformedFormatted {
 		p.add(at, "ERA159", "malformed formatted expression")
 		invalid = true
@@ -858,8 +886,14 @@ func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Stateme
 		analyze = !skip && cfgCommand != model.CFGNone
 	}
 	textRef := src.TextRef
-	if expanded || line != src.Text || textRef == (model.TextRef{}) {
+	if expanded || textRef == (model.TextRef{}) {
 		textRef = p.builder.OwnedText(line)
+	} else if line != src.Text {
+		if start := strings.Index(src.Text, line); start >= 0 {
+			textRef = textRef.Slice(uint32(start), uint32(len(line)))
+		} else {
+			textRef = p.builder.OwnedText(line)
+		}
 	}
 	flowInvalid := p.flowIssue(line, statement, at, analyze)
 	formCommand, formAmbiguous := p.structure.formContext(statement)
@@ -1041,7 +1075,7 @@ func sifGuardedStatement(statement model.Statement) bool {
 }
 
 func partialCommand(command string) bool {
-	if strings.HasPrefix(command, "PRINTDATA") {
+	if runtimelex.PrintDataCommand(command) {
 		return true
 	}
 	switch command {

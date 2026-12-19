@@ -42,6 +42,23 @@ func SystemVariable(name string) (SystemVariableSpec, bool) {
 	return spec, ok && spec.Modeled
 }
 
+func (spec SystemVariableSpec) Available(engine string) bool {
+	switch strings.ToLower(strings.TrimSpace(engine)) {
+	case "emuera-em":
+		return spec.EmueraEM
+	case "emuera-1824":
+		return spec.Emuera1824
+	default:
+		return spec.EmueraEM && spec.Emuera1824
+	}
+}
+
+// SystemVariableSpecFor includes reserved names whose runtime behavior is not modeled.
+func SystemVariableSpecFor(name string) (SystemVariableSpec, bool) {
+	spec, ok := systemVariableSpecs[name]
+	return spec, ok
+}
+
 func SystemVariableDeclaration(name string) (model.ValueDeclaration, VariableStorage, bool) {
 	spec, ok := SystemVariable(name)
 	if !ok {

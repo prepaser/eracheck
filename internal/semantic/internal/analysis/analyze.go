@@ -26,6 +26,7 @@ func (loading *LoadingResult) AnalyzeBodies(bodies model.Project) model.Semantic
 	loading.done = true
 	analyzer, project := loading.analyzer, loading.project
 	config := analyzer.config
+	bodies = bodies.WithAssignments(analyzer.result.Assignments)
 	analyzer.collectPossiblePrivateFileEffects(project)
 	privateDeclarationFile := uniquePrivateDeclarationFile(project)
 	for index, source := range bodies.SourceView() {

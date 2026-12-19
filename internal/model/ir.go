@@ -40,21 +40,22 @@ func (r TextRef) Slice(offset, length uint32) TextRef {
 }
 
 type StatementDetail struct {
-	Declaration   DeclarationID
-	Function      FunctionHeaderID
-	Expression    OperandID
-	Operands      OperandRange
-	Assignment    AssignmentID
-	Increment     OperandID
-	IncrementBy   int8
-	Cases         CaseClauseRange
-	Calls         ExpressionCallRange
-	CallArguments OperandRange
-	Evaluated     OperandRange
-	Construction  OperandRange
-	DoubleEqual   OperandID
-	Indexes       IndexUseRange
-	FormTarget    FormTargetID
+	Declaration    DeclarationID
+	Function       FunctionHeaderID
+	Expression     OperandID
+	Operands       OperandRange
+	Assignment     AssignmentID
+	Increment      OperandID
+	IncrementBy    int8
+	AssignmentMode AssignmentMode
+	Cases          CaseClauseRange
+	Calls          ExpressionCallRange
+	CallArguments  OperandRange
+	Evaluated      OperandRange
+	Construction   OperandRange
+	DoubleEqual    OperandID
+	Indexes        IndexUseRange
+	FormTarget     FormTargetID
 }
 
 type OperandFlags uint8
@@ -62,6 +63,7 @@ type OperandFlags uint8
 const (
 	OperandParsed OperandFlags = 1 << iota
 	OperandArray
+	OperandStringField
 )
 
 type OperandRecord struct {
@@ -78,8 +80,17 @@ type OperandRange struct {
 	Count uint32
 }
 
+type AssignmentMode uint8
+
+const (
+	AssignmentExpression AssignmentMode = iota
+	AssignmentText
+	AssignmentUncertain
+)
+
 type AssignmentRecord struct {
 	Target, Value OperandID
+	RawDetail     StatementDetailID
 	Operator      SymbolID
 }
 
@@ -96,10 +107,11 @@ type CaseClauseRange struct {
 }
 
 type ExpressionCallRecord struct {
-	Target    SymbolID
-	Arguments OperandRange
-	Text      TextRef
-	Excluded  bool
+	Target       SymbolID
+	Arguments    OperandRange
+	Text         TextRef
+	Excluded     bool
+	KnownSkipped bool
 }
 
 type ExpressionCallRange struct {

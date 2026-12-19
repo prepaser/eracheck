@@ -77,6 +77,7 @@ func newProjectAnalyzer(project model.Project, config model.Config) *projectAnal
 		}
 	}
 	analyzer.symbols = symbols.New(names)
+	analyzer.symbols.IndexPaths(project.SourceView())
 	for _, source := range project.SourceView() {
 		for _, possible := range source.DecodingFunctionNames {
 			for _, name := range possible {
@@ -93,7 +94,16 @@ func newProjectAnalyzer(project model.Project, config model.Config) *projectAnal
 	return analyzer
 }
 
+func (a *projectAnalyzer) expressionScratch() *model.ExprStore {
+	if a.scratch == nil {
+		store := model.NewExprStore()
+		a.scratch = &store
+	}
+	return a.scratch
+}
+
 type projectAnalyzer struct {
+	scratch                    *model.ExprStore
 	deferGlobals               bool
 	globalQueue                []globalDeclarationAttempt
 	userTableBinder            *userTableBinder

@@ -21,6 +21,11 @@ func compactIndexUses(statement model.Statement, context statementCompactContext
 	if context.expressionPolicy.DebugOnly && !context.debug {
 		return model.IndexUseRange{}
 	}
+	if context.policyKnown && printValueExpressionCommand(statement.Command) {
+		spans = printValueOperandSpans(statement, context.syntaxPolicy)
+		fields := printValueFields(statement.Text, spans, context.syntaxPolicy)
+		return compactIndexSpans(statement, context, appendUniqueExpressionSpans(spans, fields.spans(false)))
+	}
 	if context.policyKnown {
 		switch context.expressionPolicy.Mode {
 		case model.ExpressionEvaluationNone, model.ExpressionEvaluationFormatted, model.ExpressionEvaluationEagerPrefix, model.ExpressionEvaluationFirst:
@@ -37,6 +42,10 @@ func compactIndexUses(statement model.Statement, context statementCompactContext
 		}
 		spans = appendUniqueExpressionSpans(spans, formatted)
 	}
+	return compactIndexSpans(statement, context, spans)
+}
+
+func compactIndexSpans(statement model.Statement, context statementCompactContext, spans []callArgumentSpan) model.IndexUseRange {
 	var uses []model.IndexUseRecord
 	for _, span := range spans {
 		source := statement.Text

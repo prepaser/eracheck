@@ -26,15 +26,16 @@ func functionSignature(header model.FunctionHeader) model.FunctionSignature {
 
 func (a *projectAnalyzer) argument(source string) model.Argument {
 	argument := model.Argument{Source: source}
-	store := model.NewExprStore()
-	id, ok := model.ParseExpression(&store, source)
+	store := a.expressionScratch()
+	defer store.Rollback(store.Mark())
+	id, ok := model.ParseExpression(store, source)
 	argument.Parsed = ok
 	if !ok {
 		return argument
 	}
 	node, _ := store.Node(id)
-	argument.ValueString, argument.ValueKnown = a.expressionValueType(&store, id)
-	argument.Integer, argument.IntegerKnown = a.semanticInteger(&store, id)
+	argument.ValueString, argument.ValueKnown = a.expressionValueType(store, id)
+	argument.Integer, argument.IntegerKnown = a.semanticInteger(store, id)
 	switch node.Kind {
 	case model.ExprName:
 		if value, exact, valid := expr.ParseExponent(store.Symbol(node.Symbol()), a.config.Engine); valid {
@@ -47,7 +48,7 @@ func (a *projectAnalyzer) argument(source string) model.Argument {
 		if node.Count == 0 {
 			argument.Actual.Kind = model.ActualWholeArray
 		}
-		argument.Actual.Suffix, argument.Actual.Exact = a.semanticArraySuffix(&store, node)
+		argument.Actual.Suffix, argument.Actual.Exact = a.semanticArraySuffix(store, node)
 	default:
 		argument.Actual.Kind = model.ActualInvalid
 	}

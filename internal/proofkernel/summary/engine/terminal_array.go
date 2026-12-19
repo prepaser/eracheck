@@ -12,15 +12,11 @@ import (
 type TerminalArray struct{ terminalRefStorage }
 
 func BindTerminalArray(authority *graph.CFGAuthority, owner string, ref syntax.Ref) (TerminalArray, bool) {
-	function, ok := CurrentSourceFunction(authority, owner)
+	function, declarations, ok := terminalSource(authority, owner)
 	if !ok || ref.Kind() != syntax.Array {
 		return TerminalArray{}, false
 	}
 	name, ok := function.NamePolicy.Normalize(policy.NameVariables, ref.Symbol())
-	if !ok {
-		return TerminalArray{}, false
-	}
-	declarations, ok := summaryFunctionSourceDeclarations(function)
 	if !ok {
 		return TerminalArray{}, false
 	}

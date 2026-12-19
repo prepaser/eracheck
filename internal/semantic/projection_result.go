@@ -36,6 +36,10 @@ func (p *projectionPlan) expression(v model.ExpressionReference) model.Expressio
 
 func (c *ProjectionCache) rebind(p *projectionPlan, project model.Project) (model.SemanticResult, bool) {
 	r := c.baseline
+	r.Assignments = new(model.AssignmentBindings)
+	for _, binding := range c.baseline.Assignments.ByDetail {
+		r.Assignments.Bind(project.SourceView()[0].IR, p.id(binding.Statement), binding.Mode)
+	}
 	r.Functions = slices.Clone(r.Functions)
 	for i, fn := range r.Functions {
 		owner := c.owner(fn.At)
@@ -113,6 +117,11 @@ func (c *ProjectionCache) merge(p *projectionPlan, project model.Project, r *mod
 	cachedStatement := func(id model.StatementID) bool {
 		stmt := sources[0].IR.StatementRef(id)
 		return stmt != nil && stmt.Location.File > 0 && cached(model.Location{File: sources[stmt.Location.File-1].Path, Line: int(stmt.Location.Line)})
+	}
+	for _, binding := range old.Assignments.ByDetail {
+		if cachedStatement(binding.Statement) {
+			r.Assignments.Bind(project.SourceView()[0].IR, p.id(binding.Statement), binding.Mode)
+		}
 	}
 	for _, v := range old.Candidates {
 		if cached(v.At) {

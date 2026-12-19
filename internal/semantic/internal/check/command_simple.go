@@ -8,6 +8,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 var (
@@ -42,7 +43,7 @@ func semanticNameSet(source string) map[string]bool {
 func (a *Checker) checkSimpleCommand(source model.SourceFile, record model.StatementRecord, statement model.Statement, at model.Location) {
 	c := newCommandCheck(a, source, record, statement, at)
 	switch {
-	case strings.HasPrefix(c.cmd, "PRINTDATA"):
+	case runtimelex.PrintDataCommand(c.cmd):
 		c.checkPrintData()
 	case semanticNumericDefault[c.cmd]:
 		c.checkRequiredNumeric()

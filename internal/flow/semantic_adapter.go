@@ -164,9 +164,16 @@ func expressionsFromSemantic(result model.SemanticResult) []flowcall.ExprRef {
 }
 
 func expressionsFromSemanticWithPolicy(result model.SemanticResult, policy pkpolicy.NamePolicy) []flowcall.ExprRef {
-	refs := make([]flowcall.ExprRef, 0, len(result.Expressions))
+	return expressionRefsWithPolicy(result, policy, false)
+}
+
+func expressionRefsWithPolicy(result model.SemanticResult, policy pkpolicy.NamePolicy, cycles bool) []flowcall.ExprRef {
+	var refs []flowcall.ExprRef
+	if !cycles {
+		refs = make([]flowcall.ExprRef, 0, len(result.Expressions))
+	}
 	for _, reference := range result.Expressions {
-		if !reference.Flow {
+		if cycles && !reference.CycleFlow || !cycles && !reference.Flow {
 			continue
 		}
 		owner, ownerOK := policy.NormalizeDefinition(pkpolicy.NameFunctions, reference.Owner)
@@ -179,6 +186,10 @@ func expressionsFromSemanticWithPolicy(result model.SemanticResult, policy pkpol
 			Statement: reference.Statement, Site: reference.Site,
 			Source: true, BuiltinFallback: reference.BuiltinFallback,
 			At: flowir.Location{File: reference.At.File, Line: reference.At.Line, Column: reference.At.Column},
+		}
+		if cycles {
+			refs = append(refs, value)
+			continue
 		}
 		count := len(reference.Arguments)
 		value.Args = make([]string, count)

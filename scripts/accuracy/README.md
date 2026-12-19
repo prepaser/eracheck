@@ -13,6 +13,8 @@ python -B scripts/accuracy/controls.py /tmp/eracheck --output /tmp/controls.json
 
 Each pair varies a source feature while the expected code, file and line come from the contract. There are 42 pairs under each of three engine settings. Full closed-world analysis runs on fresh temporary inputs. Only the target diagnostic is scored. Several reports of that code at the same location count as one site. A report at the wrong site counts as both a false positive and a miss when the expected site is absent. Precision is TP / (TP + FP), recall is TP / (TP + FN), and a zero denominator gives JSON null.
 
+The runner also compares the complete list of diagnostic codes, files and lines for each control, including expected secondary diagnostics. Six additional string assignment controls run in both light and full mode for each engine. Missing, duplicate or unexpected diagnostics fail the run. These comparisons are recorded in `strict_observations` separately from the site-level scores.
+
 To include 48 observations from [Emuera EM methods](native/README.md), set `STATEMENTS_DIR` to the runtime’s `Script/Statements` directory and run
 
 ```sh

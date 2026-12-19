@@ -15,13 +15,13 @@ func (a *projectAnalyzer) checkSourceFacts(source model.SourceFile, record model
 	checker := a.newSourceChecker()
 	a.applyCheckReport(checker.Control(input))
 	a.applyCheckReport(checker.AssignmentSyntax(input))
-	a.checkRuntimeConfigAssignment(source.IR, record, detail, statement, at)
+	a.checkRuntimeConfigAssignment(source.IR, detail, at)
 	a.applyCheckReport(checker.Assignment(input))
-	a.checkImplicitArguments(source.IR, record, detail, statement, at)
+	a.checkImplicitArguments(source.IR, detail, statement, at)
 	a.applyCheckReport(checker.Compatibility(input))
 }
 
-func (a *projectAnalyzer) checkRuntimeConfigAssignment(reader model.IRReader, record model.StatementRecord, detail model.StatementDetail, statement model.Statement, at model.Location) {
+func (a *projectAnalyzer) checkRuntimeConfigAssignment(reader model.IRReader, detail model.StatementDetail, at model.Location) {
 	if a.loader.Runtime.Loaded && !a.names.VariableKnown() {
 		return
 	}
@@ -39,9 +39,7 @@ func (a *projectAnalyzer) checkRuntimeConfigAssignment(reader model.IRReader, re
 		}
 		return
 	}
-	operator := reader.Symbol(assignment.Operator)
 	target, targetOK := reader.Operand(assignment.Target)
-	evaluateValues := true
 	if targetOK {
 		argument := a.argument(reader.Text(target.Text))
 		declaration, known := a.runtimeArgumentDeclaration(argument)
@@ -50,58 +48,48 @@ func (a *projectAnalyzer) checkRuntimeConfigAssignment(reader model.IRReader, re
 				a.addRuntimeConfigCandidate(at, "ERA156", argument.Source, fmt.Sprintf("array %q requires %d indices", argument.Actual.Name, rank))
 			}
 		}
-		if a.runtimeStringAssignmentDenied(argument, operator) {
+		if detail.AssignmentMode == model.AssignmentText && a.loader.Runtime.SystemIgnoreStringSet == model.TriEnabled {
 			a.addRuntimeConfigCandidate(at, "ERA156", argument.Source,
 				"plain string assignment is disabled by SystemIgnoreStringSet")
 		}
 		a.validateRuntimeConfigOperand(reader, target, at)
-		evaluateValues = operator != "=" || !known || !declaration.String
 	}
-	if evaluateValues {
+	if detail.AssignmentMode == model.AssignmentExpression {
 		if value, valueOK := reader.Operand(assignment.Value); valueOK {
 			a.validateRuntimeConfigOperand(reader, value, at)
 		}
-		for _, operand := range reader.Operands(detail.Evaluated) {
-			if model.PlainStringContainsOperand(statement.Text, record.Text, operand.Text, model.DefaultSyntaxPolicy()) {
-				continue
-			}
-			a.validateRuntimeConfigOperand(reader, operand, at)
-		}
-	} else if runtimeFormattedAssignment(statement.Text) {
-		for _, operand := range reader.Operands(detail.Evaluated) {
-			a.validateRuntimeConfigOperand(reader, operand, at)
-		}
+	}
+	for _, operand := range reader.Operands(detail.Evaluated) {
+		a.validateRuntimeConfigOperand(reader, operand, at)
 	}
 }
 
-func runtimeFormattedAssignment(source string) bool {
-	at := strings.IndexByte(source, '=')
-	if at < 0 || at+1 >= len(source) {
-		return false
-	}
-	rhs := source[at+1:]
-	return strings.ContainsAny(rhs, "{%") || strings.Contains(rhs, `\@`)
-}
-
-func (a *projectAnalyzer) checkImplicitArguments(reader model.IRReader, record model.StatementRecord, detail model.StatementDetail, statement model.Statement, at model.Location) {
+func (a *projectAnalyzer) checkImplicitArguments(reader model.IRReader, detail model.StatementDetail, statement model.Statement, at model.Location) {
 	if strings.HasPrefix(statement.Command, "#") || a.current == nil {
 		return
 	}
 	found := map[string]bool{}
-	raw := false
-	if assignment, ok := reader.Assignment(detail.Assignment); ok && reader.Symbol(assignment.Operator) == "=" {
-		if target, ok := reader.Operand(assignment.Target); ok {
-			declaration, known := a.runtimeArgumentDeclaration(a.argument(reader.Text(target.Text)))
-			raw = known && declaration.String
+	visit := func(operand model.OperandRecord) {
+		cursor := model.NewExpressionTokenCursor(reader.Text(operand.Text))
+		for {
+			token, ok := cursor.Pop()
+			if !ok {
+				return
+			}
+			name := a.names.Variable(token)
+			if name == "ARG" || name == "ARGS" {
+				found[name] = true
+			}
 		}
 	}
-	eachSourceFact(reader, record, detail, !raw, func(token string) bool {
-		name := a.names.Variable(token)
-		if name == "ARG" || name == "ARGS" {
-			found[name] = true
+	if assignment, ok := reader.Assignment(detail.Assignment); ok {
+		if target, ok := reader.Operand(assignment.Target); ok {
+			visit(target)
 		}
-		return false
-	})
+	}
+	for _, operand := range reader.Operands(detail.Evaluated) {
+		visit(operand)
+	}
 	for _, name := range []string{"ARG", "ARGS"} {
 		if !found[name] || a.implicitArgumentWarned[name] || !a.implicitArgumentWarns(name) {
 			continue
@@ -109,32 +97,6 @@ func (a *projectAnalyzer) checkImplicitArguments(reader model.IRReader, record m
 		a.implicitArgumentWarned[name] = true
 		a.result.Candidates = append(a.result.Candidates, contracts.CheckImplicitArgumentReference(at, name, a.current.Name)...)
 	}
-}
-
-func eachSourceFact(reader model.IRReader, record model.StatementRecord, detail model.StatementDetail, expressionAssignment bool, visit func(string) bool) bool {
-	var operands []model.OperandRecord
-	if assignment, ok := reader.Assignment(detail.Assignment); ok {
-		if target, ok := reader.Operand(assignment.Target); ok {
-			operands = append(operands, target)
-		}
-	}
-	operands = append(operands, reader.Operands(detail.Evaluated)...)
-	for _, operand := range operands {
-		if expressionAssignment && detail.Assignment != 0 && model.PlainStringContainsOperand(reader.Text(record.Text), record.Text, operand.Text, model.DefaultSyntaxPolicy()) {
-			continue
-		}
-		cursor := model.NewExpressionTokenCursor(reader.Text(operand.Text))
-		for {
-			token, ok := cursor.Pop()
-			if !ok {
-				break
-			}
-			if visit(token) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func (a *projectAnalyzer) implicitArgumentWarns(name string) bool {

@@ -51,10 +51,12 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 		return
 	}
 	assignment, hasAssignment := source.IR.Assignment(detail.Assignment)
-	if hasAssignment && a.checkBatchAssignmentConstruction(source, statement, assignment, at) {
+	if detail.AssignmentMode == model.AssignmentText && a.loader.Runtime.SystemIgnoreStringSet == model.TriEnabled {
 		return
 	}
-	stringValue := hasAssignment && a.plainStringAssignment(source.IR, assignment)
+	if hasAssignment && detail.AssignmentMode == model.AssignmentExpression && a.checkBatchAssignmentConstruction(source, statement, assignment, at) {
+		return
+	}
 	input := inputDivisionKind(command)
 	if (timedInputDivision(command) || input == numericInputDivision) && strings.ContainsAny(source.IR.Text(record.Text), "/%") && a.inputInvalidArguments(source.StatementAt(statement).Operands, command) {
 		return
@@ -81,13 +83,10 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 		}
 	}
 	operands := evaluated
-	if detail.Construction.Count != 0 {
+	if detail.AssignmentMode == model.AssignmentExpression && detail.Construction.Count != 0 {
 		operands = append(append([]model.OperandRecord(nil), evaluated...), source.IR.Operands(detail.Construction)...)
 	}
 	for index, operand := range operands {
-		if hasAssignment && !stringValue && model.PlainStringContainsOperand(source.IR.Text(record.Text), record.Text, operand.Text, model.DefaultSyntaxPolicy()) {
-			continue
-		}
 		runtime, construction := a.commandDivisionPolicy(source.IR, detail, command, operand)
 		if index >= len(evaluated) {
 			runtime = false
@@ -105,9 +104,6 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 			if lazyInput && a.config.AnalysisLevel == "light" {
 				continue
 			}
-		}
-		if stringValue && sameAssignmentOperand(source.IR, operand, assignment.Value) {
-			continue
 		}
 		if !strings.ContainsAny(source.IR.Text(operand.Text), "/%") {
 			if printValueConstruction(command) || callValueConstruction(command) {
@@ -140,7 +136,7 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 				}
 				continue
 			}
-			if hasAssignment && a.invalidDivisionAssignment(source.IR, record, detail, assignment, stringValue) {
+			if hasAssignment && a.invalidDivisionAssignment(source.IR, record, detail, assignment) {
 				return
 			}
 			for _, candidate := range contracts.CheckLiteralDivision(at, true) {
@@ -154,7 +150,7 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 		}
 	}
 	if hasAssignment {
-		if risk, constructionRisk, _ := a.assignmentTargetDivision(source.IR, record, detail, assignment); risk && !a.invalidDivisionAssignment(source.IR, record, detail, assignment, stringValue) {
+		if risk, constructionRisk, _ := a.assignmentTargetDivision(source.IR, record, detail, assignment); risk && !a.invalidDivisionAssignment(source.IR, record, detail, assignment) {
 			for _, candidate := range contracts.CheckLiteralDivision(at, true) {
 				a.result.RuntimeChecks = append(a.result.RuntimeChecks, model.RuntimeDiagnostic{Statement: statement, Candidate: candidate, OnConstruction: constructionRisk})
 			}
@@ -468,15 +464,12 @@ func formattedInputHasStringInterpolation(source string) bool {
 	return false
 }
 
-func (a *Checker) invalidDivisionAssignment(reader model.IRReader, record model.StatementRecord, detail model.StatementDetail, assignment model.AssignmentRecord, stringValue bool) bool {
+func (a *Checker) invalidDivisionAssignment(reader model.IRReader, record model.StatementRecord, detail model.StatementDetail, assignment model.AssignmentRecord) bool {
 	if _, _, invalid := a.assignmentTargetDivision(reader, record, detail, assignment); invalid {
 		return true
 	}
 	for _, operand := range reader.Operands(detail.Evaluated) {
-		if sameAssignmentOperand(reader, operand, assignment.Target) || stringValue && sameAssignmentOperand(reader, operand, assignment.Value) {
-			continue
-		}
-		if !stringValue && model.PlainStringContainsOperand(reader.Text(record.Text), record.Text, operand.Text, model.DefaultSyntaxPolicy()) {
+		if sameAssignmentOperand(reader, operand, assignment.Target) {
 			continue
 		}
 		expressions, id, parsed := a.evaluatedExpression(reader, operand)
@@ -503,29 +496,6 @@ func (a *Checker) legacyGuardedGraphicsOperands(reader model.IRReader, detail mo
 		}
 	}
 	return guarded
-}
-
-func (a *Checker) plainStringAssignment(reader model.IRReader, assignment model.AssignmentRecord) bool {
-	if reader.Symbol(assignment.Operator) != "=" {
-		return false
-	}
-	target, ok := reader.Operand(assignment.Target)
-	if !ok {
-		return false
-	}
-	name := a.names.VariableReference(reader.Symbol(operandSymbol(reader, target)))
-	if name == "" {
-		return false
-	}
-	declaration, known := a.variable(name)
-	if known {
-		return declaration.String
-	}
-	if binding := a.predeclaredLocal(name); binding.known {
-		return binding.string
-	}
-	systemDeclaration, _, known := contracts.SystemVariableDeclaration(a.names.Variable(name))
-	return known && systemDeclaration.String
 }
 
 func sameAssignmentOperand(reader model.IRReader, operand model.OperandRecord, value model.OperandID) bool {
