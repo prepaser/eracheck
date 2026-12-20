@@ -20,6 +20,31 @@ type outputContextCache struct {
 	mu        sync.Mutex
 	functions map[outputFunctionKey]*outputFunctionView
 	enums     map[*CFGAuthority]*enumFunctionIndex
+	order     []outputFunctionKey
+	weight    int
+}
+
+const (
+	outputCacheEntries = 64
+	outputCacheWeight  = 32768
+)
+
+func outputViewWeight(view *outputFunctionView) int {
+	return len(view.function.CFG.Nodes) + len(view.function.SourceLines) + 1
+}
+
+func (c *outputContextCache) store(key outputFunctionKey, view *outputFunctionView) {
+	weight := outputViewWeight(view)
+	for len(c.order) > 0 && (len(c.order) >= outputCacheEntries || c.weight+weight > outputCacheWeight) {
+		old := c.order[0]
+		c.order[0] = outputFunctionKey{}
+		c.order = c.order[1:]
+		c.weight -= outputViewWeight(c.functions[old])
+		delete(c.functions, old)
+	}
+	c.functions[key] = view
+	c.order = append(c.order, key)
+	c.weight += weight
 }
 
 type enumFunctionIndex struct {
@@ -137,7 +162,7 @@ func cachedSourceFunction(authority *CFGAuthority, owner string) (*outputFunctio
 	if !authority.Valid() || authority.Catalog() != catalog || !catalog.HasPrivateSnapshot() {
 		return nil, false
 	}
-	cache.functions[key] = view
+	cache.store(key, view)
 	return view, true
 }
 
@@ -226,7 +251,7 @@ func sourceEventView(authority *CFGAuthority, owner, identity string) (*outputFu
 	if !authority.Valid() || authority.Catalog() != catalog || !catalog.HasPrivateSnapshot() {
 		return nil, false
 	}
-	cache.functions[key] = view
+	cache.store(key, view)
 	return view, true
 }
 

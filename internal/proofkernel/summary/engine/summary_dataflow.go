@@ -421,7 +421,9 @@ func summaryFunctionSourceDeclarations(function SummaryFunction) ([]proofsource.
 			return nil, false
 		}
 		digest := sha256.Sum256([]byte(line.Source))
-		if line.SHA256 != hex.EncodeToString(digest[:]) {
+		var encoded [sha256.Size * 2]byte
+		hex.Encode(encoded[:], digest[:])
+		if line.SHA256 != string(encoded[:]) {
 			return nil, false
 		}
 		previousEnd = line.EndLine

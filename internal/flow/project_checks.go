@@ -125,7 +125,7 @@ func analyzeLoadedProjectSelectedWithTiming(
 		sourcesIncomplete:  !loaded.SourcesComplete() || loaded.SourceSetAmbiguous(),
 		sources:            map[string]flowir.Source{},
 		functions:          map[string]flowir.Function{},
-		sourceView:         flowir.NewModelStatementView(modelReader, loadedSources, proofpolicy.Names(loaderFacts.Runtime)).WithCompleteStringArrayEvidence(loaded.SourcesComplete() && !loaded.SourceSetAmbiguous()),
+		sourceView:         flowir.NewFrozenModelStatementView(modelReader, loadedSources, proofpolicy.Names(loaderFacts.Runtime)).WithCompleteStringArrayEvidence(loaded.SourcesComplete() && !loaded.SourceSetAmbiguous()),
 		macros:             loaded.MacroView(),
 		csvNameTables:      loaderFacts.CSVNameTables,
 		erdNameTables:      loaderFacts.ERDNameTables,

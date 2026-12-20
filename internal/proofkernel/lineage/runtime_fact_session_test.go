@@ -40,6 +40,10 @@ func TestRuntimeFactLineageSessionRejectsChangedEvidence(t *testing.T) {
 	if !session.Verify(witness) || session.verifier == nil {
 		t.Fatalf("valid lineage was not cached: %+v", DiagnoseRuntimeFactLineage(witness))
 	}
+	if !session.VerifyBoundEntry(1, witness.Value, authority) || session.VerifyBoundEntry(0, witness.Value, authority) ||
+		session.VerifyBoundEntry(witness.Node, Constant(1), authority) {
+		t.Fatal("bound proof did not respect the assignment or requested value")
+	}
 	first := session.verifier
 	if !session.Verify(witness) || session.verifier != first {
 		t.Fatal("unchanged evidence was not reused")
@@ -84,7 +88,7 @@ func TestRuntimeFactLineageSessionRejectsChangedEvidence(t *testing.T) {
 	replacement := engine.NewCFGAuthority(replacementContext, nil, EngineEmueraEM)
 	previousAuthority, previousVerifier := *authority, session.verifier
 	*authority = *replacement
-	if !session.Verify(witness) || session.verifier == previousVerifier {
+	if session.VerifyBoundEntry(witness.Node, witness.Value, authority) || !session.Verify(witness) || session.verifier == previousVerifier {
 		t.Fatal("replaced authority reused a verified predecessor")
 	}
 	*authority = previousAuthority
@@ -100,7 +104,7 @@ func TestRuntimeFactLineageSessionRejectsChangedEvidence(t *testing.T) {
 	availability, previousVerifier := authority.FunctionAvailability(), session.verifier
 	previousAvailability := *availability
 	*availability = *replacement.FunctionAvailability()
-	if !session.Verify(witness) || session.verifier == previousVerifier {
+	if session.VerifyBoundEntry(witness.Node, witness.Value, authority) || !session.Verify(witness) || session.verifier == previousVerifier {
 		t.Fatal("replaced availability reused a verified predecessor")
 	}
 	*availability = previousAvailability
@@ -122,7 +126,7 @@ func TestRuntimeFactLineageSessionRejectsChangedEvidence(t *testing.T) {
 		t.Fatal("matching independent shadow authority was rejected")
 	}
 	shadowCatalog.Release()
-	if session.Verify(witness) {
+	if session.VerifyBoundEntry(witness.Node, witness.Value, authority) || session.Verify(witness) {
 		t.Fatal("released shadow authority reused a verified predecessor")
 	}
 	witness.Transitions[1].PreserveStatement.FunctionShadowAuthority = nil
@@ -130,7 +134,7 @@ func TestRuntimeFactLineageSessionRejectsChangedEvidence(t *testing.T) {
 		t.Fatal("restored shadow authority was rejected")
 	}
 	context.Release()
-	if session.Verify(witness) {
+	if session.VerifyBoundEntry(witness.Node, witness.Value, authority) || session.Verify(witness) {
 		t.Fatal("released authority reused a verified predecessor")
 	}
 }

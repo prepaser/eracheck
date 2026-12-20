@@ -68,14 +68,23 @@ func NewStatementStore(arena *Arena) *StatementStore {
 }
 
 func NewModelStatementView(reader model.IRReader, sources []model.SourceFile, policies ...pkpolicy.NamePolicy) *ModelStatementView {
-	paths := make([]string, len(sources)+1)
-	sourceByPath := make(map[string]int, len(sources))
-	functionRanges := map[modelFunctionSourceKey]modelFunctionSourceRange{}
-	stringArrayRangesValid := make([]bool, len(sources))
 	var policy pkpolicy.NamePolicy
 	if len(policies) > 0 {
 		policy = policies[0]
 	}
+	return newModelStatementView(reader, sources, policy, nil)
+}
+
+// NewFrozenModelStatementView indexes definitions for a fixed source set and name policy.
+func NewFrozenModelStatementView(reader model.IRReader, sources []model.SourceFile, policy pkpolicy.NamePolicy) *ModelStatementView {
+	return newModelStatementView(reader, sources, policy, &staticFunctionIndex{policy, make(map[string]staticCandidate)})
+}
+
+func newModelStatementView(reader model.IRReader, sources []model.SourceFile, policy pkpolicy.NamePolicy, candidates *staticFunctionIndex) *ModelStatementView {
+	paths := make([]string, len(sources)+1)
+	sourceByPath := make(map[string]int, len(sources))
+	functionRanges := map[modelFunctionSourceKey]modelFunctionSourceRange{}
+	stringArrayRangesValid := make([]bool, len(sources))
 	metadataShadowed := map[string]bool{}
 	var guardGroups map[model.StatementID]uint32
 	for index, source := range sources {
@@ -95,8 +104,15 @@ func NewModelStatementView(reader model.IRReader, sources []model.SourceFile, po
 				}
 			}
 		}
-		for _, function := range source.Functions {
-			name := FunctionReferenceName(policy, source.IR.Symbol(function.Name))
+		if candidates != nil && uncertainStaticSource(source) {
+			candidates.byName = nil
+		}
+		for position, function := range source.Functions {
+			symbol := source.IR.Symbol(function.Name)
+			if candidates != nil && candidates.byName != nil {
+				candidates.add(symbol, index, position)
+			}
+			name := FunctionReferenceName(policy, symbol)
 			if name == "GETNUM" || name == "ERDNAME" {
 				metadataShadowed[name] = true
 			}
@@ -106,6 +122,7 @@ func NewModelStatementView(reader model.IRReader, sources []model.SourceFile, po
 		Arena: NewModelExprArena(reader, policy), Reader: reader, metadataShadowed: metadataShadowed, Paths: paths,
 		Sources: sources, SourceByPath: sourceByPath, FunctionRanges: functionRanges, NamePolicy: policy, stringArrayRangesValid: stringArrayRangesValid, GuardGroups: guardGroups,
 		staticCharacterCalls: &sync.Map{}, staticPrivateNames: &sync.Map{},
+		staticCandidates: candidates,
 	}
 }
 

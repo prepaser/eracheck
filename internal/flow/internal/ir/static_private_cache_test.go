@@ -36,6 +36,14 @@ func TestLiteralCharacterCallCache(t *testing.T) {
 				statements[i] = NewStatementIR(Location{File: "main.erb", Line: i + 1}, ParseStatement(line))
 			}
 			_, statements = modelFixtureSource("main.erb", statements)
+			model := statements[1].Model
+			statements[1].Model = NewFrozenModelStatementView(model.Reader, model.Sources, model.NamePolicy)
+			for _, target := range []string{tc.target, "safe", "MISSING"} {
+				want := scanStaticCharacterFunctions(statements[1], target)
+				if got := LiteralCharacterCallCannotReenter(statements[1], target, nil); got != want {
+					t.Fatalf("indexed result for %q = %v, want %v", target, got, want)
+				}
+			}
 			ctx := graph.NewContext(source.CompileDeclarationSnapshot(staticCacheReader(tc.lines)))
 			authority := graph.NewCFGAuthority(ctx, policy.SyntaxPolicy{}, value.EngineEmueraEM)
 			if !authority.Valid() {
@@ -57,5 +65,26 @@ func TestLiteralCharacterCallCache(t *testing.T) {
 				t.Fatal("released sources accepted")
 			}
 		})
+	}
+}
+
+func TestFrozenCharacterCandidatesUncertainAndPolicy(t *testing.T) {
+	lines := []string{"@MAIN", "CALL SAFE", "RETURN", "@SAFE", "RETURN"}
+	statements := make([]Statement, len(lines))
+	for i, line := range lines {
+		statements[i] = NewStatementIR(Location{File: "main.erb", Line: i + 1}, ParseStatement(line))
+	}
+	_, statements = modelFixtureSource("main.erb", statements)
+	ir := statements[1]
+	ir.Model.Sources[0].SourceSetAmbiguous = true
+	ir.Model = NewFrozenModelStatementView(ir.Model.Reader, ir.Model.Sources, ir.Model.NamePolicy)
+	if LiteralCharacterCallCannotReenter(ir, "SAFE", nil) {
+		t.Fatal("accepted an uncertain source set")
+	}
+	ir.Model.Sources[0].SourceSetAmbiguous = false
+	ir.Model = NewFrozenModelStatementView(ir.Model.Reader, ir.Model.Sources, ir.Model.NamePolicy)
+	ir.Model.NamePolicy = policy.NamePolicy{Configured: true, Functions: policy.NameMatchExact}
+	if got, want := LiteralCharacterCallCannotReenter(ir, "safe", nil), scanStaticCharacterFunctions(ir, "safe"); got != want {
+		t.Fatalf("policy change result = %v, want %v", got, want)
 	}
 }

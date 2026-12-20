@@ -77,6 +77,10 @@ type runtimeLineageFactCache struct {
 	originAt              int
 	originValue           flowvalue.Value
 	originCached          bool
+	candidateAt           int
+	candidateValue        flowvalue.Value
+	candidateFound        bool
+	bound                 bool
 	session               pklineage.RuntimeFactLineageSession
 }
 
@@ -386,7 +390,20 @@ func (v runtimeFactLineageVerifier) IncomingExactOriginCandidate(
 	fact string,
 	value flowvalue.Value,
 ) bool {
-	for index := at - 1; index >= 0; index-- {
+	cache := v.stableFactCache(fact)
+	start, found := 0, false
+	if cache != nil && cache.candidateAt <= at && flowvalue.SameProofValue(cache.candidateValue, value) {
+		start, found = cache.candidateAt, cache.candidateFound
+	}
+	found = v.scanOriginCandidates(start, at, fact, value, found)
+	if cache != nil {
+		cache.candidateAt, cache.candidateValue, cache.candidateFound = at, value, found
+	}
+	return found
+}
+
+func (v runtimeFactLineageVerifier) scanOriginCandidates(start, at int, fact string, value flowvalue.Value, earlier bool) bool {
+	for index := at - 1; index >= start; index-- {
 		node := v.nodes[index]
 		if _, ok := v.RuntimeFactSkippedOutputPreservation(index, node, fact); ok {
 			continue
@@ -432,7 +449,7 @@ func (v runtimeFactLineageVerifier) IncomingExactOriginCandidate(
 			return true
 		}
 	}
-	return false
+	return earlier
 }
 
 func (v runtimeFactLineageVerifier) ExactAssignedOriginValue(index int, fact string) (flowvalue.Value, bool) {

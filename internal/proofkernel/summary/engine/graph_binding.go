@@ -20,6 +20,24 @@ import (
 // CurrentCallee resolves a call target to its source definition and authenticated revision.
 // Published summary revisions include imported dependencies; otherwise the catalog definition supplies the revision.
 func CurrentCallee(a *graph.CFGAuthority, name string) (SummaryFunction, source.Revision, bool) {
+	function, revision, ok := borrowedCallee(a, name)
+	return cloneSourceFunction(function), revision, ok
+}
+
+type CalleeHeader struct {
+	Source, ReturnDirective, FunctionIdentity string
+}
+
+func CurrentCalleeHeader(a *graph.CFGAuthority, name string) (CalleeHeader, bool) {
+	function, _, ok := borrowedCallee(a, name)
+	if !ok {
+		return CalleeHeader{}, false
+	}
+	return CalleeHeader{function.Header, function.ReturnDirective, function.CFG.FunctionIdentity}, true
+}
+
+// The slices belong to the source cache. Keep them read-only inside the engine.
+func borrowedCallee(a *graph.CFGAuthority, name string) (SummaryFunction, source.Revision, bool) {
 	if a == nil || a.Context() == nil || !a.Valid() {
 		return SummaryFunction{}, source.Revision{}, false
 	}
@@ -30,7 +48,7 @@ func CurrentCallee(a *graph.CFGAuthority, name string) (SummaryFunction, source.
 	if available, known := a.Resolve(policy2.NameFunctions, normalized); !known || !available {
 		return SummaryFunction{}, source.Revision{}, false
 	}
-	function, ok := CurrentSourceFunction(a, normalized)
+	function, _, ok := cachedSourceFunction(a, normalized, false)
 	if !ok {
 		return SummaryFunction{}, source.Revision{}, false
 	}
@@ -75,13 +93,17 @@ func CurrentSourceFunction(a *graph.CFGAuthority, name string) (SummaryFunction,
 	if !ok {
 		return SummaryFunction{}, false
 	}
+	return cloneSourceFunction(function), true
+}
+
+func cloneSourceFunction(function SummaryFunction) SummaryFunction {
 	function.SourceLines = slices.Clone(function.SourceLines)
 	function.Parameters = slices.Clone(function.Parameters)
 	function.ParameterTargets = slices.Clone(function.ParameterTargets)
 	function.Declarations = slices.Clone(function.Declarations)
 	function.GlobalDeclarations = slices.Clone(function.GlobalDeclarations)
 	function.CFG.Nodes = slices.Clone(function.CFG.Nodes)
-	return function, true
+	return function
 }
 
 // CurrentSourceEvent resolves a particular event occurrence in the source catalog.

@@ -18,6 +18,10 @@ func (v runtimeFactLineageVerifier) FormattedStringOutputIncrementTransition(ind
 		flowstate.ClassifyFactFamily(fact) != flowstate.FactScalar || strings.ContainsAny(fact, ":@$") {
 		return pklineage.RuntimeFactTransition{}, false
 	}
+	return v.verifyFormattedStringIncrement(index, node, fact)
+}
+
+func (v runtimeFactLineageVerifier) verifyFormattedStringIncrement(index int, node flowcfg.Node, fact string) (pklineage.RuntimeFactTransition, bool) {
 	ir := flowcfg.CfgNodeIR(node)
 	operands := ordinaryPrintedOperands(ir)
 	if len(operands) != 1 || !operands[0].Parsed {

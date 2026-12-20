@@ -99,7 +99,7 @@ func LiteralCharacterCallCannotReenter(ir Statement, target string, authority *g
 			return authority.Valid() && cached.(bool)
 		}
 	}
-	result := literalCharacterCallCannotReenter(ir, target)
+	result := literalCharacterCallCannotReenter(ir, target, name)
 	if snapshot && !authority.Valid() {
 		return false
 	}
@@ -109,10 +109,23 @@ func LiteralCharacterCallCannotReenter(ir Statement, target string, authority *g
 	return result
 }
 
-func literalCharacterCallCannotReenter(ir Statement, target string) bool {
+func literalCharacterCallCannotReenter(ir Statement, target, name string) bool {
+	if index := ir.Model.staticCandidates; index != nil && index.policy == ir.NamePolicy() {
+		candidate, found := index.byName[name]
+		if !found || candidate.file < 0 {
+			return false
+		}
+		source := ir.Model.Sources[candidate.file]
+		function := source.Functions[candidate.function]
+		return index.policy.Equal(pkpolicy.NameFunctions, source.IR.Symbol(function.Name), target) && staticCharacterFunctionSafe(ir, source, function.Header)
+	}
+	return scanStaticCharacterFunctions(ir, target)
+}
+
+func scanStaticCharacterFunctions(ir Statement, target string) bool {
 	matched := false
 	for _, source := range ir.Model.Sources {
-		if source.DecodingAmbiguous || source.SourceSetAmbiguous || source.LoaderEffectsOpaque {
+		if uncertainStaticSource(source) {
 			return false
 		}
 		for _, function := range source.Functions {
@@ -123,42 +136,74 @@ func literalCharacterCallCannotReenter(ir Statement, target string) bool {
 				return false
 			}
 			matched = true
-			_, parameters, valid := pksyntax.SignatureHeader(strings.TrimSpace(source.StatementAt(function.Header).Text))
-			if !valid || strings.TrimSpace(parameters) != "" {
+			if !staticCharacterFunctionSafe(ir, source, function.Header) {
 				return false
-			}
-			_, bounds, ok := ir.Model.FunctionSourceRange(source.Path, function.Header)
-			if !ok {
-				return false
-			}
-			for _, line := range source.Lines[bounds.Start:bounds.End] {
-				if line.Ambiguous || line.ConditionalDepth != 0 {
-					return false
-				}
-				if !line.Analyze || line.Statement == 0 {
-					continue
-				}
-				st := source.StatementAt(line.Statement)
-				switch st.Command {
-				case "RETURN":
-					if strings.TrimSpace(st.Operands) != "" {
-						return false
-					}
-				case "SWAPCHARA", "DELCHARA":
-					parts := strings.Split(st.Operands, ",")
-					if st.Command == "SWAPCHARA" && len(parts) != 2 {
-						return false
-					}
-					for _, part := range parts {
-						if _, err := strconv.Atoi(strings.TrimSpace(part)); err != nil {
-							return false
-						}
-					}
-				default:
-					return false
-				}
 			}
 		}
 	}
 	return matched
+}
+
+func uncertainStaticSource(source model.SourceFile) bool {
+	return source.DecodingAmbiguous || source.SourceSetAmbiguous || source.LoaderEffectsOpaque
+}
+
+type staticFunctionIndex struct {
+	policy pkpolicy.NamePolicy
+	byName map[string]staticCandidate
+}
+
+func (index *staticFunctionIndex) add(symbol string, file, position int) {
+	name, ok := index.policy.Normalize(pkpolicy.NameFunctions, symbol)
+	if !ok {
+		return
+	}
+	if _, duplicate := index.byName[name]; duplicate {
+		index.byName[name] = staticCandidate{file: -1}
+		return
+	}
+	index.byName[name] = staticCandidate{file, position}
+}
+
+type staticCandidate struct {
+	file, function int
+}
+
+func staticCharacterFunctionSafe(ir Statement, source model.SourceFile, header model.StatementID) bool {
+	_, parameters, valid := pksyntax.SignatureHeader(strings.TrimSpace(source.StatementAt(header).Text))
+	if !valid || strings.TrimSpace(parameters) != "" {
+		return false
+	}
+	_, bounds, ok := ir.Model.FunctionSourceRange(source.Path, header)
+	if !ok {
+		return false
+	}
+	for _, line := range source.Lines[bounds.Start:bounds.End] {
+		if line.Ambiguous || line.ConditionalDepth != 0 {
+			return false
+		}
+		if !line.Analyze || line.Statement == 0 {
+			continue
+		}
+		st := source.StatementAt(line.Statement)
+		switch st.Command {
+		case "RETURN":
+			if strings.TrimSpace(st.Operands) != "" {
+				return false
+			}
+		case "SWAPCHARA", "DELCHARA":
+			parts := strings.Split(st.Operands, ",")
+			if st.Command == "SWAPCHARA" && len(parts) != 2 {
+				return false
+			}
+			for _, part := range parts {
+				if _, err := strconv.Atoi(strings.TrimSpace(part)); err != nil {
+					return false
+				}
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }

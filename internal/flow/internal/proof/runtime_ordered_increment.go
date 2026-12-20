@@ -32,7 +32,7 @@ type orderedIncrementCacheEntry struct {
 	verified       bool
 }
 
-func (v runtimeFactLineageVerifier) RuntimeFactOrderedIncrementTransition(index int, node flowcfg.Node, fact string) (result pklineage.RuntimeFactTransition, verified bool) {
+func (v runtimeFactLineageVerifier) RuntimeFactOrderedIncrementTransition(index int, node flowcfg.Node, fact string) (pklineage.RuntimeFactTransition, bool) {
 	if v.proof == nil || v.proof.CfgAuthority == nil || v.proof.FunctionShadowAuthority == nil ||
 		flowstate.ClassifyFactFamily(fact) != flowstate.FactScalar || strings.ContainsAny(fact, ":@$") {
 		return pklineage.RuntimeFactTransition{}, false
@@ -42,6 +42,10 @@ func (v runtimeFactLineageVerifier) RuntimeFactOrderedIncrementTransition(index 
 	if !strings.Contains(source, "++") && !strings.Contains(source, "--") || !strings.Contains(strings.ToUpper(source), strings.ToUpper(fact)) {
 		return pklineage.RuntimeFactTransition{}, false
 	}
+	return v.verifyOrderedIncrement(index, node, fact, ir, source)
+}
+
+func (v runtimeFactLineageVerifier) verifyOrderedIncrement(index int, node flowcfg.Node, fact string, ir flowir.Statement, source string) (result pklineage.RuntimeFactTransition, verified bool) {
 	state, reached := v.states.Reader(index)
 	if !reached {
 		return pklineage.RuntimeFactTransition{}, false

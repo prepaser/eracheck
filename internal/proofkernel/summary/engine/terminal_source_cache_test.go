@@ -55,6 +55,20 @@ func TestSourceAdmissionCacheIsolation(t *testing.T) {
 		t.Fatal("missing function parameters")
 	}
 	public.Parameters[0], public.ParameterTargets[0] = "USER_X", "USER_X"
+	callee, _, ok := CurrentCallee(authority, "USER_F")
+	if !ok || callee.Parameters[0] == "USER_X" {
+		t.Fatal("caller changed cached parameters")
+	}
+	callee.CFG.Nodes[0].Source = "tampered"
+	callee.SourceLines[0].Source = "tampered"
+	header, ok := CurrentCalleeHeader(authority, "USER_F")
+	if !ok || header.Source != "@USER_F(ARG)" || header.ReturnDirective != "#FUNCTION" || header.FunctionIdentity != public.CFG.FunctionIdentity {
+		t.Fatalf("wrong callee header: %+v", header)
+	}
+	again, ok := CurrentSourceFunction(authority, "USER_F")
+	if !ok || again.CFG.Nodes[0].Source == "tampered" || again.SourceLines[0].Source == "tampered" {
+		t.Fatal("public callee aliases the cache")
+	}
 	first, ok := SourceCallAdmissionSignature(authority, "USER_F")
 	if !ok || len(first.Kinds) != 1 {
 		t.Fatalf("initial signature = %#v, %v", first, ok)
@@ -65,6 +79,9 @@ func TestSourceAdmissionCacheIsolation(t *testing.T) {
 		t.Fatal("caller changed cached signature")
 	}
 	ctx.Release()
+	if _, ok := CurrentCalleeHeader(authority, "USER_F"); ok {
+		t.Fatal("released header remained usable")
+	}
 	if _, ok := SourceCallAdmissionSignature(authority, "USER_F"); ok {
 		t.Fatal("released signature remained usable")
 	}

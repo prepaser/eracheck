@@ -481,7 +481,7 @@ func PrepareTerminalFault(authority *graph.CFGAuthority, capability *SummaryCapa
 	if authority == nil || !authority.Valid() || capability == nil || !capability.ValidForRevision(revision) || !capability.MatchesName(target) {
 		return nil, false
 	}
-	function, current, ok := CurrentCallee(authority, target)
+	function, current, ok := borrowedCallee(authority, target)
 	if !ok || !current.Matches(revision) || !capability.ValidForSource(function) || function.ReturnDirective != "#FUNCTION" && function.ReturnDirective != "" {
 		return nil, false
 	}

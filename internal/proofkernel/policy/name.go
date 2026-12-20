@@ -280,44 +280,29 @@ func KeyWithPolicy(input string, p NamePolicy, namespace NameNamespace) string {
 
 func (p NamePolicy) Revision() string {
 	p = p.Effective()
-	if !p.OrdinalIgnoreCase && !p.CommonFold && !p.CultureSensitive {
-		if p.Variables <= NameMatchExact && p.Functions <= NameMatchExact && p.Labels <= NameMatchExact {
-			return knownNamePolicyRevisions[int(p.Variables)*9+int(p.Functions)*3+int(p.Labels)]
-		}
-		return namePolicyRevisionFallbackWithCulture(p.Variables, p.Functions, p.Labels, p.CultureSensitive)
+	if p.Variables > NameMatchExact || p.Functions > NameMatchExact || p.Labels > NameMatchExact {
+		return p.computeRevision()
 	}
-	if p.CommonFold {
-		return namePolicyRevisionFallbackWithOptions(p.Variables, p.Functions, p.Labels, p.OrdinalIgnoreCase, p.CommonFold, p.CultureSensitive)
-	}
-	return namePolicyRevisionFallbackWithOrdinal(p.Variables, p.Functions, p.Labels, p.OrdinalIgnoreCase, p.CultureSensitive)
+	options := namePolicyBoolByte(p.OrdinalIgnoreCase) | namePolicyBoolByte(p.CommonFold)<<1 | namePolicyBoolByte(p.CultureSensitive)<<2
+	return knownNamePolicyRevisions[options][p.Variables][p.Functions][p.Labels]
 }
 
-func namePolicyRevisionFallback(variables, functions, labels NameMatch) string {
-	h := sha256.New()
-	h.Write([]byte{byte(variables), byte(functions), byte(labels)})
-	return hex.EncodeToString(h.Sum(nil))
-}
-func namePolicyRevisionFallbackWithOrdinal(variables, functions, labels NameMatch, ordinal, culture bool) string {
-	h := sha256.New()
-	h.Write([]byte{byte(variables), byte(functions), byte(labels), namePolicyBoolByte(ordinal), namePolicyBoolByte(culture)})
-	return hex.EncodeToString(h.Sum(nil))
-}
-func namePolicyRevisionFallbackWithCulture(variables, functions, labels NameMatch, culture bool) string {
-	if !culture {
-		return namePolicyRevisionFallback(variables, functions, labels)
+func (p NamePolicy) computeRevision() string {
+	// Preserve the original variable-length encoding used by source revisions.
+	data := []byte{byte(p.Variables), byte(p.Functions), byte(p.Labels)}
+	switch {
+	case p.CommonFold:
+		data = append(data, namePolicyBoolByte(p.OrdinalIgnoreCase), 1)
+		if p.CultureSensitive {
+			data = append(data, 1)
+		}
+	case p.OrdinalIgnoreCase || p.CultureSensitive:
+		data = append(data, namePolicyBoolByte(p.OrdinalIgnoreCase), namePolicyBoolByte(p.CultureSensitive))
 	}
-	h := sha256.New()
-	h.Write([]byte{byte(variables), byte(functions), byte(labels), namePolicyBoolByte(culture)})
-	return hex.EncodeToString(h.Sum(nil))
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:])
 }
-func namePolicyRevisionFallbackWithOptions(variables, functions, labels NameMatch, ordinal, common, culture bool) string {
-	h := sha256.New()
-	h.Write([]byte{byte(variables), byte(functions), byte(labels), namePolicyBoolByte(ordinal), namePolicyBoolByte(common)})
-	if culture {
-		h.Write([]byte{namePolicyBoolByte(culture)})
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
+
 func namePolicyBoolByte(input bool) byte {
 	if input {
 		return 1
@@ -327,13 +312,15 @@ func namePolicyBoolByte(input bool) byte {
 
 var knownNamePolicyRevisions = makeKnownNamePolicyRevisions()
 
-func makeKnownNamePolicyRevisions() [27]string {
-	var revisions [27]string
-	for variables := NameMatchUnknown; variables <= NameMatchExact; variables++ {
-		for functions := NameMatchUnknown; functions <= NameMatchExact; functions++ {
-			for labels := NameMatchUnknown; labels <= NameMatchExact; labels++ {
-				index := int(variables)*9 + int(functions)*3 + int(labels)
-				revisions[index] = namePolicyRevisionFallback(variables, functions, labels)
+func makeKnownNamePolicyRevisions() [8][3][3][3]string {
+	var revisions [8][3][3][3]string
+	for options := range revisions {
+		p := NamePolicy{OrdinalIgnoreCase: options&1 != 0, CommonFold: options&2 != 0, CultureSensitive: options&4 != 0}
+		for p.Variables = NameMatchUnknown; p.Variables <= NameMatchExact; p.Variables++ {
+			for p.Functions = NameMatchUnknown; p.Functions <= NameMatchExact; p.Functions++ {
+				for p.Labels = NameMatchUnknown; p.Labels <= NameMatchExact; p.Labels++ {
+					revisions[options][p.Variables][p.Functions][p.Labels] = p.computeRevision()
+				}
 			}
 		}
 	}

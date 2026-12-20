@@ -23,8 +23,8 @@ func TypedRejectedNestedCall(w CallSiteWitness) bool {
 	if !ok || caller.statements[w.StatementID] != strings.TrimSpace(w.Statement) {
 		return false
 	}
-	callee, _, ok := engine.CurrentCallee(w.Authority, w.Target)
-	if !ok || callee.ReturnDirective != "#FUNCTION" && callee.ReturnDirective != "#FUNCTIONS" {
+	header, ok := engine.CurrentCalleeHeader(w.Authority, w.Target)
+	if !ok || header.ReturnDirective != "#FUNCTION" && header.ReturnDirective != "#FUNCTIONS" {
 		return false
 	}
 	left, right, operator, ok := syntax.AssignmentParts(w.Statement, w.SyntaxPolicy)
@@ -67,7 +67,7 @@ func TypedRejectedNestedCall(w CallSiteWitness) bool {
 				if known && !shadow.Shadows(wrapper, w.NamePolicy) && nested.Kind() == syntax.Call &&
 					int(nested.Node().Count) == len(w.Actuals) && w.NamePolicy.Equal(policy.NameFunctions, nested.Symbol(), w.Target) {
 					argument, other := "integer", "string"
-					if callee.ReturnDirective == "#FUNCTIONS" {
+					if header.ReturnDirective == "#FUNCTIONS" {
 						argument, other = other, argument
 					}
 					variants := contracts.ApplicableVerifierContracts(wrapper, contracts.VerifierMethodKind, w.Profile, 1, []string{argument})

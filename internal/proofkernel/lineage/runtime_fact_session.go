@@ -43,6 +43,22 @@ func (s *RuntimeFactLineageSession) Verify(w RuntimeFactLineageWitness) bool {
 	return verifyRuntimeFactLineage(w, false, s).Verified
 }
 
+// VerifyBoundEntry queries only the session's private snapshot. Call Verify
+// to supply new evidence or to retry a failed entry with refined edges.
+func (s *RuntimeFactLineageSession) VerifyBoundEntry(node int, value Value, authority *CFGAuthority) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.verifier == nil || value != s.value || authority != s.authority {
+		return false
+	}
+	cfg := s.verifier.certificate()
+	if !s.validAuthorities(cfg) {
+		return false
+	}
+	ok, _ := s.verifier.entry(node, value)
+	return ok && s.validAuthorities(cfg)
+}
+
 func (s *RuntimeFactLineageSession) matches(w RuntimeFactLineageWitness) bool {
 	if s.verifier == nil || w.CFG.Authority == nil || w.CFG.Authority != s.authority ||
 		!w.CFG.Authority.Valid() || w.Node < 0 || w.Node >= len(s.sources) ||
@@ -56,16 +72,15 @@ func (s *RuntimeFactLineageSession) matches(w RuntimeFactLineageWitness) bool {
 			return false
 		}
 	}
-	if !reflect.DeepEqual(*w.CFG.Authority, s.authoritySnapshot) ||
-		!reflect.DeepEqual(*w.CFG.Authority.FunctionAvailability(), s.availability) ||
-		!runtimeCFGSourceMatches(w.CFG) || !reflect.DeepEqual(w.Transitions, s.transitions) {
+	if !runtimeCFGSourceMatches(w.CFG) || !reflect.DeepEqual(w.Transitions, s.transitions) {
 		return false
 	}
 	return s.validAuthorities(w.CFG)
 }
 
 func (s *RuntimeFactLineageSession) validAuthorities(cfg CFGCertificate) bool {
-	if cfg.Authority == nil || !cfg.Authority.Valid() {
+	if !cfg.Authority.Valid() || !reflect.DeepEqual(*cfg.Authority, s.authoritySnapshot) ||
+		!reflect.DeepEqual(*cfg.Authority.FunctionAvailability(), s.availability) {
 		return false
 	}
 	for _, shadow := range s.shadows {
@@ -89,6 +104,7 @@ func (s *RuntimeFactLineageSession) remember(w RuntimeFactLineageWitness, verifi
 	var shadows []*proofsource.FunctionShadowAuthority
 	for i, original := range w.Transitions {
 		if original.Call != nil || original.PreserveCall != nil || original.PreserveMutation != nil || original.CharacterDataPreservation != nil ||
+			original.Witness.SourceValue != nil || original.Witness.SourceConstant != nil || original.Witness.SystemSlot != nil ||
 			original.Witness.Selector != nil || original.Witness.CharacterDataElement != nil || original.Witness.NestedIncrement != nil ||
 			len(original.Witness.IDs) != 0 || len(original.Witness.Catalog.Sources) != 0 || len(original.Witness.Catalog.CFLAGAliases) != 0 ||
 			original.Witness.Kind != 0 && original.Witness.Kind != RuntimeFactDirectAssignment ||
@@ -102,7 +118,9 @@ func (s *RuntimeFactLineageSession) remember(w RuntimeFactLineageWitness, verifi
 		transition.Witness.Catalog.CFLAGAliases = slices.Clone(original.Witness.Catalog.CFLAGAliases)
 		if statement := original.PreserveStatement; statement != nil {
 			if statement.Selector != nil || len(statement.Calls) != 0 || len(statement.StringFacts) != 0 ||
-				len(statement.BreakSelectors) != 0 || statement.outputCFG != nil {
+				len(statement.BreakSelectors) != 0 || statement.outputCFG != nil || statement.TerminalOutputDivisor != nil ||
+				statement.AbsentOptionalFormProof != nil || statement.AbsentOptionalSlots != nil ||
+				statement.Authority != nil && statement.Authority != authority {
 				return
 			}
 			copy := *statement

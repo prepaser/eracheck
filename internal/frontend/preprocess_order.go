@@ -122,12 +122,17 @@ func plainRenamePrint(line string, policy model.SyntaxPolicy) bool {
 	return true
 }
 
-func applyAgreedRenameHeaders(request Request, source, text string, macros, unknown map[string]string) string {
+func applyAgreedRenameHeaders(request Request, source, text string, macros map[string]string, unknownMacros map[string]bool) string {
 	if !request.renameAmbiguous || len(request.renameAlternatives) < 2 || !strings.Contains(source, "[[") ||
 		syntaxPolicyUncertain(request) || syntaxCasePolicyUncertain(request) {
 		return text
 	}
 	policy := requestSyntaxPolicy(request)
+	var unknown map[string]string
+	if len(unknownMacros) != 0 {
+		preprocessor := sourcePreprocessor{macros: macros, unknownMacros: unknownMacros, request: request}
+		unknown = preprocessor.uncertainMacroMarkers(policy)
+	}
 	original, current := model.NewLineCursor(source), model.NewLineCursor(text)
 	var out strings.Builder
 	out.Grow(len(text))
@@ -535,12 +540,7 @@ func preprocessProjectWithSuppressions(project model.Project, request Request, c
 			if len(macros) == 0 && len(unknownMacros) == 0 && strings.EqualFold(filepath.Ext(source.Path), ".erb") {
 				text = applyRenamePredecessor(request, source.Text, text)
 			}
-			var unknown map[string]string
-			if len(unknownMacros) != 0 {
-				preprocessor := sourcePreprocessor{macros: macros, unknownMacros: unknownMacros, request: request}
-				unknown = preprocessor.uncertainMacroMarkers(requestSyntaxPolicy(request))
-			}
-			text = applyAgreedRenameHeaders(request, source.Text, text, macros, unknown)
+			text = applyAgreedRenameHeaders(request, source.Text, text, macros, unknownMacros)
 		}
 		preprocessSourceFile := *source
 		if headerAmbiguous {

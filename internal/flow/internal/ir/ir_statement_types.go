@@ -76,6 +76,7 @@ type ModelStatementView struct {
 	stringArrayRangesValid     []bool
 	staticCharacterCalls       *sync.Map
 	staticPrivateNames         *sync.Map
+	staticCandidates           *staticFunctionIndex
 	Paths                      []string                                            `json:"-"`
 	Sources                    []model.SourceFile                                  `json:"-"`
 	SourceByPath               map[string]int                                      `json:"-"`

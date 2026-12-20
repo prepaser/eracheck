@@ -549,6 +549,10 @@ func (v runtimeFactLineageVerifier) RuntimeFactPreviousValue(
 }
 
 func (v runtimeFactLineageVerifier) VerifyIncomingOrigin(at int, name string, value flowvalue.Value) bool {
+	cache := v.stableFactCache(name)
+	if cache != nil && cache.bound && cache.session.VerifyBoundEntry(at, flowcertificate.KernelProofValue(value), v.proof.CfgAuthority) {
+		return true
+	}
 	witness, ok := v.RuntimeFactLineageWitness(at, name, value)
 	if !ok {
 		return false
@@ -556,7 +560,10 @@ func (v runtimeFactLineageVerifier) VerifyIncomingOrigin(at int, name string, va
 	if v.lineage == nil || v.withoutStringFacts || len(v.breakSelectorGuard) != 0 {
 		return pklineage.VerifyRuntimeFactLineage(witness)
 	}
-	return v.lineage.fact(name).session.Verify(witness)
+	current := v.lineage.fact(name)
+	// Character writes and nested proofs can build different transitions for each use.
+	current.bound = current == cache && flowstate.ClassifyFactFamily(name) == flowstate.FactScalar && len(v.lineage.characterWrites) == 0
+	return current.session.Verify(witness)
 }
 
 func (v runtimeFactLineageVerifier) DiagnoseIncomingOrigin(

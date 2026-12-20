@@ -78,7 +78,7 @@ func formChoiceArguments(authority *graph.CFGAuthority, caller engine.SummaryFun
 		}
 	}
 	for _, target := range targets {
-		function, _, known := engine.CurrentCallee(authority, target)
+		header, known := engine.CurrentCalleeHeader(authority, target)
 		signature, admitted := engine.SourceCallAdmissionSignature(authority, target)
 		if !known || !admitted || signature.Method || len(parts) > len(signature.Kinds) {
 			return nil, false
@@ -93,7 +93,7 @@ func formChoiceArguments(authority *graph.CFGAuthority, caller engine.SummaryFun
 				}
 				continue
 			}
-			if !signature.Optional[i] || !formChoiceDefaultSafe(function.Header, i, kind, names, tokens) {
+			if !signature.Optional[i] || !formChoiceDefaultSafe(header.Source, i, kind, names, tokens) {
 				return nil, false
 			}
 		}

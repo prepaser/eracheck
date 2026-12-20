@@ -275,12 +275,12 @@ func staticExpressionCallsCannotReenter(authority *CFGAuthority, target, owner s
 	if visited[name] {
 		return true
 	}
-	function, _, ok := engine.CurrentCallee(authority, name)
+	header, ok := engine.CurrentCalleeHeader(authority, name)
 	if !ok {
 		return false
 	}
 	view, ok := sourceFunctionView(authority, name)
-	if !ok || !view.complete || function.CFG.FunctionIdentity != view.function.CFG.FunctionIdentity {
+	if !ok || !view.complete || header.FunctionIdentity != view.function.CFG.FunctionIdentity {
 		return false
 	}
 	visited[name] = true
@@ -318,7 +318,7 @@ func staticExpressionCallsCannotReenter(authority *CFGAuthority, target, owner s
 		ref, ok := syntax.Parse(syntax.NewArena(), source, policy, syntaxPolicy)
 		return ok && check(ref)
 	}
-	for _, line := range function.SourceLines {
+	for _, line := range view.function.SourceLines {
 		if line.Ambiguous {
 			return false
 		}

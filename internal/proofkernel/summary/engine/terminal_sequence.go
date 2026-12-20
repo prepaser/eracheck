@@ -48,7 +48,7 @@ type methodCacheEntry struct {
 }
 
 func callMethod(authority *graph.CFGAuthority, target string, actuals []Value, globals map[string]int, evaluation *methodEvaluation) (result MethodResult) {
-	function, _, ok := CurrentCallee(authority, target)
+	function, _, ok := borrowedCallee(authority, target)
 	if !ok || function.ReturnDirective != "#FUNCTION" && function.ReturnDirective != "#FUNCTIONS" || len(actuals) > len(function.Parameters) {
 		return MethodResult{}
 	}
