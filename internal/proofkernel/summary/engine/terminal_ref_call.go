@@ -153,7 +153,7 @@ func RefCallForSource(authority *graph.CFGAuthority, callerName, source string, 
 	if !ok {
 		return TerminalOutcome{}, value.Unknown(), nil
 	}
-	parts, ok := parseCallSiteActualPartsWithPolicy(actualSource)
+	parts, ok := CallSiteActualParts(actualSource, policies)
 	if !ok {
 		return TerminalOutcome{}, value.Unknown(), nil
 	}

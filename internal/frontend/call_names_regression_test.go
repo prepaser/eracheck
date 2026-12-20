@@ -2,6 +2,8 @@ package frontend
 
 import (
 	"testing"
+
+	"github.com/prepaser/eracheck/internal/model"
 )
 
 func TestCallArgumentsKeepNonSyntaxWhitespaceActuals(t *testing.T) {
@@ -19,7 +21,7 @@ func TestCallArgumentsKeepNonSyntaxWhitespaceActuals(t *testing.T) {
 		t.Fatalf("arguments = %#v", arguments)
 	}
 
-	call, ok := parseExpressionCall("F(\u00a0)", 0, "F", 1)
+	call, ok := parseExpressionCall("F(\u00a0)", 0, "F", 1, model.DefaultSyntaxPolicy())
 	if !ok || len(call.arguments) != 1 {
 		t.Fatalf("expression call = %#v, ok = %v", call, ok)
 	}

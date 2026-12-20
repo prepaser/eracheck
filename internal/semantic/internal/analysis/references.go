@@ -104,18 +104,14 @@ func Key(value string) string {
 	return strings.ToUpper(model.TrimSyntaxSpace(value, model.DefaultSyntaxPolicy()))
 }
 
-func (a *projectAnalyzer) reference(source model.SourceFile, record model.StatementRecord, statement model.Statement, at model.Location) {
-	if statement.Command == "FUNC" || isFormCall(statement.Command) || isFormJump(statement.Command) {
-		a.formReference(source.IR, record, statement.Command, at)
-		return
+func (a *projectAnalyzer) staticReference(reader model.IRReader, detail model.StatementDetail, statement model.Statement, at model.Location) {
+	if model.IsStaticCall(statement.Command) {
+		a.addCallReference(reader, model.CallReference{
+			At: at, Owner: a.function, Op: statement.Command, Target: statement.Target, Operands: detail.CallArguments,
+			Optional: strings.HasPrefix(statement.Command, "TRY"), TargetExpression: strings.HasSuffix(statement.Command, "F"),
+		})
 	}
-	if isStaticCall(statement.Command) {
-		a.staticCallReference(source.IR, record, statement, at)
-	}
-	if isStaticJump(statement.Command) {
-		if statement.Target == "" {
-			return
-		}
+	if model.IsStaticLocalJump(statement.Command) {
 		a.result.Jumps = append(a.result.Jumps, model.JumpReference{
 			At: at, Function: a.function, Target: statement.Target,
 			Optional: strings.HasPrefix(statement.Command, "TRY"),
@@ -124,39 +120,17 @@ func (a *projectAnalyzer) reference(source model.SourceFile, record model.Statem
 	}
 }
 
-func (a *projectAnalyzer) staticCallReference(reader model.IRReader, record model.StatementRecord, statement model.Statement, at model.Location) {
-	if model.TrimSyntaxSpace(statement.Target, model.DefaultSyntaxPolicy()) == "" {
-		return
+func (a *projectAnalyzer) addCallReference(reader model.IRReader, call model.CallReference) {
+	operands := reader.Operands(call.Operands)
+	call.ArgumentCount = len(operands)
+	call.Arguments = make([]model.Argument, len(operands))
+	for i, operand := range operands {
+		call.Arguments[i] = a.argument(reader.Text(operand.Text))
 	}
-	var arguments []string
-	operands := model.OperandRange{}
-	if detail, ok := reader.StatementDetail(record.Detail); ok {
-		operands = detail.CallArguments
-		if operands.Count > 0 {
-			for _, operand := range reader.Operands(operands) {
-				arguments = append(arguments, reader.Text(operand.Text))
-			}
-		}
-	}
-	if operands.Count == 0 {
-		arguments = callArguments(statement.Target, statement.Operands)
-	}
-	typed := make([]model.Argument, len(arguments))
-	for i, source := range arguments {
-		typed[i] = a.argument(source)
-	}
-	a.result.Calls = append(a.result.Calls, model.CallReference{
-		At: at, Owner: a.function, Op: statement.Command, Target: statement.Target,
-		Operands: operands, ArgumentCount: len(arguments), Arguments: typed, Optional: strings.HasPrefix(statement.Command, "TRY"),
-		TargetExpression: strings.HasSuffix(statement.Command, "F"),
-	})
+	a.result.Calls = append(a.result.Calls, call)
 }
 
-func (a *projectAnalyzer) formReference(reader model.IRReader, record model.StatementRecord, command string, at model.Location) {
-	target, ok := statementFormTarget(reader, record)
-	if !ok || !target.Complete || target.Ambiguous {
-		return
-	}
+func (a *projectAnalyzer) formReference(reader model.IRReader, record model.StatementRecord, command string, target model.FormTargetRecord, at model.Location) {
 	for _, part := range reader.FormParts(target.Parts) {
 		if part.Expression == 0 {
 			continue
@@ -195,14 +169,8 @@ func (a *projectAnalyzer) formReference(reader model.IRReader, record model.Stat
 			return
 		}
 	}
-	operands := reader.Operands(target.Arguments)
-	arguments := make([]model.Argument, len(operands))
-	for i, operand := range operands {
-		arguments[i] = a.argument(reader.Text(operand.Text))
-	}
-	a.result.Calls = append(a.result.Calls, model.CallReference{
-		At: at, Owner: a.function, Op: command, Target: name,
-		Operands: target.Arguments, ArgumentCount: len(arguments), Arguments: arguments,
+	a.addCallReference(reader, model.CallReference{
+		At: at, Owner: a.function, Op: command, Target: name, Operands: target.Arguments,
 		Optional: target.Optional, TargetExpression: target.Operation == model.FormOperationCallF,
 	})
 }

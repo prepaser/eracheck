@@ -366,7 +366,7 @@ func sourceNonReturningWithAvailability(node graph.Node, targets map[string]bool
 	returningTarget := ""
 	switch node.Command {
 	case "TRYCALL", "TRYCALLF", "TRYCCALL", "TRYCCALLF", "TRYCALLFORM", "TRYCALLFORMF", "TRYCCALLFORM", "TRYCCALLFORMF":
-		if target, ok := sourceExactOptionalCallTargetWithPolicy(node, policy, profile); ok && targets[target] {
+		if target, ok := sourceExactOptionalCallTargetWithPolicy(node, policy, syntax, profile); ok && targets[target] {
 			present, known := functionAvailabilityFor(target, available, authority, policy, syntax)
 			if known && present {
 				return true
@@ -374,7 +374,7 @@ func sourceNonReturningWithAvailability(node graph.Node, targets map[string]bool
 		}
 		return false
 	case "CALL", "CALLF", "CALLFORM", "CALLFORMF":
-		if target, ok := sourceExactMandatoryCallTargetWithPolicy(node, policy, profile); ok {
+		if target, ok := sourceExactMandatoryCallTargetWithPolicy(node, policy, syntax, profile); ok {
 			if targets[target] {
 				return true
 			}
@@ -565,13 +565,9 @@ func sourceNodeCommand(node graph.Node, policy policy2.NamePolicy, syntax policy
 	return graph.AuthenticateNodeWithSyntax(node, policy, syntax, profile).Command
 }
 
-func sourceExactOptionalCallTargetWithPolicy(node graph.Node, policy policy2.NamePolicy, profiles ...value2.EngineProfile) (string, bool) {
+func sourceExactOptionalCallTargetWithPolicy(node graph.Node, policy policy2.NamePolicy, syntax policy2.SyntaxPolicy, profile value2.EngineProfile) (string, bool) {
 	execution := contracts.ExecutionFor(node.Command)
 	if execution.OptionalCall && execution.TargetExpression {
-		profile := value2.EngineCommon
-		if len(profiles) > 0 {
-			profile = profiles[0]
-		}
 		if _, available := verifierCommandContract(node.Command, profile, 1); !available {
 			return "", false
 		}
@@ -591,7 +587,7 @@ func sourceExactOptionalCallTargetWithPolicy(node graph.Node, policy policy2.Nam
 	default:
 		return "", false
 	}
-	return sourceExactMandatoryCallTargetWithPolicy(mandatory, policy, profiles...)
+	return sourceExactMandatoryCallTargetWithPolicy(mandatory, policy, syntax, profile)
 }
 
 func summaryNonReturningCallStates(targets map[string]bool) map[string]summaryState {
@@ -602,17 +598,13 @@ func summaryNonReturningCallStates(targets map[string]bool) map[string]summarySt
 	return states
 }
 
-func sourceExactMandatoryCallTargetWithPolicy(node graph.Node, policy policy2.NamePolicy, profiles ...value2.EngineProfile) (string, bool) {
-	profile := value2.EngineCommon
-	if len(profiles) > 0 {
-		profile = profiles[0]
-	}
+func sourceExactMandatoryCallTargetWithPolicy(node graph.Node, policy policy2.NamePolicy, syntax policy2.SyntaxPolicy, profile value2.EngineProfile) (string, bool) {
 	if node.Command == "CALL" || node.Command == "CALLF" {
 		target, actualSource, ok := sourceCallTargetAndActualWithPolicy(node.Operand(), policy)
 		if !ok {
 			return "", false
 		}
-		_, ok = parseCallSiteActuals(actualSource)
+		_, ok = CallSiteActualParts(actualSource, syntax)
 		return target, ok
 	}
 	if node.Command != "CALLFORM" && node.Command != "CALLFORMF" {
@@ -633,7 +625,7 @@ func sourceExactMandatoryCallTargetWithPolicy(node graph.Node, policy policy2.Na
 	if name == "" {
 		return "", false
 	}
-	_, ok := parseCallSiteActuals(node.Operand()[len(name):])
+	_, ok := CallSiteActualParts(node.Operand()[len(name):], syntax)
 	return node.Target, ok
 }
 

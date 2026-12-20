@@ -199,7 +199,7 @@ func verifyGlobalFormalCall(w RuntimeFactCallWitness, fact string) bool {
 	if callTarget == "" || len(trimmed) < len(callTarget) {
 		return false
 	}
-	parts, ok := parseCallSiteActualPartsWithPolicy(trimmed[len(callTarget):])
+	parts, ok := engine.CallSiteActualParts(trimmed[len(callTarget):], site.SyntaxPolicy)
 	state, valid := capability.StateSnapshot()
 	if !ok || !valid || len(parts) != len(state.Parameters) || w.Parameter < 0 || w.Parameter >= len(parts) {
 		return false

@@ -9,18 +9,34 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-func TestSplitTopLevelTreatsFullWidthWhitespaceAsModuloWhitespace(t *testing.T) {
-	source := `@"{VALUE　%　60}", 1`
-	parts := splitTopLevel(source)
-	if len(parts) != 2 || parts[0] != `@"{VALUE　%　60}"` || parts[1] != " 1" {
-		t.Fatalf("parts = %#v", parts)
+func TestCallReferencesPreserveArgumentSlots(t *testing.T) {
+	root := t.TempDir()
+	body := "TARGET,," + `@"{VALUE　%　60}",@"%TOSTR(N%2)%",` + "\u00a0,"
+	source := "@MAIN\nCALL " + body + "\nCALLFORM " + body + "\nCALL TARGET[1]()\nCALLFORM TARGET[1]()\n"
+	if err := os.WriteFile(filepath.Join(root, semanticTestFile), []byte("\ufeff"+source), 0o600); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestSplitTopLevelKeepsCompactModuloInsideFormattedArgument(t *testing.T) {
-	parts := splitTopLevel(`@"%TOSTR(N%2)%", N`)
-	if len(parts) != 2 || parts[0] != `@"%TOSTR(N%2)%"` || parts[1] != " N" {
-		t.Fatalf("parts = %#v", parts)
+	loaded, err := frontend.Analyze(frontend.Request{Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := Analyze(loaded.Project, model.Config{}).Calls
+	if len(calls) != 4 {
+		t.Fatalf(testCalls, calls)
+	}
+	for i, call := range calls {
+		want := []string{"", `@"{VALUE　%　60}"`, `@"%TOSTR(N%2)%"`, "\u00a0"}
+		if i >= 2 {
+			want = nil
+		}
+		if call.ArgumentCount != len(want) || len(call.Arguments) != len(want) {
+			t.Fatalf("line %d: arguments = %#v", call.At.Line, call.Arguments)
+		}
+		for j, arg := range call.Arguments {
+			if arg.Source != want[j] {
+				t.Fatalf("line %d argument %d = %q, want %q", call.At.Line, j, arg.Source, want[j])
+			}
+		}
 	}
 }
 

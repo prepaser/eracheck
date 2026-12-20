@@ -25,35 +25,12 @@ func callSiteExpressionPolicy(names NamePolicy) NamePolicy {
 	return names
 }
 
-func parseCallSiteActualPartsWithPolicy(source string) ([]string, bool) {
-	source = strings.TrimSpace(source)
-	if source == "" {
-		return nil, true
-	}
-	switch source[0] {
-	case '(':
-		end, ok := runtimeMutationClosingParen(source, 0)
-		if !ok || strings.TrimSpace(source[end+1:]) != "" {
-			return nil, false
-		}
-		source = source[1:end]
-	case ',':
-		source = source[1:]
-	default:
-		return nil, false
-	}
-	if strings.TrimSpace(source) == "" {
-		return nil, true
-	}
-	return summarySourceOperandParts(source), true
-}
-
 func parseCallSiteActuals(source string) ([]CallSiteActual, bool) {
 	return parseCallSiteActualsWithPolicy(source, NamePolicy{})
 }
 
 func parseCallSiteActualsWithPolicy(source string, names NamePolicy) ([]CallSiteActual, bool) {
-	parts, ok := parseCallSiteActualPartsWithPolicy(source)
+	parts, ok := engine.CallSiteActualParts(source, SyntaxPolicy{})
 	if !ok {
 		return nil, false
 	}

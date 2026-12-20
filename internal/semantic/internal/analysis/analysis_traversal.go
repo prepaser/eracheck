@@ -188,8 +188,8 @@ func (a *projectAnalyzer) commandStatement(source model.SourceFile, statementID 
 	a.result.Candidates = append(a.result.Candidates, commandChecker.Context(commandInput,
 		statement.Command == "ADDDEFCHARA" && a.current != nil && a.invalidSystemTitleContext(a.current.Name),
 	)...)
-	failedConstruction := false
-	if target, ok := statementFormTarget(source.IR, record); ok && target.Complete {
+	if target, ok := source.IR.FormTarget(detail.FormTarget); ok && target.Operation != model.FormOperationNone {
+		failedConstruction := false
 		for _, result := range a.result.RuntimeChecks[runtimeChecks:] {
 			if !result.OnConstruction || result.Suppressed || result.Candidate.Code != "ERA146" {
 				continue
@@ -202,9 +202,11 @@ func (a *projectAnalyzer) commandStatement(source model.SourceFile, statementID 
 				}
 			}
 		}
-	}
-	if !failedConstruction {
-		a.reference(source, record, statement, at)
+		if !failedConstruction && target.Complete && !target.Ambiguous {
+			a.formReference(source.IR, record, statement.Command, target, at)
+		}
+	} else if statement.Target != "" {
+		a.staticReference(source.IR, detail, statement, at)
 	}
 	a.recordDefaultCharacterEffect(statementID, statement, candidateStart)
 }

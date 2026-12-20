@@ -27,7 +27,7 @@ func GlobalIncrementCallCompletes(site CallSiteWitness, capability *SummaryCapab
 	if target == "" || !strings.HasPrefix(rest, target) {
 		return false
 	}
-	actuals, ok := parseCallSiteActualPartsWithPolicy(rest[len(target):])
+	actuals, ok := engine.CallSiteActualParts(rest[len(target):], site.SyntaxPolicy)
 	if !ok || len(actuals) != 1 || !withSourceExpressionNamePolicy(actuals[0], site.NamePolicy, site.SyntaxPolicy, func(expression summaryExprRef) bool {
 		if expression.node().kind != sourceUnary {
 			return false
@@ -54,7 +54,7 @@ func GlobalIncrementCallPostMutating(site CallSiteWitness, capability *SummaryCa
 	_, operands := sourceCommandWithPolicy(site.Source, site.SyntaxPolicy)
 	target := sourceTargetWithPolicy(operands, site.NamePolicy)
 	rest := strings.TrimLeft(operands, " \t,:")
-	actuals, ok := parseCallSiteActualPartsWithPolicy(rest[len(target):])
+	actuals, ok := engine.CallSiteActualParts(rest[len(target):], site.SyntaxPolicy)
 	if !ok || len(actuals) != 1 || !withSourceExpressionNamePolicy(actuals[0], site.NamePolicy, site.SyntaxPolicy, func(expression summaryExprRef) bool {
 		name := expression.child(expression.node().left)
 		if site.NamePolicy.Equal(NameVariables, name.symbol(), fact) {
@@ -282,7 +282,7 @@ func globalIncrementArguments(site CallSiteWitness, current engine.SummaryFuncti
 	if target == "" || !strings.HasPrefix(rest, target) {
 		return false
 	}
-	parts, ok := parseCallSiteActualPartsWithPolicy(rest[len(target):])
+	parts, ok := engine.CallSiteActualParts(rest[len(target):], site.SyntaxPolicy)
 	if !ok || len(parts) != len(site.Actuals) {
 		return false
 	}

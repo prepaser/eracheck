@@ -1,47 +1,11 @@
 package analysis
 
 import (
-	"strings"
-
 	"github.com/prepaser/eracheck/internal/model"
 	"github.com/prepaser/eracheck/internal/proofkernel/form"
 	"github.com/prepaser/eracheck/internal/proofkernel/value"
 	"github.com/prepaser/eracheck/internal/proofpolicy"
 )
-
-func isStaticCall(command string) bool {
-	return model.IsStaticCall(command)
-}
-
-func isFormCall(command string) bool {
-	return strings.Contains(command, "FORM") && isStaticCall(strings.Replace(command, "FORM", "", 1))
-}
-
-func isStaticJump(command string) bool {
-	switch command {
-	case "GOTO", "TRYGOTO", "TRYCGOTO":
-		return true
-	default:
-		return false
-	}
-}
-
-func isFormJump(command string) bool {
-	switch command {
-	case "GOTOFORM", "TRYGOTOFORM", "TRYCGOTOFORM":
-		return true
-	default:
-		return false
-	}
-}
-
-func statementFormTarget(reader model.IRReader, statement model.StatementRecord) (model.FormTargetRecord, bool) {
-	detail, ok := reader.StatementDetail(statement.Detail)
-	if !ok {
-		return model.FormTargetRecord{}, false
-	}
-	return reader.FormTarget(detail.FormTarget)
-}
 
 func (a *projectAnalyzer) resolveFormTarget(reader model.IRReader, record model.StatementRecord) (name, prefix string) {
 	source := reader.Text(record.Text.Slice(record.OperandStart, record.OperandLen))
@@ -79,17 +43,4 @@ func (a *projectAnalyzer) formVariable(name string) (value.Value, bool) {
 		return value.Constant(n), false
 	}
 	return value.Unknown(), false
-}
-
-func splitTopLevel(source string) []string {
-	var out []string
-	cursor := model.NewTopLevelCursor(source)
-	for {
-		value, _, _, ok := cursor.Next()
-		if !ok {
-			break
-		}
-		out = append(out, value)
-	}
-	return out
 }

@@ -513,7 +513,7 @@ func (p *TerminalFaultPlan) OutcomeForCall(inputs, actualFacts map[string]int, s
 	if !known {
 		return TerminalOutcome{}
 	}
-	parts, ok := parseCallSiteActualPartsWithPolicy(actualSource)
+	parts, ok := CallSiteActualParts(actualSource, p.function.SyntaxPolicy)
 	if !ok {
 		return TerminalOutcome{}
 	}

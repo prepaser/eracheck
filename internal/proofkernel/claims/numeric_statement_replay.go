@@ -27,7 +27,7 @@ func OrderedNumericStatementOperands(text string, syntaxPolicy policy.SyntaxPoli
 		if end <= 0 {
 			return "", nil, false
 		}
-		operands, ok := engine.CallSiteActualParts(strings.TrimLeft(trimmed[end:], " \t"))
+		operands, ok := engine.CallSiteActualParts(trimmed[end:], syntaxPolicy)
 		return "", operands, ok
 	case contracts.NumericForStart:
 		operands, ok := syntax.SplitTopLevel(raw)

@@ -578,7 +578,7 @@ func runtimeFactSourceFullWidthAllowed(source string, allow bool) bool {
 }
 
 func parseCallSiteActualsWithPolicy(source string, policy policy2.NamePolicy, syntaxPolicy policy2.SyntaxPolicy) ([]CallSiteActual, bool) {
-	parts, ok := engine.CallSiteActualParts(source)
+	parts, ok := engine.CallSiteActualParts(source, syntaxPolicy)
 	if !ok {
 		return nil, false
 	}
@@ -723,7 +723,7 @@ func VerifyReadOnlyCall(site CallSiteWitness) bool {
 	if !ok || strings.Contains(rest, `@"`) {
 		return false
 	}
-	parts, ok := engine.CallSiteActualParts(rest)
+	parts, ok := engine.CallSiteActualParts(rest, site.SyntaxPolicy)
 	if !ok {
 		return false
 	}

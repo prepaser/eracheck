@@ -306,7 +306,7 @@ func optionalTargetMissing(authority *CFGAuthority, target, command string, prof
 	if !signature.Method {
 		return true
 	}
-	actuals, parsed := engine.CallSiteActualParts(actualSource)
+	actuals, parsed := engine.CallSiteActualParts(actualSource, syntax)
 	if !parsed {
 		return false
 	}

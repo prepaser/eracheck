@@ -114,7 +114,7 @@ func StaticPrivateCallPost(site CallSiteWitness, capability *SummaryCapability, 
 	if target == "" || !strings.HasPrefix(rest, target) {
 		return Value{}, false
 	}
-	parts, ok := parseCallSiteActualPartsWithPolicy(rest[len(target):])
+	parts, ok := engine.CallSiteActualParts(rest[len(target):], site.SyntaxPolicy)
 	if !ok || len(parts) != 1 {
 		return Value{}, false
 	}

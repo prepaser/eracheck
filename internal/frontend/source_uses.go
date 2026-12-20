@@ -2,7 +2,6 @@ package frontend
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/model"
 	"github.com/prepaser/eracheck/internal/runtimelex"
@@ -223,12 +222,12 @@ func compactFormTarget(statement model.Statement, command string, forceAmbiguous
 	base := int(operandStart(statement))
 	fragments, rest, complete := runtimelex.ParseFormTarget(statement.Operands)
 	parts, ambiguous, structured := compactFormParts(fragments, base, text, builder, policy)
-	arguments := compactFormArguments(statement.Operands, rest, base, text, builder, policy)
+	_, arguments, valid := callSuffixSpans(statement.Operands[rest:], base+rest, policy)
 	hasArguments, hasSubname := formTargetSyntax(statement.Operands[rest:])
 	return builder.AddFormTarget(model.FormTargetRecord{
-		Parts: builder.AddFormParts(parts), Arguments: builder.AddOperandRange(arguments),
+		Parts: builder.AddFormParts(parts), Arguments: compactCallArguments(arguments, text, builder, policy),
 		Operation: operation, Optional: optional, HasArguments: hasArguments, HasSubname: hasSubname,
-		Complete: complete, Structured: structured, Ambiguous: forceAmbiguous || ambiguous || !complete,
+		Complete: complete, Structured: structured, Ambiguous: forceAmbiguous || ambiguous || !complete || !valid,
 	})
 }
 
@@ -322,75 +321,4 @@ func formOperation(command string) (model.FormOperation, bool) {
 	default:
 		return model.FormOperationNone, false
 	}
-}
-
-func compactFormArguments(source string, rest, base int, text model.TextRef, builder *model.IRBuilder, policy model.SyntaxPolicy) []model.OperandID {
-	if rest < len(source) && source[rest] == '[' {
-		close := matchingSourceDelimiter(source, rest, len(source), '[', ']')
-		if close < 0 {
-			return nil
-		}
-		rest = close + 1
-	}
-	for rest < len(source) {
-		r, size := utf8.DecodeRuneInString(source[rest:])
-		if !model.IsSyntaxSpaceWithPolicy(r, policy) && r != ',' {
-			break
-		}
-		rest += size
-	}
-	end := len(source)
-	if rest < end && source[rest] == '(' {
-		rest++
-		if end > rest && source[end-1] == ')' {
-			end--
-		}
-	}
-	if model.TrimSyntaxSpace(source[rest:end], policy) == "" {
-		return nil
-	}
-	cursor := model.NewTopLevelCursor(source[rest:end])
-	var operands []model.OperandID
-	for {
-		_, start, stop, ok := cursor.Next()
-		if !ok {
-			return operands
-		}
-		operands = append(operands, builder.AddOperandWithPolicy(builder.SliceText(text,
-			uint32(base+rest+start), uint32(stop-start)), policy))
-	}
-}
-
-func matchingSourceDelimiter(source string, start, end int, open, close byte) int {
-	depth := 0
-	quoted, escaped := false, false
-	for i := start; i < end; i++ {
-		if quoted {
-			if escaped {
-				escaped = false
-				continue
-			}
-			switch source[i] {
-			case '\\':
-				escaped = true
-			case '"':
-				quoted = false
-			}
-			continue
-		}
-		if source[i] == '"' {
-			quoted = true
-			continue
-		}
-		switch source[i] {
-		case open:
-			depth++
-		case close:
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
 }

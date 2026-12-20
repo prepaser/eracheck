@@ -565,12 +565,8 @@ func (p *sourcePreprocessor) checkSyntax(statement model.Statement, assignment m
 		invalid = true
 	}
 	if !quoteBroken && delimiterError == "" {
-		if staticCallSuffixInvalid(statement) {
-			p.add(at, "ERA159", "unexpected source after call argument list")
-			invalid = true
-		}
-		if formCallSuffixInvalid(statement, policy) {
-			p.add(at, "ERA159", "unexpected source after Form-call argument list")
+		if message := callSuffixError(statement, policy); message != "" {
+			p.add(at, "ERA159", message)
 			invalid = true
 		}
 	}

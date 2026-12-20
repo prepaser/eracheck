@@ -209,7 +209,7 @@ func summaryKnownMandatoryFormCall(op summaryOperation, function SummaryFunction
 	if !binding.Exact() || rawTarget == "" || !strings.HasPrefix(rest, rawTarget) {
 		return false
 	}
-	if _, ok := parseCallSiteActuals(rest[len(rawTarget):]); !ok {
+	if _, ok := CallSiteActualParts(rest[len(rawTarget):], function.SyntaxPolicy); !ok {
 		return false
 	}
 	target, known := function.NamePolicy.NormalizeLiteral(policy2.NameFunctions, binding.Target)

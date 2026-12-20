@@ -506,7 +506,7 @@ func sourceForCounterPrefixEscapes(source, counter string, syntaxes ...SyntaxPol
 	if target == "" {
 		return true
 	}
-	actuals, ok := sourceCallActuals(operands, target)
+	actuals, ok := sourceCallActuals(operands, target, syntax)
 	if !ok {
 		return true
 	}
@@ -997,7 +997,7 @@ func sourceForCounterRangeBodyStatement(statement ForRangeLineageStatement, coun
 		if target == "" || strings.ContainsAny(target, "=+-") || !sourceForCounterTarget(target, counter) {
 			return false
 		}
-		actuals, ok := sourceCallActuals(operands, target)
+		actuals, ok := sourceCallActuals(operands, target, statement.SyntaxPolicy)
 		if !ok || len(actuals) != 0 {
 			return false
 		}
@@ -1017,7 +1017,7 @@ func sourceForCounterRangeBodyPreservesFact(statement ForRangeLineageStatement, 
 		if !sourceForCounterTarget(target, fact) {
 			return false
 		}
-		actuals, ok := sourceCallActuals(operands, target)
+		actuals, ok := sourceCallActuals(operands, target, statement.SyntaxPolicy)
 		return ok && len(actuals) == 0 && !sourceContainsCounterMutation(statement.Source, fact)
 	}
 	if command == "CATCH" || command == "ENDCATCH" {
@@ -1037,7 +1037,7 @@ func sourceForCounterRangeBodyPreservesFact(statement ForRangeLineageStatement, 
 	if target == "" || strings.ContainsAny(target, "=+-") || !sourceForCounterTarget(target, fact) {
 		return false
 	}
-	actuals, ok := sourceCallActuals(operands, target)
+	actuals, ok := sourceCallActuals(operands, target, statement.SyntaxPolicy)
 	return ok && len(actuals) == 0 && !sourceContainsCounterMutation(statement.Source, fact)
 }
 
@@ -1090,12 +1090,12 @@ func sourceCounterIdentifier(source string) bool {
 	return true
 }
 
-func sourceCallActuals(operands, target string) ([]CallSiteActual, bool) {
+func sourceCallActuals(operands, target string, syntax SyntaxPolicy) ([]string, bool) {
 	operands = strings.TrimLeft(operands, " \t,:")
 	if !strings.HasPrefix(operands, target) {
 		return nil, false
 	}
-	return parseCallSiteActuals(operands[len(target):])
+	return engine.CallSiteActualParts(operands[len(target):], syntax)
 }
 
 func sourceContainsCounterMutation(source, counter string) bool {

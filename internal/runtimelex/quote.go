@@ -133,3 +133,27 @@ func (s *QuoteState) openNested() {
 }
 
 func (s QuoteState) InQuote() bool { return s.quoted }
+
+// ClosingDelimiter returns the matching byte offset for a delimiter at offset zero.
+func ClosingDelimiter(source string, open, close byte) int {
+	var quote QuoteState
+	depth := 0
+	for i := 0; i < len(source); i++ {
+		if quote.InQuote() {
+			quote.Consume(source, &i)
+			continue
+		}
+		switch source[i] {
+		case '"':
+			quote.Open(source, i)
+		case open:
+			depth++
+		case close:
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}

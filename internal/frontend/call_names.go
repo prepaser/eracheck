@@ -169,46 +169,25 @@ func topLevelOperandSpans(source string, base, limit int) []callArgumentSpan {
 	return spans
 }
 
-func staticCallArgumentSpans(statement model.Statement) []callArgumentSpan {
-	if !staticCallCommand(statement.Command) || statement.Target == "" {
+func staticCallSuffix(statement model.Statement, policy model.SyntaxPolicy) (string, int) {
+	if !model.IsStaticCall(statement.Command) || statement.Target == "" {
+		return "", 0
+	}
+	start, _ := syntaxTrimBounds(statement.Operands, 0, len(statement.Operands), policy)
+	end := start + len(statement.Target)
+	if end > len(statement.Operands) || !strings.EqualFold(statement.Operands[start:end], statement.Target) {
+		return "", 0
+	}
+	return statement.Operands[end:], int(operandStart(statement)) + end
+}
+
+func staticCallArgumentSpans(statement model.Statement, policy model.SyntaxPolicy) []callArgumentSpan {
+	source, base := staticCallSuffix(statement, policy)
+	if source == "" {
 		return nil
 	}
-	if _, arguments, ok := bracketCallSpans(statement, model.DefaultSyntaxPolicy()); ok {
-		return arguments
-	}
-	trimmed, base := trimCallTarget(statement)
-	if len(trimmed) < len(statement.Target) || !strings.EqualFold(trimmed[:len(statement.Target)], statement.Target) {
-		return nil
-	}
-	rest := trimmed[len(statement.Target):]
-	space := len(rest) - len(strings.TrimLeftFunc(rest, model.IsSyntaxSpace))
-	rest, base = rest[space:], base+len(statement.Target)+space
-	if rest == "" {
-		return nil
-	}
-	rest, base, ok := unwrapCallArguments(rest, base)
-	if !ok {
-		return nil
-	}
-	if model.TrimSyntaxSpace(rest, model.DefaultSyntaxPolicy()) == "" {
-		return nil
-	}
-	cursor := model.NewTopLevelCursor(rest)
-	var spans []callArgumentSpan
-	for {
-		_, start, end, ok := cursor.Next()
-		if !ok {
-			break
-		}
-		spans = append(spans, callArgumentSpan{base + start, base + end})
-	}
-	if len(spans) > 0 && strings.HasSuffix(model.TrimSyntaxSpace(rest, model.DefaultSyntaxPolicy()), ",") {
-		last := spans[len(spans)-1]
-		if model.TrimSyntaxSpace(statement.Text[last.start:last.end], model.DefaultSyntaxPolicy()) == "" {
-			spans = spans[:len(spans)-1]
-		}
-	}
-	return spans
+	_, arguments, _ := callSuffixSpans(source, base, policy)
+	return arguments
 }
 
 func bracketCallSpans(statement model.Statement, policy model.SyntaxPolicy) ([]callArgumentSpan, []callArgumentSpan, bool) {
@@ -221,96 +200,66 @@ func bracketCallSpans(statement model.Statement, policy model.SyntaxPolicy) ([]c
 		return nil, nil, false
 	}
 	parts, rest, complete := runtimelex.ParseFormTarget(statement.Operands)
-	for rest < len(statement.Operands) {
-		r, size := utf8.DecodeRuneInString(statement.Operands[rest:])
-		if !model.IsSyntaxSpaceWithPolicy(r, policy) {
-			break
-		}
-		rest += size
-	}
 	if !complete || len(parts) == 0 || rest >= len(statement.Operands) || statement.Operands[rest] != '[' {
 		return nil, nil, false
 	}
-	close := matchingSourceDelimiter(statement.Operands, rest, len(statement.Operands), '[', ']')
-	if close < 0 {
-		return nil, nil, false
-	}
-	base := int(operandStart(statement))
-	subnames := topLevelOperandSpans(statement.Operands[rest+1:close], base+rest+1, -1)
-	rest = close + 1
-	for rest < len(statement.Operands) {
-		r, size := utf8.DecodeRuneInString(statement.Operands[rest:])
-		if !model.IsSyntaxSpaceWithPolicy(r, policy) {
-			break
+	return callSuffixSpans(statement.Operands[rest:], int(operandStart(statement))+rest, policy)
+}
+
+func callSuffixBounds(source string, policy model.SyntaxPolicy) (subnames, arguments callArgumentSpan, valid bool) {
+	start, end := syntaxTrimBounds(source, 0, len(source), policy)
+	if start < end && source[start] == '[' {
+		close := runtimelex.ClosingDelimiter(source[start:end], '[', ']')
+		if close < 0 {
+			return subnames, arguments, false
 		}
-		rest += size
+		subnames = callArgumentSpan{start + 1, start + close}
+		start, end = syntaxTrimBounds(source, start+close+1, end, policy)
 	}
-	if rest == len(statement.Operands) {
-		return subnames, nil, true
+	if start < end {
+		switch source[start] {
+		case '(':
+			if matchingCallParen(source[start:end]) != end-start-1 {
+				return subnames, arguments, false
+			}
+			start++
+			end--
+		case ',':
+			start++
+		}
 	}
-	args, argsBase, ok := unwrapCallArguments(statement.Operands[rest:], base+rest)
+	return subnames, callArgumentSpan{start, end}, true
+}
+
+func callSuffixSpans(source string, base int, policy model.SyntaxPolicy) ([]callArgumentSpan, []callArgumentSpan, bool) {
+	sub, args, ok := callSuffixBounds(source, policy)
 	if !ok {
 		return nil, nil, false
 	}
-	return subnames, topLevelOperandSpans(args, argsBase, -1), true
+	var subnames []callArgumentSpan
+	if sub.start != 0 {
+		subnames = topLevelOperandSpans(source[sub.start:sub.end], base+sub.start, -1)
+	}
+	return subnames, callArgumentSpans(source[args.start:args.end], base+args.start, policy), true
 }
 
-func trimCallTarget(statement model.Statement) (string, int) {
-	source := statement.Operands
-	trimmed := strings.TrimLeftFunc(source, model.IsSyntaxSpace)
-	return trimmed, int(operandStart(statement)) + len(source) - len(trimmed)
-}
-
-func unwrapCallArguments(source string, base int) (string, int, bool) {
-	switch source[0] {
-	case '(':
-		end := matchingCallParen(source)
-		if end != len(source)-1 {
-			return "", 0, false
+func callSuffixError(statement model.Statement, policy model.SyntaxPolicy) string {
+	suffix, _ := staticCallSuffix(statement, policy)
+	message := "unexpected source after call argument list"
+	if operation, _ := formOperation(statement.Command); operation != model.FormOperationNone {
+		_, rest, complete := runtimelex.ParseFormTarget(statement.Operands)
+		if !complete {
+			return ""
 		}
-		return source[1:end], base + 1, true
-	case ',':
-		return source[1:], base + 1, true
-	default:
-		return source, base, true
+		suffix = statement.Operands[rest:]
+		message = "unexpected source after Form-call argument list"
 	}
-}
-
-func staticCallCommand(command string) bool {
-	return model.IsStaticCall(command)
-}
-
-func staticCallSuffixInvalid(statement model.Statement) bool {
-	if !staticCallCommand(statement.Command) || statement.Target == "" {
-		return false
+	if suffix != "" {
+		if _, _, ok := callSuffixBounds(suffix, policy); !ok {
+			return message
+		}
 	}
-	rest := model.TrimSyntaxSpace(statement.Operands, model.DefaultSyntaxPolicy())
-	if len(rest) < len(statement.Target) || !strings.EqualFold(rest[:len(statement.Target)], statement.Target) {
-		return false
-	}
-	rest = model.TrimSyntaxSpace(rest[len(statement.Target):], model.DefaultSyntaxPolicy())
-	if rest == "" || rest[0] != '(' {
-		return false
-	}
-	end := matchingCallParen(rest)
-	return end < 0 || model.TrimSyntaxSpace(rest[end+1:], model.DefaultSyntaxPolicy()) != ""
-}
-
-func formCallSuffixInvalid(statement model.Statement, policy model.SyntaxPolicy) bool {
-	operation, _ := formOperation(statement.Command)
-	if operation == model.FormOperationNone {
-		return false
-	}
-	_, rest, complete := runtimelex.ParseFormTarget(statement.Operands)
-	if !complete || rest >= len(statement.Operands) {
-		return false
-	}
-	tail := model.TrimSyntaxSpace(statement.Operands[rest:], policy)
-	if tail == "" || tail[0] != '(' {
-		return false
-	}
-	end := matchingCallParen(tail)
-	return end < 0 || model.TrimSyntaxSpace(tail[end+1:], policy) != ""
+	return ""
 }
 
 func statementCallsWithPolicy(statement model.Statement, policy model.ExpressionPolicy, policyKnown, debug bool, syntaxPolicy model.SyntaxPolicy) []expressionCallSyntax {
@@ -350,9 +299,8 @@ func statementCallsWithAssignment(statement model.Statement, policy model.Expres
 	if !rawTextCommand(statement.Command) {
 		calls := expressionCallsWithPolicy(statement.Text, 0, "", true, syntaxPolicy)
 		end := -1
-		if staticCallCommand(statement.Command) && statement.Target != "" {
-			_, base := trimCallTarget(statement)
-			end = base + len(statement.Target)
+		if _, base := staticCallSuffix(statement, syntaxPolicy); base != 0 {
+			end = base
 		} else if operation, _ := formOperation(statement.Command); operation != model.FormOperationNone {
 			if _, offset, valid := runtimelex.ParseFormTarget(statement.Operands); valid {
 				end = int(operandStart(statement)) + offset
@@ -503,7 +451,7 @@ func expressionCallsWithPolicy(source string, base int, excludedTarget string, s
 			return out
 		}
 		if callTokenStartsCall(previous, current, hasPrevious, index, statementMode, excludedTarget) {
-			if call, ok := parseExpressionCall(source, base, previous.text, current.at); ok {
+			if call, ok := parseExpressionCall(source, base, previous.text, current.at, policy); ok {
 				call.start = base + previous.at
 				out = append(out, call)
 			}
@@ -521,7 +469,7 @@ func callTokenStartsCall(previous, current callToken, hasPrevious bool, index in
 		previous.text != "'" && (excluded == "" || previous.text != excluded)
 }
 
-func parseExpressionCall(source string, base int, target string, open int) (expressionCallSyntax, bool) {
+func parseExpressionCall(source string, base int, target string, open int, policy model.SyntaxPolicy) (expressionCallSyntax, bool) {
 	end := matchingCallParen(source[open:])
 	if end < 0 {
 		return expressionCallSyntax{}, false
@@ -529,24 +477,17 @@ func parseExpressionCall(source string, base int, target string, open int) (expr
 	bodyStart := open + 1
 	body := source[bodyStart : open+end]
 	call := expressionCallSyntax{target: target, end: base + open + end + 1}
-	if model.TrimSyntaxSpace(body, model.DefaultSyntaxPolicy()) != "" {
-		call.arguments = callArgumentSpans(body, base+bodyStart)
-	}
-	if n := len(call.arguments); n > 0 {
-		last := call.arguments[n-1]
-		if model.TrimSyntaxSpace(source[last.start-base:last.end-base], model.DefaultSyntaxPolicy()) == "" {
-			call.arguments = call.arguments[:n-1]
-		}
-	}
+	call.arguments = callArgumentSpans(body, base+bodyStart, policy)
 	return call, true
 }
 
-func callArgumentSpans(source string, base int) []callArgumentSpan {
+func callArgumentSpans(source string, base int, policy model.SyntaxPolicy) []callArgumentSpan {
 	cursor := model.NewTopLevelCursor(source)
 	var out []callArgumentSpan
 	for {
-		_, start, end, ok := cursor.Next()
-		if !ok {
+		field, start, end, ok := cursor.Next()
+		// Only the last empty field ends the list. Earlier omissions occupy a slot.
+		if !ok || end == len(source) && model.TrimSyntaxSpace(field, policy) == "" {
 			return out
 		}
 		out = append(out, callArgumentSpan{start: base + start, end: base + end})
@@ -935,30 +876,7 @@ func callPunctuation(r rune) bool {
 }
 
 func matchingCallParen(source string) int {
-	depth, quoted := 0, false
-	for i := 0; i < len(source); i++ {
-		if quoted && source[i] == '\\' && i+1 < len(source) {
-			i++
-			continue
-		}
-		if source[i] == '"' {
-			quoted = !quoted
-			continue
-		}
-		if quoted {
-			continue
-		}
-		switch source[i] {
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
+	return runtimelex.ClosingDelimiter(source, '(', ')')
 }
 
 func constantIntegerWithPolicy(source string, policy model.SyntaxPolicy) (int64, bool) {

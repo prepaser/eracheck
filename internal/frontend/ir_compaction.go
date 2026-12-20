@@ -185,16 +185,22 @@ func (c *statementCompactor) compactSyntax() {
 	if (c.context.typedOperands || c.context.flowTypedOperands) && model.TrimSyntaxSpace(statement.Operands, c.context.syntaxPolicy) != "" {
 		c.detail.Operands = compactTypedOperands(statement, text, builder, c.context.syntaxPolicy)
 	}
-	if spans := staticCallArgumentSpans(statement); len(spans) != 0 {
-		operands := make([]model.OperandID, len(spans))
-		for i, span := range spans {
-			operands[i] = builder.AddOperandWithPolicy(builder.SliceText(text, uint32(span.start), uint32(span.end-span.start)), c.context.syntaxPolicy)
-		}
-		c.detail.CallArguments = builder.AddOperandRange(operands)
-	}
+	spans := staticCallArgumentSpans(statement, c.context.syntaxPolicy)
+	c.detail.CallArguments = compactCallArguments(spans, text, builder, c.context.syntaxPolicy)
 	if statement.Command == "CASE" {
 		c.detail.Cases = compactCaseClauses(statement, text, builder, c.context.syntaxPolicy)
 	}
+}
+
+func compactCallArguments(spans []callArgumentSpan, text model.TextRef, builder *model.IRBuilder, policy model.SyntaxPolicy) model.OperandRange {
+	if len(spans) == 0 {
+		return model.OperandRange{}
+	}
+	operands := make([]model.OperandID, len(spans))
+	for i, span := range spans {
+		operands[i] = builder.AddOperandWithPolicy(builder.SliceText(text, uint32(span.start), uint32(span.end-span.start)), policy)
+	}
+	return builder.AddOperandRange(operands)
 }
 
 func compactTypedOperands(statement model.Statement, text model.TextRef, builder *model.IRBuilder, policy model.SyntaxPolicy) model.OperandRange {

@@ -28,14 +28,6 @@ func TestArgumentPreservesNonBreakingSpaceInVariableNames(t *testing.T) {
 	}
 }
 
-func TestCallArgumentsPreservesNonBreakingSpaceOnlyActual(t *testing.T) {
-	name := "\u00a0"
-	arguments := callArguments("CALL", "CALL, "+name)
-	if len(arguments) != 1 || model.TrimSyntaxSpace(arguments[0], model.DefaultSyntaxPolicy()) != name {
-		t.Fatalf("call arguments = %#v, want the non-breaking-space actual", arguments)
-	}
-}
-
 func TestIntegerLookupPreservesNonBreakingSpaceInVariableNames(t *testing.T) {
 	name := "A\u00a0"
 	analyzer := projectAnalyzer{

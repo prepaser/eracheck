@@ -58,10 +58,6 @@ func (c SummaryCallCapability) ParameterCount() int {
 	return len(c.Capability.state.parameters)
 }
 
-func CallSiteActualParts(source string) ([]string, bool) {
-	return parseCallSiteActualPartsWithPolicy(source)
-}
-
 func SummaryParameterIndex(parameters []string, name string, policy policy2.NamePolicy) int {
 	return summaryParameterIndex(parameters, name, policy)
 }

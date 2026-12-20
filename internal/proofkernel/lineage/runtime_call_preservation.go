@@ -163,7 +163,7 @@ func runtimeCallSitePreservesEvaluatedActual(site CallSiteWitness, fact string) 
 		}
 		actualSource = trimmed[len(target):]
 	}
-	parts, ok := parseCallSiteActualPartsWithPolicy(actualSource)
+	parts, ok := engine.CallSiteActualParts(actualSource, site.SyntaxPolicy)
 	if !ok {
 		return false
 	}

@@ -175,6 +175,56 @@ func TestValues(t *testing.T) {
 	}
 }
 
+func TestRunCallArgumentSlots(t *testing.T) {
+	dir := t.TempDir()
+	source := `@ENTRY
+CALLFORM FOO, 1, 2,
+CALLFORM FOO, 1, 2
+CALL FOO, 1, 2,
+CALLFORM FOO(1, 2,)
+CALLFORM FOO, 1, 2,,
+CALLFORM FOO,, 1, 2
+CALLFORM FOO, 1,, 2
+CALLFORM FOO, 1, 2, 3
+CALL FOO,, 1, 2
+CALL FOO, 1, 2,,
+TRYCALLFORM FOO, 1, 2,
+CALLFORM TEXT(@"{STRLENS(")")}", 2,)
+CALL TEXT(@"{STRLENS(")")}", 2,)
+JUMPFORM FOO, 1, 2,
+@FOO, ARG, ARG:1
+RETURN 0
+@TEXT, ARGS, ARG:1
+RETURN 0
+`
+	if err := os.WriteFile(filepath.Join(dir, testMainFile), []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
+		for _, level := range []string{"light", "full"} {
+			var out, stderr bytes.Buffer
+			args := []string{"-engine", engine, "-analysis-level", level, "-format", "json", dir}
+			if code := run(args, &out, &stderr); code != 0 {
+				t.Fatalf("%s/%s: exit %d: %s", engine, level, code, stderr.String())
+			}
+			var result jsonResult
+			if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			var lines []int
+			for _, d := range result.Diagnostics {
+				if d.Code != "ERA139" || !strings.Contains(d.Message, "passes 3 arguments") {
+					t.Fatalf("%s/%s: unexpected diagnostic %+v", engine, level, d)
+				}
+				lines = append(lines, d.Line)
+			}
+			if !reflect.DeepEqual(lines, []int{6, 7, 8, 9, 10, 11}) {
+				t.Fatalf("%s/%s: ERA139 lines = %v", engine, level, lines)
+			}
+		}
+	}
+}
+
 func TestRunConfiguredBuiltinRespectsExactFunctionNames(t *testing.T) {
 	for _, level := range []string{"light", "full"} {
 		for _, projectConfig := range []bool{false, true} {

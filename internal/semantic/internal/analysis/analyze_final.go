@@ -111,31 +111,6 @@ func (a *projectAnalyzer) semanticInteger(store *model.ExprStore, id model.ExprI
 	return result.Value, result.Known
 }
 
-func callArguments(target, source string) []string {
-	trim := func(value string) string { return model.TrimSyntaxSpace(value, model.DefaultSyntaxPolicy()) }
-	rest := trim(source)
-	if len(rest) < len(target) || !strings.EqualFold(rest[:len(target)], target) {
-		return nil
-	}
-	rest = trim(rest[len(target):])
-	if rest == "" {
-		return nil
-	}
-	if rest[0] == '(' && strings.HasSuffix(rest, ")") {
-		rest = rest[1 : len(rest)-1]
-	} else if rest[0] == ',' {
-		rest = rest[1:]
-	}
-	parts := splitTopLevel(rest)
-	if len(parts) == 1 && trim(parts[0]) == "" {
-		return nil
-	}
-	if strings.HasSuffix(trim(rest), ",") && len(parts) > 0 && trim(parts[len(parts)-1]) == "" {
-		parts = parts[:len(parts)-1]
-	}
-	return parts
-}
-
 type lazySourceDeclarations struct {
 	names, possible map[string]bool
 	unknown         bool

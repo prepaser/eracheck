@@ -29,7 +29,7 @@ func formChoiceArguments(authority *graph.CFGAuthority, caller engine.SummaryFun
 	if name == "" || !strings.HasPrefix(raw, name) {
 		return nil, false
 	}
-	parts, ok := engine.CallSiteActualParts(raw[len(name):])
+	parts, ok := engine.CallSiteActualParts(raw[len(name):], tokens)
 	if !ok {
 		return nil, false
 	}

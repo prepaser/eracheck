@@ -330,7 +330,7 @@ func certainExpressionStatement(statement model.Statement) bool {
 	case "IF", "ELSEIF", "SIF", "WHILE", "REPEAT", "SELECTCASE", "RETURNF", "FOR":
 		return true
 	}
-	if isStaticCall(statement.Command) && statement.Target != "" {
+	if model.IsStaticCall(statement.Command) && statement.Target != "" {
 		return true
 	}
 	command := statement.Command
