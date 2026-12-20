@@ -52,8 +52,9 @@ func TestRequiredArgumentContracts(t *testing.T) {
 	if issues := contracts.CheckRequiredArguments(at, "F", []model.Argument{{Source: " \t"}}, signature, false); len(issues) != 1 || issues[0].Message != `argument 1 for "F" cannot be omitted` {
 		t.Fatalf("empty actual handling = %#v", issues)
 	}
-	if issues := contracts.CheckRequiredArgumentSources(at, "F", []string{"value"}, []bool{false, false, true}, nil, nil, false); len(issues) != 1 || issues[0].Message != `argument 2 for "F" cannot be omitted` {
-		t.Fatalf("source adapter = %#v", issues)
+	signature = model.FunctionSignature{Names: []string{"A", "B", "C"}, Refs: []bool{false, false, true}}
+	if issues := contracts.CheckRequiredArguments(at, "F", []model.Argument{{Source: "value"}}, signature, false); len(issues) != 1 || issues[0].Message != `argument 2 for "F" cannot be omitted` {
+		t.Fatalf("required parameter before REF = %#v", issues)
 	}
 }
 
@@ -68,8 +69,8 @@ func TestArgumentTypeContracts(t *testing.T) {
 	}
 	issues := contracts.CheckArgumentTypes(at, "F", arguments, signature, false, false)
 	if len(issues) != 2 || issues[0].Code != "ERA154" ||
-		!contains(issues[0].Message, "numeric literal; string parameter") ||
-		!contains(issues[1].Message, "string literal; numeric parameter") {
+		!contains(issues[0].Message, "numeric value; string parameter") ||
+		!contains(issues[1].Message, "string value; numeric parameter") {
 		t.Fatalf(testIssues, issues)
 	}
 	expression := contracts.CheckArgumentTypes(at, "F", arguments[:1], signature, false, true)

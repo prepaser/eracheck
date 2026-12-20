@@ -44,6 +44,7 @@ type projectIR struct {
 	functions              map[string]flowir.Function
 	invalidFunctionHeaders map[flowir.Location]bool
 	calls                  []flowcall.Call
+	dynamicCallArguments   map[model.StatementID][]model.Argument
 	checkedCalls           map[string]struct{}
 	callEvents             []flowcall.CallEventRef
 	exprRefs               []flowcall.ExprRef

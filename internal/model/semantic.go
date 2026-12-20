@@ -81,6 +81,7 @@ type SemanticResult struct {
 	Declarations           []DeclarationStatus
 	Labels                 []LabelSymbol
 	Calls                  []CallReference
+	DynamicCallArguments   map[StatementID][]Argument
 	Expressions            []ExpressionReference
 	Forms                  []FormReference
 	EventCalls             []EventCallReference
@@ -444,4 +445,12 @@ type RefParameter struct {
 type MutationArgument struct {
 	Actual   ActualOperand
 	Shadowed bool
+}
+
+// Each statement has at most one FORM target. Its arguments bind in the caller's scope.
+func (r *SemanticResult) BindDynamicArguments(id StatementID, args []Argument) {
+	if r.DynamicCallArguments == nil {
+		r.DynamicCallArguments = make(map[StatementID][]Argument)
+	}
+	r.DynamicCallArguments[id] = args
 }

@@ -41,7 +41,7 @@ func (a *projectAnalyzer) checkRuntimeConfigAssignment(reader model.IRReader, de
 	}
 	target, targetOK := reader.Operand(assignment.Target)
 	if targetOK {
-		argument := a.argument(reader.Text(target.Text))
+		argument := a.operandArgument(reader, target)
 		declaration, known := a.runtimeArgumentDeclaration(argument)
 		if rank := len(declaration.Dimensions); known && rank > 1 && !declaration.Ref && !declaration.Character && !declaration.UnknownArray {
 			if node, ok := reader.Expr(target.Expr); ok && (node.Kind == model.ExprName || node.Kind == model.ExprArray && int(node.Count) < rank) {
@@ -109,70 +109,4 @@ func (a *projectAnalyzer) implicitArgumentWarns(name string) bool {
 		}
 	}
 	return true
-}
-
-func (a *projectAnalyzer) expressionReaderValueType(reader model.IRReader, id model.ExprID) (bool, bool) {
-	node, ok := reader.Expr(id)
-	if !ok {
-		return false, false
-	}
-	switch node.Kind {
-	case model.ExprName, model.ExprArray:
-		return a.variableValueType(a.names.VariableReference(reader.Symbol(node.Symbol())))
-	case model.ExprCall:
-		return a.callValueType(reader.Symbol(node.Symbol()))
-	case model.ExprInteger:
-		return false, true
-	case model.ExprString:
-		return true, true
-	case model.ExprUnary:
-		return a.unaryValueType(reader, node.Left)
-	case model.ExprBinary:
-		return a.binaryValueType(reader, node)
-	case model.ExprConditional:
-		return a.conditionalValueType(reader, node)
-	}
-	return false, false
-}
-
-func (a *projectAnalyzer) callValueType(name string) (bool, bool) {
-	rawName := model.TrimSyntaxSpace(name, model.DefaultSyntaxPolicy())
-	name = a.names.Function(rawName)
-	if index, ok := a.functionIndex(rawName); ok {
-		function := a.result.Functions[index]
-		if function.Expression && function.Definite && !function.Ambiguous && !function.Duplicate && !a.symbols.IsAmbiguous(name) {
-			return function.StringReturn, true
-		}
-		if function.Expression || function.Ambiguous || function.Duplicate || a.symbols.IsAmbiguous(name) {
-			return false, false
-		}
-	}
-	if a.userFunctionMayBind(name) || a.customBuiltin(name) {
-		return false, false
-	}
-	if spec, ok := contracts.BuiltinView(name); ok && spec.Name == name && spec.Kind&contracts.BuiltinMethod != 0 && spec.MethodSupport == contracts.BuiltinModeled && contracts.BuiltinMethodSemanticsAvailable(spec, a.config.Engine) {
-		return spec.Return == contracts.BuiltinString, true
-	}
-	return false, false
-}
-func (a *projectAnalyzer) unaryValueType(reader model.IRReader, id model.ExprID) (bool, bool) {
-	stringValue, known := a.expressionReaderValueType(reader, id)
-	return false, known && !stringValue
-}
-func (a *projectAnalyzer) binaryValueType(reader model.IRReader, node model.ExprNode) (bool, bool) {
-	leftString, leftKnown := a.expressionReaderValueType(reader, node.Left)
-	rightString, rightKnown := a.expressionReaderValueType(reader, node.Right)
-	if !leftKnown || !rightKnown {
-		return false, false
-	}
-	return contracts.BinaryType(reader.Symbol(node.Symbol()), leftString, rightString)
-}
-func (a *projectAnalyzer) conditionalValueType(reader model.IRReader, node model.ExprNode) (bool, bool) {
-	conditionString, conditionKnown := a.expressionReaderValueType(reader, node.Left)
-	trueString, trueKnown := a.expressionReaderValueType(reader, node.Right)
-	falseString, falseKnown := a.expressionReaderValueType(reader, node.Third)
-	if conditionKnown && !conditionString && trueKnown && falseKnown && trueString == falseString {
-		return trueString, true
-	}
-	return false, false
 }

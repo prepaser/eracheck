@@ -14,6 +14,7 @@ func (p Project) WithAssignments(bindings *AssignmentBindings) Project {
 	return p
 }
 
+// AssignmentMode reports whether a semantic view is attached. Unlisted assignments use expression mode.
 func (r IRReader) AssignmentMode(id StatementDetailID) (AssignmentMode, bool) {
 	if r.assignments == nil {
 		return AssignmentExpression, false

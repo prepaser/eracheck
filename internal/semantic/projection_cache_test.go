@@ -62,7 +62,7 @@ func TestProjectionCacheRebindsFunctionsInSameFile(t *testing.T) {
 	root := t.TempDir()
 	source := "@USER_A\n#DIM USER_X\nUSER_X=1\n[IF FLAG]\nUSER_X=0\n[ENDIF]\nSKIPDISP 0\nPRINTV 1/USER_X\nRETURN\n" +
 		"@USER_B\n#DIM USER_Y\nUSER_Y=1\n[IF OTHER]\nUSER_Y=0\n[ENDIF]\nSKIPDISP 0\nPRINTV 1/USER_Y\nRETURN\n" +
-		"@USER_C\n#DIM USER_Z\nUSER_Z=3\nLOCALS = text(1) {ABS(USER_Z)}\nRETURN\n"
+		"@USER_C\n#DIM USER_Z\nUSER_Z=3\nLOCALS = text(1) {ABS(USER_Z)}\nCALLFORM %ARGS%, USER_Z\nRETURN\n"
 	if err := os.WriteFile(filepath.Join(root, "main.erb"), []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}

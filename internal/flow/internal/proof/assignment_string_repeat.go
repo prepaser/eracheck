@@ -35,7 +35,10 @@ func (p compoundStringRepeatProof) result(claim proofClaim) (pkvalue.Value, bool
 	return pkclaims.VerifyCompoundStringRepeat(target, rhs, uint32(claim.statement), claim.summaryOwner, p.name, p.declaration, p.shape, p.authority.CfgAuthority)
 }
 
-func (p compoundStringRepeatProof) verify(claim proofClaim) bool {
+func (p compoundStringRepeatProof) verifyFailure(claim proofClaim) bool {
+	if claim.kind != flowreport.ProofRuntimeFailure || claim.code != "ERA156" {
+		return false
+	}
 	value, ok := p.result(claim)
 	return ok && value.Known() && (value.Max < 0 || value.Min >= contracts.StringRepeatLimit) &&
 		flowvalue.SameProofValue(flowcertificate.AbstractValueFromKernel(value), claim.value)
@@ -89,7 +92,7 @@ func (c abstractCheckContext) compoundStringRepeatFault(at int, node flowcfg.Nod
 		count += ".." + strconv.Itoa(value.Max)
 	}
 	claim := proofClaim{
-		kind: flowreport.ProofRuntimeFailure, compoundStringRepeat: proof, value: value, state: state, summaryOwner: c.functionName,
+		kind: flowreport.ProofRuntimeFailure, failure: proof, value: value, state: state, summaryOwner: c.functionName,
 		summaryDeclarations: flowcertificate.SummaryDeclarationSource{Authority: c.runtimeProof, Owner: c.functionName, Statement: statement},
 		statement:           statement, severity: flowreport.Error, code: "ERA156",
 		message:   fmt.Sprintf("string repetition count %s is outside 0..%d", count, contracts.StringRepeatLimit-1),

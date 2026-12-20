@@ -7,6 +7,12 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
+func CheckCommandArguments(at model.Location, target string, arguments []model.Argument, signature model.FunctionSignature, autoConvert, allowOmitted bool) []model.DiagnosticCandidate {
+	issues := CheckRequiredArguments(at, target, arguments, signature, allowOmitted)
+	issues = append(issues, CheckRefArguments(at, target, arguments, signature)...)
+	return append(issues, CheckArgumentTypes(at, target, arguments, signature, autoConvert, false)...)
+}
+
 func CheckRequiredArguments(
 	at model.Location,
 	target string,
@@ -14,43 +20,13 @@ func CheckRequiredArguments(
 	signature model.FunctionSignature,
 	allowOmitted bool,
 ) []model.DiagnosticCandidate {
-	return checkRequiredArguments(at, target, len(signature.Names), func(index int) string {
-		if index >= len(arguments) {
-			return ""
-		}
-		return arguments[index].Source
-	}, signature.Refs, signature.Optional, signature.BindingUnknown, allowOmitted)
-}
-
-func CheckRequiredArgumentSources(
-	at model.Location,
-	target string,
-	arguments []string,
-	refs, optional, bindingUnknown []bool,
-	allowOmitted bool,
-) []model.DiagnosticCandidate {
-	return checkRequiredArguments(at, target, len(refs), func(index int) string {
-		if index >= len(arguments) {
-			return ""
-		}
-		return arguments[index]
-	}, refs, optional, bindingUnknown, allowOmitted)
-}
-
-func checkRequiredArguments(
-	at model.Location,
-	target string,
-	count int,
-	source func(int) string,
-	refs, optional, bindingUnknown []bool,
-	allowOmitted bool,
-) []model.DiagnosticCandidate {
 	if allowOmitted {
 		return nil
 	}
 	var issues []model.DiagnosticCandidate
-	for i := 0; i < count; i++ {
-		if boolAt(refs, i) || boolAt(optional, i) || boolAt(bindingUnknown, i) || model.TrimSyntaxSpace(source(i), model.DefaultSyntaxPolicy()) != "" {
+	for i := range signature.Names {
+		if boolAt(signature.Refs, i) || boolAt(signature.Optional, i) || boolAt(signature.BindingUnknown, i) ||
+			i < len(arguments) && model.TrimSyntaxSpace(arguments[i].Source, model.DefaultSyntaxPolicy()) != "" {
 			continue
 		}
 		issues = append(issues, model.DiagnosticCandidate{
@@ -175,14 +151,14 @@ func CheckArgumentTypes(
 		if signature.Strings[i] {
 			expected = "string"
 		}
-		prefix, noun := "argument", "literal"
+		prefix := "argument"
 		if expression {
-			prefix, noun = "expression argument", "value"
+			prefix = "expression argument"
 		}
 		issues = append(issues, model.DiagnosticCandidate{
 			At: at, Code: "ERA154",
-			Message: fmt.Sprintf("%s %d for %q is a %s %s; %s parameter expected",
-				prefix, i+1, target, valueKind(argument.ValueString), noun, expected),
+			Message: fmt.Sprintf("%s %d for %q is a %s value; %s parameter expected",
+				prefix, i+1, target, valueKind(argument.ValueString), expected),
 		})
 	}
 	return issues

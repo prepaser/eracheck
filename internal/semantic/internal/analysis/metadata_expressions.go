@@ -593,8 +593,7 @@ func (a *projectAnalyzer) markMetadataIgnoredExpressionSites(project model.Proje
 			if !ok {
 				continue
 			}
-			text := reader.Text(outer.CallText)
-			start, end, ok := metadataFirstArgumentSpan(text)
+			start, end, ok := reader.FirstOperandSpan(outer.CallText, outer.Operands)
 			if !ok {
 				continue
 			}
@@ -621,44 +620,6 @@ func (a *projectAnalyzer) metadataExpressionReferenceBuiltin(ref model.Expressio
 		return false
 	}
 	return !a.userFunctionMayBind(ref.Target)
-}
-
-func metadataFirstArgumentSpan(source string) (int, int, bool) {
-	open := strings.IndexByte(source, '(')
-	if open < 0 {
-		return 0, 0, false
-	}
-	depth := 0
-	quoted, escaped := false, false
-	for index := open + 1; index < len(source); index++ {
-		char := source[index]
-		if quoted {
-			if escaped {
-				escaped = false
-			} else if char == '\\' {
-				escaped = true
-			} else if char == '"' {
-				quoted = false
-			}
-			continue
-		}
-		switch char {
-		case '"':
-			quoted = true
-		case '(':
-			depth++
-		case ')':
-			if depth == 0 {
-				return open + 1, index, true
-			}
-			depth--
-		case ',':
-			if depth == 0 {
-				return open + 1, index, true
-			}
-		}
-	}
-	return 0, 0, false
 }
 
 func (a *projectAnalyzer) filterMetadataIgnoredRuntimeEffects() {

@@ -64,7 +64,11 @@ func spCharacterFlagArgument(name string) int {
 }
 
 func (a *Checker) methodIssue(ref model.ExpressionReference, code, message string) {
-	candidate := model.DiagnosticCandidate{At: ref.At, Code: code, Message: message}
+	a.methodIssueReason(ref, code, message, model.DiagnosticUnspecified)
+}
+
+func (a *Checker) methodIssueReason(ref model.ExpressionReference, code, message string, reason model.DiagnosticReason) {
+	candidate := model.DiagnosticCandidate{At: ref.At, Code: code, Message: message, Reason: reason}
 	if a.validationPhase != contracts.ValidationParse {
 		if !ref.Excluded || a.validationPhase == contracts.ValidationBuild {
 			a.result.RuntimeChecks = append(a.result.RuntimeChecks, model.RuntimeDiagnostic{

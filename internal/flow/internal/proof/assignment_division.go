@@ -35,7 +35,7 @@ func (p compoundDivisionProof) result(claim proofClaim) pkclaims.CompoundDivisio
 	return pkclaims.VerifyCompoundDivision(target, rhs, uint32(claim.statement), claim.summaryOwner, p.name, p.declaration, p.shape, p.authority.CfgAuthority)
 }
 
-func (p compoundDivisionProof) verify(claim proofClaim) bool {
+func (p compoundDivisionProof) verifyFailure(claim proofClaim) bool {
 	result := p.result(claim)
 	switch claim.kind {
 	case flowreport.ProofZeroDivisor:
@@ -44,7 +44,7 @@ func (p compoundDivisionProof) verify(claim proofClaim) bool {
 		}
 		return result.Kind == pkclaims.CompoundDivisionZero || result.Kind == pkclaims.CompoundDivisionRHSZero || result.Kind == pkclaims.CompoundDivisionTargetZero
 	case flowreport.ProofRuntimeFailure:
-		return result.Kind == pkclaims.CompoundDivisionOverflow || result.Kind == pkclaims.CompoundDivisionConstructionOverflow ||
+		return (result.Kind == pkclaims.CompoundDivisionOverflow || result.Kind == pkclaims.CompoundDivisionConstructionOverflow) && claim.code == "ERA156" ||
 			(result.Kind == pkclaims.CompoundDivisionRHSFailure || result.Kind == pkclaims.CompoundDivisionTargetFailure) &&
 				(result.Failure.Kind == pkexpr.OrderedNumericDomain && claim.code == "ERA178" ||
 					result.Failure.Kind == pkexpr.OrderedDivisionOverflow && claim.code == "ERA156")
@@ -98,7 +98,7 @@ func (c abstractCheckContext) compoundDivisionOutcome(at int, node flowcfg.Node,
 		}
 	}
 	claim := proofClaim{
-		compoundDivision: proof, state: state, summaryOwner: c.functionName,
+		failure: proof, state: state, summaryOwner: c.functionName,
 		summaryDeclarations: flowcertificate.SummaryDeclarationSource{Authority: c.runtimeProof, Owner: c.functionName, Statement: statement}, statement: statement,
 		severity: flowreport.Error, proofKind: flowvalue.AbstractInterpretationProof,
 	}

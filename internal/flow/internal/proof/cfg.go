@@ -428,7 +428,7 @@ func (s *cfgStream) BuildNode(sourceIndex int, line flowir.Statement) flowcfg.No
 func (s *cfgStream) RawStringAssignment(line flowir.Statement) bool {
 	if line.Model != nil {
 		if record := line.Model.Reader.StatementRef(model.StatementID(line.Index())); record != nil {
-			if mode, bound := line.Model.Reader.AssignmentMode(record.Detail); bound {
+			if mode, hasAssignmentView := line.Model.Reader.AssignmentMode(record.Detail); hasAssignmentView {
 				return mode == model.AssignmentText
 			}
 		}

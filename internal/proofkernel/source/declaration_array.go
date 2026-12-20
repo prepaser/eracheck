@@ -88,8 +88,8 @@ func readForSourceArrays(count int, lineAt func(int) Line, policy pkpolicy.NameP
 		if !ok && !sharpAmbiguous && len(evidenceByScope) != 0 {
 			name, dimensions, stringType, ok = sourceArrayDeclarationWithEvidenceType(current.Text, sourceArrayDimensionEvidence(scope, evidenceByScope[0], policy), policy)
 		}
-		if declared := summaryDeclarationName(current.Text, policy); declared != "" {
-			name = declared
+		if !ok {
+			name = summaryDeclarationName(current.Text, policy)
 		}
 		name, nameOK := policy.Normalize(pkpolicy.NameVariables, name)
 		if !nameOK || name == "" {
@@ -281,9 +281,6 @@ func (authority ArrayDeclarationAuthority) valid(scope string, witness ArrayDecl
 		return false
 	}
 	name, declaredDimensions, stringType, parsed := sourceArrayDeclarationWithEvidenceType(current.Text, witness.DimensionEvidence, c.namePolicy)
-	if declared := summaryDeclarationName(current.Text, c.namePolicy); declared != "" {
-		name = declared
-	}
 	name, nameOK := c.namePolicy.Normalize(pkpolicy.NameVariables, name)
 	return parsed && nameOK && name == authority.name && stringType == witness.String && sourceDeclarationIsCharacterData(current.Text) == witness.CharacterData && sameArrayIntSlice(declaredDimensions, dimensions)
 }

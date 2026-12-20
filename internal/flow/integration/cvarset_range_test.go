@@ -3,6 +3,8 @@ package integration
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/prepaser/eracheck/internal/model"
 )
 
 func TestCVarSetCharacterRangeRequiresProvenCount(t *testing.T) {
@@ -32,5 +34,26 @@ func TestCVarSetCharacterRangeRequiresProvenCount(t *testing.T) {
 				t.Fatalf("ERA156 = %t, want %t: %#v", got, test.want, result.Diagnostics)
 			}
 		})
+	}
+}
+
+func TestCVarSetDeclaredCharacterArrayNameWithNBSP(t *testing.T) {
+	for _, name := range []string{"USER_CA", "USER\u00a0CA"} {
+		for _, index := range []string{"-1", "3", "4", "2000"} {
+			t.Run(name+"/"+index, func(t *testing.T) {
+				dir := t.TempDir()
+				mustWriteFile(t, filepath.Join(dir, "vars.erh"), []byte("\xef\xbb\xbf#DIM CHARADATA "+name+",4\n"), 0o644)
+				source := "\xef\xbb\xbf@MAIN\n#DIM USER_I\n#DIM USER_L\nSKIPDISP 0\nDELALLCHARA\nADDVOIDCHARA\nUSER_I=" + index + "\nCVARSET " + name + ",USER_I,1\nUSER_L=0\nPRINTV 1/USER_L\nRETURN\n"
+				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
+				result, err := AnalyzeWithOptions(dir, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				valid := index == "3"
+				if hasDiagnostic(result, "ERA138", 8) == valid || hasDiagnostic(result, "ERA146", 10) != valid {
+					t.Fatalf("unexpected first failure: %+v", result.Diagnostics)
+				}
+			})
+		}
 	}
 }

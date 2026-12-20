@@ -33,11 +33,3 @@ func ExpressionDeclaration(source string, locals map[string]flowir.LocalDecl, gl
 	}
 	return declaredVariable(name, locals, globals)
 }
-
-func commandValueType(source string, locals map[string]flowir.LocalDecl, globals map[string]flowir.GlobalDecl) (bool, bool) {
-	if stringValue, known := literalString(source); known {
-		return stringValue, true
-	}
-	decl, known := ExpressionDeclaration(source, locals, globals)
-	return decl.String, known
-}

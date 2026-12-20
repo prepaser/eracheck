@@ -20,16 +20,16 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
 )
 
-type runtimeFailureProof struct {
-	firstWhile *firstWhileOrderedProof
-	condition  pkexpr.ExprCertificate
-	power      [2]pkexpr.ExprCertificate
-	overflow   pkexpr.ExprCertificate
-	numeric    []pkexpr.ExprCertificate
-	defaults   *dataTableColumnProof
-	target     proofsource.VariableShapeCapability
-	authority  *graph.CFGAuthority
-	outcome    pkexpr.OrderedOutcome
+type assertionProof struct{ condition pkexpr.ExprCertificate }
+type powerOverflowProof struct{ base, exponent pkexpr.ExprCertificate }
+type divisionOverflowProof struct{ operand pkexpr.ExprCertificate }
+
+type numericFailureProof struct {
+	numeric   []pkexpr.ExprCertificate
+	defaults  *dataTableColumnProof
+	target    proofsource.VariableShapeCapability
+	authority *graph.CFGAuthority
+	outcome   pkexpr.OrderedOutcome
 }
 
 func detachedProofState(reader flowstate.Reader) flowstate.Reader {
@@ -48,24 +48,28 @@ func detachedProofState(reader flowstate.Reader) flowstate.Reader {
 	return materializeSequentialDiagnosticState(reader)
 }
 
-func (p runtimeFailureProof) verify(statement uint32) bool {
-	switch {
-	case p.firstWhile != nil:
-		return p.firstWhile.verify(statement)
-	case p.condition.Root != 0:
-		return pkclaims.CertifiesAssertionFailure(p.condition, statement)
-	case p.power[0].Root != 0:
-		return pkclaims.CertifiesPowerCommandOverflow(p.power[0], p.power[1], statement)
-	case len(p.numeric) != 0:
-		replayed := p.replayNumeric(statement)
-		return replayed.Completion == pkexpr.CompletionFailed && p.outcome.Completion == replayed.Completion &&
-			replayed.Failure == p.outcome.Failure && maps.Equal(replayed.Writes, p.outcome.Writes)
-	default:
-		return pkexpr.HasLiteralDivisionOverflow(p.overflow) || pkexpr.ReachedArithmeticFailure(p.overflow) == pkexpr.DivisionOverflow
-	}
+func (p *assertionProof) verifyFailure(claim proofClaim) bool {
+	return claim.kind == flowreport.ProofRuntimeFailure && claim.code == "ERA156" && pkclaims.CertifiesAssertionFailure(p.condition, uint32(claim.statement))
 }
 
-func (p runtimeFailureProof) replayNumeric(statement uint32) pkexpr.OrderedOutcome {
+func (p *powerOverflowProof) verifyFailure(claim proofClaim) bool {
+	return claim.kind == flowreport.ProofRuntimeFailure && claim.code == "ERA156" && pkclaims.CertifiesPowerCommandOverflow(p.base, p.exponent, uint32(claim.statement))
+}
+
+func (p *divisionOverflowProof) verifyFailure(claim proofClaim) bool {
+	return claim.kind == flowreport.ProofRuntimeFailure && claim.code == "ERA156" && (pkexpr.HasLiteralDivisionOverflow(p.operand) || pkexpr.ReachedArithmeticFailure(p.operand) == pkexpr.DivisionOverflow)
+}
+
+func (p *numericFailureProof) verifyFailure(claim proofClaim) bool {
+	if !claim.matchesOrderedFailure(p.outcome.Failure) {
+		return false
+	}
+	replayed := p.replayNumeric(uint32(claim.statement))
+	return replayed.Completion == pkexpr.CompletionFailed && p.outcome.Completion == replayed.Completion &&
+		replayed.Failure == p.outcome.Failure && maps.Equal(replayed.Writes, p.outcome.Writes)
+}
+
+func (p numericFailureProof) replayNumeric(statement uint32) pkexpr.OrderedOutcome {
 	if p.defaults != nil {
 		if !p.defaults.reached(model.StatementID(statement), false) {
 			return pkexpr.OrderedOutcome{}
@@ -75,62 +79,43 @@ func (p runtimeFailureProof) replayNumeric(statement uint32) pkexpr.OrderedOutco
 	return pkclaims.ReachedOrderedNumericStatement(p.numeric, p.target, statement, p.authority)
 }
 
-func (c abstractCheckContext) reportRuntimeFailure(node flowcfg.Node, proof runtimeFailureProof, message, fact string) bool {
+func (c abstractCheckContext) reportRuntimeFailure(node flowcfg.Node, proof failureProof, message, fact string) bool {
 	if c.result == nil {
 		return true
 	}
-	kind := flowreport.ProofRuntimeFailure
-	code := "ERA156"
-	switch proof.outcome.Failure.Kind {
-	case pkexpr.OrderedNumericDomain:
-		code = "ERA178"
-	case pkexpr.OrderedZeroDivisor:
-		kind, code = flowreport.ProofZeroDivisor, "ERA146"
-	case pkexpr.OrderedArrayBounds:
-		kind, code = flowreport.ProofOutOfBounds, "ERA138"
-	}
-	severity := flowreport.Error
-	if proof.outcome.Failure.Kind == pkexpr.OrderedArrayBounds {
-		severity = flowreport.Warn
-	}
-	var source string
-	if proof.outcome.Failure.Kind != pkexpr.OrderedNoFailure && proof.outcome.Failure.Operand < len(proof.numeric) {
-		source = proof.numeric[proof.outcome.Failure.Operand].Source
-	}
-	c.result.Metrics.RecordProofSemanticCandidate(kind)
+	c.result.Metrics.RecordProofSemanticCandidate(flowreport.ProofRuntimeFailure)
 	return addSemanticProofClaim(c.result, node.Location(), proofClaim{
-		kind: kind, runtimeFailure: &proof, statement: model.StatementID(flowcfg.CfgNodeIR(node).Index()),
-		severity: severity, code: code, message: message, expressionSource: source,
-		proofKind: flowvalue.AbstractInterpretationProof, facts: []string{fact},
+		kind: flowreport.ProofRuntimeFailure, failure: proof, statement: model.StatementID(flowcfg.CfgNodeIR(node).Index()),
+		severity: flowreport.Error, code: "ERA156", message: message, proofKind: flowvalue.AbstractInterpretationProof, facts: []string{fact},
 	})
 }
 
-func (c abstractCheckContext) orderedNumericFailure(at int, node flowcfg.Node, state flowstate.Reader) (runtimeFailureProof, pkexpr.OrderedRuntimeFailure) {
+func (c abstractCheckContext) orderedNumericFailure(at int, node flowcfg.Node, state flowstate.Reader) (numericFailureProof, pkexpr.OrderedRuntimeFailure) {
 	if c.runtimeProof == nil {
-		return runtimeFailureProof{}, pkexpr.OrderedRuntimeFailure{}
+		return numericFailureProof{}, pkexpr.OrderedRuntimeFailure{}
 	}
 	ir := flowcfg.CfgNodeIR(node)
 	plan := node.Plan()
 	if !plan.OrderedNumeric(ir) {
-		return runtimeFailureProof{}, pkexpr.OrderedRuntimeFailure{}
+		return numericFailureProof{}, pkexpr.OrderedRuntimeFailure{}
 	}
 	text := ir.Statement().Text
 	if node.Command() == "POWER" {
 		args := cfgNodeAllOperands(node)
 		if len(args) != 3 || !c.commandTypeAdmission(node, state) ||
 			!pkexpr.CertifiesExpressionConstruction(c.printOperandCertificate(node, args[0], state)) {
-			return runtimeFailureProof{}, pkexpr.OrderedRuntimeFailure{}
+			return numericFailureProof{}, pkexpr.OrderedRuntimeFailure{}
 		}
 	}
 	destination, sources, ok := pkclaims.OrderedNumericStatementOperands(text, flowcfg.CfgNodeSyntaxPolicy(node))
 	if !ok || len(sources) == 0 {
-		return runtimeFailureProof{}, pkexpr.OrderedRuntimeFailure{}
+		return numericFailureProof{}, pkexpr.OrderedRuntimeFailure{}
 	}
-	proof := runtimeFailureProof{authority: c.runtimeProof.CfgAuthority}
+	proof := numericFailureProof{authority: c.runtimeProof.CfgAuthority}
 	if destination != "" {
 		proof.target, ok = c.runtimeProof.CertificateVariableShape(c.functionName, destination)
 		if !ok || !proof.target.IsNumericScalar() || proof.target.IsConstant() {
-			return runtimeFailureProof{}, pkexpr.OrderedRuntimeFailure{}
+			return numericFailureProof{}, pkexpr.OrderedRuntimeFailure{}
 		}
 	}
 	arena := flowir.AcquireExpressionScratch()
@@ -142,7 +127,7 @@ func (c abstractCheckContext) orderedNumericFailure(at int, node flowcfg.Node, s
 	for _, source := range sources {
 		operand := flowir.NewOperandIRIn(arena, source)
 		if !operand.Parsed {
-			return runtimeFailureProof{}, pkexpr.OrderedRuntimeFailure{}
+			return numericFailureProof{}, pkexpr.OrderedRuntimeFailure{}
 		}
 		arithmetic, _ := arithmeticFaultCandidate(operand)
 		features := execution.Inspect(operand)
@@ -151,7 +136,7 @@ func (c abstractCheckContext) orderedNumericFailure(at int, node flowcfg.Node, s
 		operands = append(operands, operand)
 	}
 	if !candidate || !mutates {
-		return runtimeFailureProof{}, pkexpr.OrderedRuntimeFailure{}
+		return numericFailureProof{}, pkexpr.OrderedRuntimeFailure{}
 	}
 	proof, failure := c.orderedNumericOperandFailure(at, node, state, operands, proof)
 	if proof.outcome.Completion == pkexpr.CompletionFailed && c.result == nil {
@@ -160,11 +145,11 @@ func (c abstractCheckContext) orderedNumericFailure(at int, node flowcfg.Node, s
 	return proof, failure
 }
 
-func (c abstractCheckContext) orderedNumericOperandFailure(at int, node flowcfg.Node, state flowstate.Reader, operands []flowir.OperandIR, proof runtimeFailureProof) (runtimeFailureProof, pkexpr.OrderedRuntimeFailure) {
+func (c abstractCheckContext) orderedNumericOperandFailure(at int, node flowcfg.Node, state flowstate.Reader, operands []flowir.OperandIR, proof numericFailureProof) (numericFailureProof, pkexpr.OrderedRuntimeFailure) {
 	proof.numeric = make([]pkexpr.ExprCertificate, 0, len(operands))
 	for _, operand := range operands {
 		if !c.FactLineage().VerifyExpression(at, flowir.ExprRef{Arena: operand.Arena, ID: operand.Expression}) {
-			return runtimeFailureProof{}, pkexpr.OrderedRuntimeFailure{}
+			return numericFailureProof{}, pkexpr.OrderedRuntimeFailure{}
 		}
 		proof.numeric = append(proof.numeric, c.printOperandCertificate(node, operand, state))
 	}
@@ -176,7 +161,7 @@ func (c abstractCheckContext) orderedNumericOperandFailure(at int, node flowcfg.
 		}
 		replayed := proof.replayNumeric(uint32(flowcfg.CfgNodeIR(node).Index()))
 		if replayed.Completion != proof.outcome.Completion || replayed.Failure != proof.outcome.Failure || !maps.Equal(replayed.Writes, proof.outcome.Writes) {
-			return runtimeFailureProof{}, pkexpr.OrderedRuntimeFailure{}
+			return numericFailureProof{}, pkexpr.OrderedRuntimeFailure{}
 		}
 		proof.outcome = replayed
 	}
@@ -184,7 +169,7 @@ func (c abstractCheckContext) orderedNumericOperandFailure(at int, node flowcfg.
 }
 
 func (c abstractCheckContext) reportOrderedNumericFailure(at int, node flowcfg.Node, state flowstate.Reader) bool {
-	if proof, ok := evidenceAt[runtimeFailureProof](c.outcomes, at); ok {
+	if proof, ok := evidenceAt[numericFailureProof](c.outcomes, at); ok {
 		return len(proof.numeric) != 0 && verifiedNodeReachable(c.verifyReachable, at) && c.reportOrderedFailure(node, proof)
 	}
 	if c.outcomes.has(at, checkedNumeric) {
@@ -197,30 +182,73 @@ func (c abstractCheckContext) reportOrderedNumericFailure(at int, node flowcfg.N
 	return c.reportOrderedFailure(node, proof)
 }
 
-func (c abstractCheckContext) reportOrderedFailure(node flowcfg.Node, proof runtimeFailureProof) bool {
-	failure := proof.outcome.Failure
-	statement := model.StatementID(flowcfg.CfgNodeIR(node).Index())
-	c.stopFormattedRuntimeChecks(statement, -1)
+func orderedDiagnostic(kind pkexpr.OrderedFailureKind) (flowreport.ProofClaimKind, string) {
+	switch kind {
+	case pkexpr.OrderedNumericDomain:
+		return flowreport.ProofRuntimeFailure, "ERA178"
+	case pkexpr.OrderedZeroDivisor:
+		return flowreport.ProofZeroDivisor, "ERA146"
+	case pkexpr.OrderedArrayBounds:
+		return flowreport.ProofOutOfBounds, "ERA138"
+	case pkexpr.OrderedBitRange, pkexpr.OrderedDivisionOverflow:
+		return flowreport.ProofRuntimeFailure, "ERA156"
+	}
+	return 0, ""
+}
+
+func (claim proofClaim) matchesOrderedFailure(failure pkexpr.OrderedRuntimeFailure) bool {
+	kind, code := orderedDiagnostic(failure.Kind)
+	return code != "" && claim.kind == kind && claim.code == code
+}
+
+func orderedFailureClaim(statement model.StatementID, command string, failure pkexpr.OrderedRuntimeFailure, proof failureProof) (proofClaim, bool) {
+	kind, code := orderedDiagnostic(failure.Kind)
+	severity := flowreport.Error
+	var message, fact string
 	switch failure.Kind {
 	case pkexpr.OrderedBitRange:
-		return c.reportRuntimeFailure(node, proof, fmt.Sprintf("%s bit argument %d is outside 0..63", node.Command(), failure.Operand+2),
-			"the evaluated bit argument is outside the native range")
+		message = fmt.Sprintf("%s bit argument %d is outside 0..63", command, failure.Operand+2)
+		fact = "the evaluated bit argument is outside the native range"
 	case pkexpr.OrderedNumericDomain:
-		return c.reportRuntimeFailure(node, proof, fmt.Sprintf("built-in method %q receives an invalid numeric argument %d", failure.Builtin, failure.Argument+1),
-			"the evaluated argument is outside the native domain")
+		message = fmt.Sprintf("built-in method %q receives an invalid numeric argument %d", failure.Builtin, failure.Argument+1)
+		fact = "the evaluated argument is outside the native domain"
 	case pkexpr.OrderedZeroDivisor:
-		return c.reportRuntimeFailure(node, proof, "division by a divisor proven to be zero", "divisor abstract value is exactly 0")
+		message, fact = "division by a divisor proven to be zero", "divisor abstract value is exactly 0"
 	case pkexpr.OrderedDivisionOverflow:
-		return c.reportRuntimeFailure(node, proof, "division or remainder overflows the signed 64-bit range", "operands are the minimum signed 64-bit integer and -1")
+		message, fact = "division or remainder overflows the signed 64-bit range", "operands are the minimum signed 64-bit integer and -1"
 	case pkexpr.OrderedArrayBounds:
-		reported := c.reportRuntimeFailure(node, proof, fmt.Sprintf("index %d is outside %s dimension %d size %d", failure.Index, failure.Array, failure.Argument+1, failure.Limit),
-			"the evaluated array index is outside its declared bounds")
-		if reported && c.reportedOrderedArrays != nil {
-			c.reportedOrderedArrays[statement] = true
-		}
-		return reported
+		severity = flowreport.Warn
+		message = fmt.Sprintf("index %d is outside %s dimension %d size %d", failure.Index, failure.Array, failure.Argument+1, failure.Limit)
+		fact = "the evaluated array index is outside its declared bounds"
+	default:
+		return proofClaim{}, false
 	}
-	return false
+	return proofClaim{kind: kind, code: code, statement: statement, failure: proof, severity: severity, message: message, proofKind: flowvalue.AbstractInterpretationProof, facts: []string{fact}}, true
+}
+
+func (c abstractCheckContext) reportOrderedFailure(node flowcfg.Node, proof numericFailureProof) bool {
+	source := ""
+	failure := proof.outcome.Failure
+	if failure.Kind != pkexpr.OrderedNoFailure && failure.Operand < len(proof.numeric) {
+		source = proof.numeric[failure.Operand].Source
+	}
+	return c.publishOrderedFailure(node, failure, &proof, source)
+}
+
+func (c abstractCheckContext) publishOrderedFailure(node flowcfg.Node, failure pkexpr.OrderedRuntimeFailure, proof failureProof, source string) bool {
+	statement := model.StatementID(flowcfg.CfgNodeIR(node).Index())
+	c.stopFormattedRuntimeChecks(statement, -1)
+	claim, ok := orderedFailureClaim(statement, node.Command(), failure, proof)
+	if !ok || c.result == nil {
+		return ok
+	}
+	claim.expressionSource = source
+	c.result.Metrics.RecordProofSemanticCandidate(claim.kind)
+	reported := addSemanticProofClaim(c.result, node.Location(), claim)
+	if reported && claim.kind == flowreport.ProofOutOfBounds && c.reportedOrderedArrays != nil {
+		c.reportedOrderedArrays[statement] = true
+	}
+	return reported
 }
 
 func (c abstractCheckContext) reportDivisionOverflow(at int, node flowcfg.Node, operands []flowir.OperandIR, state flowstate.Reader) bool {
@@ -239,7 +267,7 @@ func (c abstractCheckContext) reportDivisionOverflow(at int, node flowcfg.Node, 
 			failure, certificate := c.arithmeticFailure(at, node, operand, sequential)
 			if failure == pkexpr.DivisionOverflow {
 				c.stopFormattedRuntimeChecks(statement, -1)
-				return c.reportRuntimeFailure(node, runtimeFailureProof{overflow: certificate},
+				return c.reportRuntimeFailure(node, &divisionOverflowProof{certificate},
 					"division or remainder overflows the signed 64-bit range", "operands are the minimum signed 64-bit integer and -1")
 			}
 		}
@@ -366,40 +394,40 @@ func (c abstractCheckContext) reachedNestedFault(at int, node flowcfg.Node, oper
 	return reached(operand)
 }
 
-func (c abstractCheckContext) assertionFailure(at int, node flowcfg.Node, state flowstate.Reader) (runtimeFailureProof, bool) {
+func (c abstractCheckContext) assertionFailure(at int, node flowcfg.Node, state flowstate.Reader) (*assertionProof, bool) {
 	if c.result != nil {
-		if saved, ok := evidenceAt[runtimeFailureProof](c.outcomes, at); ok {
-			return saved, saved.condition.Root != 0
+		if saved, ok := evidenceAt[*assertionProof](c.outcomes, at); ok {
+			return saved, true
 		}
 	}
 	if node.Command() != "ASSERT" || !flowcfg.CfgNodeSyntaxPolicy(node).Effective().Debug {
-		return runtimeFailureProof{}, false
+		return nil, false
 	}
 	operands := flowcfg.CfgNodeEvaluatedOperands(node, true)
 	if len(operands) != 1 || !operands[0].Parsed {
-		return runtimeFailureProof{}, false
+		return nil, false
 	}
 	operand := operands[0]
 	statement := model.StatementID(flowcfg.CfgNodeIR(node).Index())
 	preview := floweval.EvalAbstractRuntimeReaderID(operand.Arena, operand.Expression, state, c.runtimeProof, statement)
 	if !preview.IsConstant() || preview.Min != 0 {
-		return runtimeFailureProof{}, false
+		return nil, false
 	}
 	if !c.FactLineage().VerifyExpression(at, flowir.ExprRef{Arena: operand.Arena, ID: operand.Expression}) {
-		return runtimeFailureProof{}, false
+		return nil, false
 	}
-	p := runtimeFailureProof{condition: c.printOperandCertificate(node, operand, state)}
-	return p, p.verify(uint32(statement))
+	p := &assertionProof{condition: c.printOperandCertificate(node, operand, state)}
+	return p, pkclaims.CertifiesAssertionFailure(p.condition, uint32(statement))
 }
 
-func (c abstractCheckContext) powerOverflow(at int, node flowcfg.Node, args []flowir.OperandIR, state flowstate.Reader) (runtimeFailureProof, bool) {
+func (c abstractCheckContext) powerOverflow(at int, node flowcfg.Node, args []flowir.OperandIR, state flowstate.Reader) (*powerOverflowProof, bool) {
 	if c.result != nil {
-		if saved, ok := evidenceAt[runtimeFailureProof](c.outcomes, at); ok {
-			return saved, saved.power[0].Root != 0
+		if saved, ok := evidenceAt[*powerOverflowProof](c.outcomes, at); ok {
+			return saved, true
 		}
 	}
 	if len(args) < 3 || !c.commandTypeAdmission(node, state) {
-		return runtimeFailureProof{}, false
+		return nil, false
 	}
 	statement := model.StatementID(flowcfg.CfgNodeIR(node).Index())
 	if !floweval.ExpressionHasStateMutation(args[1].Arena, args[1].Expression) && !floweval.ExpressionHasStateMutation(args[2].Arena, args[2].Expression) {
@@ -408,20 +436,20 @@ func (c abstractCheckContext) powerOverflow(at int, node flowcfg.Node, args []fl
 			preview[i] = floweval.EvalAbstractRuntimeReaderID(arg.Arena, arg.Expression, state, c.runtimeProof, statement)
 		}
 		if !numericArgumentInvalid("POWER", 1, preview[:]) {
-			return runtimeFailureProof{}, false
+			return nil, false
 		}
 	}
 	target, ok := args[0].Node()
 	if !ok || target.Kind != model.ExprName && target.Kind != model.ExprArray || !pkexpr.CertifiesExpressionConstruction(c.printOperandCertificate(node, args[0], state)) {
-		return runtimeFailureProof{}, false
+		return nil, false
 	}
 	for _, arg := range args[1:3] {
 		if !c.FactLineage().VerifyExpression(at, flowir.ExprRef{Arena: arg.Arena, ID: arg.Expression}) {
-			return runtimeFailureProof{}, false
+			return nil, false
 		}
 	}
-	p := runtimeFailureProof{power: [2]pkexpr.ExprCertificate{c.printOperandCertificate(node, args[1], state), c.printOperandCertificate(node, args[2], state)}}
-	return p, p.verify(uint32(statement))
+	p := &powerOverflowProof{c.printOperandCertificate(node, args[1], state), c.printOperandCertificate(node, args[2], state)}
+	return p, pkclaims.CertifiesPowerCommandOverflow(p.base, p.exponent, uint32(statement))
 }
 
 func (c abstractCheckContext) bitConstruction(_ int, node flowcfg.Node, state flowstate.Reader) execution.Outcome {

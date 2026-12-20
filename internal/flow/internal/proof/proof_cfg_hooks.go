@@ -119,13 +119,12 @@ func (h *runtimeCFGHooks) resolveFormChoices(node flowcfg.Node, state flowstate.
 		return flowcall.Call{}, false
 	}
 	actuals := h.actuals
-	argStrings, argKnown := floweval.ArgumentTypes(args, nil, nil)
 	if actuals != nil {
 		actuals.NamePolicy = flowstate.ReaderIdentifierPolicy(state)
 	}
 	return flowcall.Call{Fn: functionName, Op: node.Command(), At: node.Location(), Alternatives: targets,
 		Optional: node.Command() == "TRYCALLFORM", TargetDefined: true, TargetDefinite: true,
-		Args: args, Actuals: floweval.TypedActualsIn(actuals, args), ArgStrings: argStrings, ArgKnown: argKnown}, true
+		Args: args, Actuals: floweval.TypedActualsIn(actuals, args)}, true
 }
 
 func (h *runtimeCFGHooks) RefineResourceEdge(at, next int, in flowstate.Reader) (string, flowvalue.Value, bool) {

@@ -45,7 +45,7 @@ func (a *Checker) checkRowValueTypes(ref model.ExpressionReference, name string,
 			wantString, known = true, true
 		}
 		if known && argument.ValueKnown && argument.ValueString != wantString {
-			a.methodIssue(ref, "ERA178", fmt.Sprintf("argument %d for built-in method %q has the wrong value type", index+1, ref.Target))
+			a.methodIssueReason(ref, "ERA178", fmt.Sprintf("argument %d for built-in method %q has the wrong value type", index+1, ref.Target), model.DiagnosticMethodType)
 		}
 	}
 }

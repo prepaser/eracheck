@@ -121,16 +121,12 @@ func (a *projectAnalyzer) staticReference(reader model.IRReader, detail model.St
 }
 
 func (a *projectAnalyzer) addCallReference(reader model.IRReader, call model.CallReference) {
-	operands := reader.Operands(call.Operands)
-	call.ArgumentCount = len(operands)
-	call.Arguments = make([]model.Argument, len(operands))
-	for i, operand := range operands {
-		call.Arguments[i] = a.argument(reader.Text(operand.Text))
-	}
+	call.Arguments = a.callArguments(reader, call.Operands)
+	call.ArgumentCount = len(call.Arguments)
 	a.result.Calls = append(a.result.Calls, call)
 }
 
-func (a *projectAnalyzer) formReference(reader model.IRReader, record model.StatementRecord, command string, target model.FormTargetRecord, at model.Location) {
+func (a *projectAnalyzer) formReference(reader model.IRReader, statementID model.StatementID, record model.StatementRecord, command string, target model.FormTargetRecord, at model.Location) {
 	for _, part := range reader.FormParts(target.Parts) {
 		if part.Expression == 0 {
 			continue
@@ -139,13 +135,16 @@ func (a *projectAnalyzer) formReference(reader model.IRReader, record model.Stat
 		if !ok || !operand.Parsed() {
 			return
 		}
-		if str, known := a.expressionReaderValueType(reader, operand.Expr); known && str == part.Numeric {
+		if str, known := a.expressionValueType(reader, operand.Expr); known && str == part.Numeric {
 			a.result.Candidates = append(a.result.Candidates, model.DiagnosticCandidate{At: at, Code: "ERA159", Message: "formatted expression has the wrong value type"})
 			return
 		}
 	}
 	name, prefix := a.resolveFormTarget(reader, record)
 	if name == "" {
+		if target.Operation != model.FormOperationGoto && target.Arguments.Count != 0 {
+			a.result.BindDynamicArguments(statementID, a.callArguments(reader, target.Arguments))
+		}
 		if prefix != "" && (target.Operation != model.FormOperationGoto || command == "FUNC") {
 			a.result.Forms = append(a.result.Forms, model.FormReference{At: at, Owner: a.function, Prefix: prefix, Operation: target.Operation})
 			a.formBodies = append(a.formBodies, a.currentBody())
@@ -178,6 +177,9 @@ func (a *projectAnalyzer) formReference(reader model.IRReader, record model.Stat
 func (a *projectAnalyzer) resolveReferences() {
 	for i := range a.result.Calls {
 		a.resolveCallReference(&a.result.Calls[i])
+	}
+	for _, args := range a.result.DynamicCallArguments {
+		a.resolveArgumentTypes(args)
 	}
 	for i := range a.result.Jumps {
 		jump := &a.result.Jumps[i]
@@ -371,7 +373,5 @@ func (a *projectAnalyzer) functionNameAmbiguous(name string) bool {
 
 func (a *projectAnalyzer) checkResolvedCall(call *model.CallReference, signature model.FunctionSignature) {
 	a.resolveArgumentTypes(call.Arguments)
-	a.result.Candidates = append(a.result.Candidates, contracts.CheckRequiredArguments(call.At, call.Target, call.Arguments, signature, a.allowOmittedArguments())...)
-	a.result.Candidates = append(a.result.Candidates, contracts.CheckRefArguments(call.At, call.Target, call.Arguments, signature)...)
-	a.result.Candidates = append(a.result.Candidates, contracts.CheckArgumentTypes(call.At, call.Target, call.Arguments, signature, a.autoConvertArguments(), false)...)
+	a.result.Candidates = append(a.result.Candidates, contracts.CheckCommandArguments(call.At, call.Target, call.Arguments, signature, a.autoConvertArguments(), a.allowOmittedArguments())...)
 }

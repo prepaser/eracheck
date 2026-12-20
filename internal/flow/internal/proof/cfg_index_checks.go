@@ -56,7 +56,7 @@ func checkAbstractIndexes(config abstractIndexCheckConfig, compoundTargetReads m
 	scratch := &runtimeLineageScratch{}
 	dataTableCache := &dataTableOptionsVerifierCache{}
 	for i, node := range config.nodes {
-		if saved, ok := evidenceAt[runtimeFailureProof](config.outcomes, i); ok && len(saved.numeric) != 0 {
+		if saved, ok := evidenceAt[numericFailureProof](config.outcomes, i); ok && len(saved.numeric) != 0 {
 			continue
 		}
 		if config.reportedOrderedArrays[model.StatementID(flowcfg.CfgNodeIR(node).Index())] {

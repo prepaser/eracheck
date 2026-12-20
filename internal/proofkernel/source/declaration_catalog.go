@@ -987,13 +987,13 @@ func summaryDeclarationName(source string, policies ...pkpolicy.NamePolicy) stri
 	if len(policies) > 0 {
 		policy = policies[0]
 	}
-	command, rest := declarationCommand(strings.TrimSpace(source))
+	command, rest := declarationCommand(source)
 	if command != "#DIM" && command != "#DIMS" {
 		return ""
 	}
 	before, _, _ := strings.Cut(rest, ",")
 	before, _, _ = strings.Cut(before, "=")
-	fields := strings.Fields(before)
+	fields := syntax.Fields(before, pkpolicy.DefaultSyntaxPolicy())
 	if len(fields) == 0 {
 		return ""
 	}

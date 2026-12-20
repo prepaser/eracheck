@@ -18,12 +18,8 @@ func (a *projectAnalyzer) argumentValueType(source string, deferred bool) (bool,
 	return a.expressionValueType(store, id)
 }
 
-func (a *projectAnalyzer) expressionValueType(store *model.ExprStore, id model.ExprID) (bool, bool) {
-	return a.expressionNodeValueType(store, id)
-}
-
-func (a *projectAnalyzer) expressionNodeValueType(store *model.ExprStore, id model.ExprID) (bool, bool) {
-	node, ok := store.Node(id)
+func (a *projectAnalyzer) expressionValueType(store expr.Reader, id model.ExprID) (bool, bool) {
+	node, ok := store.Expr(id)
 	if !ok {
 		return false, false
 	}
@@ -36,13 +32,13 @@ func (a *projectAnalyzer) expressionNodeValueType(store *model.ExprStore, id mod
 	case model.ExprArray:
 		return a.variableValueType(a.names.VariableReference(store.Symbol(node.Symbol())))
 	case model.ExprCall:
-		return a.expressionCallValueType(store, node)
+		return a.callValueType(store.Symbol(node.Symbol()))
 	case model.ExprInteger:
 		return false, true
 	case model.ExprString:
 		return true, true
 	case model.ExprUnary:
-		stringValue, known := a.expressionNodeValueType(store, node.Left)
+		stringValue, known := a.expressionValueType(store, node.Left)
 		return false, known && !stringValue
 	case model.ExprBinary:
 		return a.expressionBinaryValueType(store, node)
@@ -53,8 +49,7 @@ func (a *projectAnalyzer) expressionNodeValueType(store *model.ExprStore, id mod
 	}
 }
 
-func (a *projectAnalyzer) expressionCallValueType(store *model.ExprStore, node model.ExprNode) (bool, bool) {
-	rawName := store.Symbol(node.Symbol())
+func (a *projectAnalyzer) callValueType(rawName string) (bool, bool) {
 	name := a.names.Function(rawName)
 	if index, ok := a.functionIndex(rawName); ok && !a.resolvingLoadingExpr {
 		function := a.result.Functions[index]
@@ -92,19 +87,19 @@ func (a *projectAnalyzer) declarationCallValueType(source string) (bool, bool) {
 	return spec.Return == contracts.BuiltinString, true
 }
 
-func (a *projectAnalyzer) expressionBinaryValueType(store *model.ExprStore, node model.ExprNode) (bool, bool) {
-	leftString, leftKnown := a.expressionNodeValueType(store, node.Left)
-	rightString, rightKnown := a.expressionNodeValueType(store, node.Right)
+func (a *projectAnalyzer) expressionBinaryValueType(store expr.Reader, node model.ExprNode) (bool, bool) {
+	leftString, leftKnown := a.expressionValueType(store, node.Left)
+	rightString, rightKnown := a.expressionValueType(store, node.Right)
 	if !leftKnown || !rightKnown {
 		return false, false
 	}
 	return contracts.BinaryType(store.Symbol(node.Symbol()), leftString, rightString)
 }
 
-func (a *projectAnalyzer) expressionConditionalValueType(store *model.ExprStore, node model.ExprNode) (bool, bool) {
-	conditionString, conditionKnown := a.expressionNodeValueType(store, node.Left)
-	trueString, trueKnown := a.expressionNodeValueType(store, node.Right)
-	falseString, falseKnown := a.expressionNodeValueType(store, node.Third)
+func (a *projectAnalyzer) expressionConditionalValueType(store expr.Reader, node model.ExprNode) (bool, bool) {
+	conditionString, conditionKnown := a.expressionValueType(store, node.Left)
+	trueString, trueKnown := a.expressionValueType(store, node.Right)
+	falseString, falseKnown := a.expressionValueType(store, node.Third)
 	if !conditionKnown || conditionString || !trueKnown || !falseKnown || trueString != falseString {
 		return false, false
 	}

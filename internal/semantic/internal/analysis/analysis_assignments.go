@@ -65,7 +65,7 @@ func (a *projectAnalyzer) assignmentRuntimeTarget(source model.SourceFile, recor
 	if !ok {
 		return model.ActualOperand{}
 	}
-	target := a.argument(source.IR.Text(operand.Text)).Actual
+	target := a.operandArgument(source.IR, operand).Actual
 	if target.Kind == model.ActualName {
 		target.Exact = true
 	}

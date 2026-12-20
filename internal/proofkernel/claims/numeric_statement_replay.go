@@ -5,6 +5,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/expr"
+	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
@@ -133,7 +134,7 @@ func replayOrderedDataTableDefaults(operands []ExprCertificate, statement uint32
 	first := operands[0]
 	text, ok := first.EvaluationSources.LookupEvaluationSource(statement)
 	command, raw := sourceCommandWithPolicy(text, first.SyntaxPolicy)
-	args, parsed := dataTableColumnArgumentsWithOmitted(raw)
+	args, parsed := mutation.ArgumentsWithOmitted(raw)
 	operation := contracts.ExecutionFor(command).Operation
 	if !ok || operation != contracts.OpDataTableOptions || !parsed || !dataTableOptionsArguments(args, first.SyntaxPolicy) {
 		return expr.OrderedOutcome{}

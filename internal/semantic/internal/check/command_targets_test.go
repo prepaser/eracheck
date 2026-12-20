@@ -28,7 +28,7 @@ func TestCheckReadonlyCommandTargets(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			issues := contracts.CheckReadonlyCommandTargets(at, test.command, test.args)
+			issues := contracts.CheckReadonlyCommandTargets(at, test.command, contracts.ReadonlyCommandTargetArguments(test.command), test.args)
 			if len(issues) != test.want {
 				t.Fatalf("got %d issues, want %d: %+v", len(issues), test.want, issues)
 			}

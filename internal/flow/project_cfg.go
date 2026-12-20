@@ -89,6 +89,7 @@ func (p *projectIR) CheckCFGs(globalConstants map[string]int, summaries, symbolF
 		})
 		p.checkedCalls = nil
 	}
+	p.bindDynamicCallArguments(calls)
 	appendNewCalls(&p.calls, calls, p.namePolicy)
 	return dead
 }
@@ -281,4 +282,12 @@ func callIdentity(value flowcall.Call) string {
 		strconv.Itoa(value.At.Column) + "\x00" + value.Fn + "\x00" + value.Op + "\x00" +
 		value.Target + "\x00" + strings.Join(value.Args, "\x00") + "\x00" +
 		strconv.FormatBool(value.Optional)
+}
+
+func (p *projectIR) bindDynamicCallArguments(calls []flowcall.Call) {
+	for i := range calls {
+		if args, ok := p.dynamicCallArguments[calls[i].Statement]; ok {
+			calls[i].Arguments = args
+		}
+	}
 }

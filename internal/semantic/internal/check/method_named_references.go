@@ -65,7 +65,7 @@ func (a *Checker) checkBuiltinReferenceValueTypes(ref model.ExpressionReference,
 		if ref.Arguments[index].ValueString == wantString {
 			continue
 		}
-		a.methodIssue(ref, "ERA178", fmt.Sprintf("argument %d for built-in method %q has the wrong value type", index+1, ref.Target))
+		a.methodIssueReason(ref, "ERA178", fmt.Sprintf("argument %d for built-in method %q has the wrong value type", index+1, ref.Target), model.DiagnosticMethodType)
 	}
 }
 

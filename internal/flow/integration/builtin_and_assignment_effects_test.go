@@ -2,6 +2,7 @@ package integration
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -38,18 +39,20 @@ func TestLegacyWinAPIGraphicsGuardSkipsArguments(t *testing.T) {
 func TestMetadataSelectorCallsPreserveLoopCounters(t *testing.T) {
 	const source = "@MUTATE\n#FUNCTION\nUSER_I=-1\nRETURNF 0\n@MAIN\nFOR USER_I,0,3\nFOR USER_J,0,2\nUSER_N=GETNUM(USER_T:MUTATE(),\"KEY\")\nNEXT\nIF USER_I<0\nPRINTL impossible\nENDIF\nNEXT\nRETURN\n"
 	for _, engine := range []string{"common", testEngineEM, testEngine1824} {
-		t.Run(engine, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_I\n#DIM USER_J\n#DIM USER_T,2\n#DIM USER_N\n"), 0o600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !hasDiagnostic(result, "ERA200", 10) {
-				t.Fatalf("ignored selector lost counter range: %+v", result.Diagnostics)
-			}
-		})
+		for _, selector := range []string{"USER_T:MUTATE()", `USER_T:(STRLENS(@"{STRLENS("))")}")+MUTATE())`} {
+			t.Run(engine+selector, func(t *testing.T) {
+				root := t.TempDir()
+				mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_I\n#DIM USER_J\n#DIM USER_T,2\n#DIM USER_N\n"), 0o600)
+				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(strings.Replace(source, "USER_T:MUTATE()", selector, 1)), 0o600)
+				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, Proofs: true})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !hasDiagnostic(result, "ERA200", 10) {
+					t.Fatalf("ignored selector lost counter range: %+v", result.Diagnostics)
+				}
+			})
+		}
 	}
 }
 
@@ -151,5 +154,26 @@ RETURN
 				t.Fatalf("nested REF write was lost at %s: %+v", level, result.Diagnostics)
 			}
 		})
+	}
+}
+
+func TestMetadataSelectorNestedQuotesDoNotEvaluateIndex(t *testing.T) {
+	root := t.TempDir()
+	source := `@MAIN
+#DIM USER_A,2
+#DIM USER_N
+USER_N = GETNUM(ITEMPRICE:(STRLENS(@"{STRLENS("))")}") + USER_A:4), "KEY")
+USER_N = USER_A:4
+RETURN
+`
+	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
+	for _, engine := range []string{"common", testEngineEM, testEngine1824} {
+		result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, AnalysisLevel: "full"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hasDiagnostic(result, "ERA138", 4) || !hasDiagnostic(result, "ERA138", 5) {
+			t.Fatalf("%s: unexpected selector/index diagnostics: %+v", engine, result.Diagnostics)
+		}
 	}
 }

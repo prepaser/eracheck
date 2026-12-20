@@ -29,9 +29,7 @@ func (a *projectAnalyzer) filterRuntimeChecksAfterConstructionFailure(project mo
 		parseErrors = make(map[model.Location]bool)
 	}
 	for _, candidate := range a.result.Candidates {
-		if candidate.Code == "ERA177" || candidate.Code == "ERA178" && strings.Contains(candidate.Message, "has the wrong value type") ||
-			candidate.Code == "ERA138" && strings.Contains(candidate.Message, "has no dimension") ||
-			candidate.Code == "ERA159" && strings.HasPrefix(candidate.Message, "invalid operator ") {
+		if constructionParseFailure(candidate) {
 			parseErrors[candidate.At] = true
 		}
 	}
@@ -451,4 +449,9 @@ func visitConstructionCalls(store *model.ExprStore, id model.ExprID, blocked, in
 		return condition || left || right
 	}
 	return false
+}
+
+func constructionParseFailure(candidate model.DiagnosticCandidate) bool {
+	return candidate.Code == "ERA177" || candidate.Reason == model.DiagnosticMethodType ||
+		candidate.Reason == model.DiagnosticArrayRank || candidate.Reason == model.DiagnosticOperatorType
 }

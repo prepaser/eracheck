@@ -64,7 +64,7 @@ func CheckBuiltinMethodShape(
 		} else if contract.Max != contract.Min {
 			expected += fmt.Sprintf(" to %d", contract.Max)
 		}
-		return []model.DiagnosticCandidate{{At: at, Code: "ERA178", Message: fmt.Sprintf(
+		return []model.DiagnosticCandidate{{At: at, Code: "ERA178", Reason: model.DiagnosticMethodCount, Message: fmt.Sprintf(
 			"built-in method %q receives %d arguments; %s expected", target, count, expected,
 		)}}, false, false
 	}
@@ -79,7 +79,7 @@ func checkBuiltinMethodCount(
 ) ([]model.DiagnosticCandidate, bool, bool) {
 	required, valid := contracts[len(arguments)]
 	if !valid {
-		return []model.DiagnosticCandidate{{At: at, Code: "ERA178", Message: fmt.Sprintf(
+		return []model.DiagnosticCandidate{{At: at, Code: "ERA178", Reason: model.DiagnosticMethodCount, Message: fmt.Sprintf(
 			"built-in method %q receives %d arguments; one of the reference-defined counts expected", target, len(arguments),
 		)}}, false, false
 	}
@@ -114,7 +114,9 @@ func CheckBuiltinMethodTypes(
 		}
 		expectedString := contract.Strings[min(i, len(contract.Strings)-1)]
 		if argument.ValueString != expectedString {
-			issues = append(issues, builtinArgumentIssue(at, target, i, "has the wrong value type"))
+			issue := builtinArgumentIssue(at, target, i, "has the wrong value type")
+			issue.Reason = model.DiagnosticMethodType
+			issues = append(issues, issue)
 		}
 	}
 	return issues

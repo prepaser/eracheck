@@ -105,7 +105,7 @@ Use [scripts/check.sh](../scripts/check.sh) to select the appropriate scope:
 |---|---|
 | `scripts/check.sh quick ./internal/flow/...` | Tests for flow, its implementation packages and integration tests, plus a whitespace diff check |
 | `scripts/check.sh lint internal/flow` | Qlty checks for the named paths without automatic fixes |
-| `scripts/check.sh source` | Go formatting validation, vet, staticcheck, generated contract checks, and a whitespace diff check |
+| `scripts/check.sh source` | Go formatting validation, vet, staticcheck, generated contract and diagnostic table checks, and a whitespace diff check |
 | `scripts/check.sh verify` | The ordinary test suite and source checks |
 | `scripts/check.sh full` | The race-enabled test suite and source checks |
 | `scripts/check.sh tooling` | Shell harnesses for the check and profiling scripts |

@@ -8,22 +8,20 @@ import (
 )
 
 type Call struct {
-	Target, Fn      string             `json:"-"`
-	Alternatives    []string           `json:"-"`
-	Op              string             `json:"-"`
-	Optional        bool               `json:"-"`
-	TargetDefined   bool               `json:"-"`
-	TargetDefinite  bool               `json:"-"`
-	TargetAmbiguous bool               `json:"-"`
-	Source          bool               `json:"-"`
-	FormSeed        *FormTargetSeed    `json:"-"`
-	Args            []string           `json:"-"`
-	Actuals         []flowir.ActualIR  `json:"-"`
-	ArgStrings      []bool             `json:"-"`
-	ArgKnown        []bool             `json:"-"`
-	ArgDecls        []flowir.LocalDecl `json:"-"`
-	ArgLocal        []bool             `json:"-"`
-	At              flowir.Location    `json:"-"`
+	Target, Fn      string            `json:"-"`
+	Alternatives    []string          `json:"-"`
+	Op              string            `json:"-"`
+	Optional        bool              `json:"-"`
+	TargetDefined   bool              `json:"-"`
+	TargetDefinite  bool              `json:"-"`
+	TargetAmbiguous bool              `json:"-"`
+	Source          bool              `json:"-"`
+	Statement       model.StatementID `json:"-"`
+	Arguments       []model.Argument  `json:"-"`
+	FormSeed        *FormTargetSeed   `json:"-"`
+	Args            []string          `json:"-"`
+	Actuals         []flowir.ActualIR `json:"-"`
+	At              flowir.Location   `json:"-"`
 }
 
 type FormTargetSeed struct {
@@ -39,20 +37,16 @@ type CallEventRef struct {
 }
 
 type ExprRef struct {
-	Target, Fn           string             `json:"-"`
-	Statement            model.StatementID  `json:"-"`
-	Site                 uint32             `json:"-"`
-	Args                 []string           `json:"-"`
-	Actuals              []flowir.ActualIR  `json:"-"`
-	ArgStrings, ArgKnown []bool             `json:"-"`
-	ArgValues            []int              `json:"-"`
-	ArgValueKnown        []bool             `json:"-"`
-	ArgDecls             []flowir.LocalDecl `json:"-"`
-	ArgLocal             []bool             `json:"-"`
-	Certain              bool               `json:"-"`
-	Source               bool               `json:"-"`
-	BuiltinFallback      bool               `json:"-"`
-	At                   flowir.Location    `json:"-"`
+	Arguments       []model.Argument  `json:"-"`
+	Target, Fn      string            `json:"-"`
+	Statement       model.StatementID `json:"-"`
+	Site            uint32            `json:"-"`
+	Args            []string          `json:"-"`
+	Actuals         []flowir.ActualIR `json:"-"`
+	Certain         bool              `json:"-"`
+	Source          bool              `json:"-"`
+	BuiltinFallback bool              `json:"-"`
+	At              flowir.Location   `json:"-"`
 }
 
 type FormRef struct {

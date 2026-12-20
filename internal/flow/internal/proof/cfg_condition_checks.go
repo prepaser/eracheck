@@ -168,14 +168,18 @@ func (c abstractCheckContext) CheckCondition(at int, node flowcfg.Node) {
 func (c abstractCheckContext) CheckCharacterFailure(at int, node flowcfg.Node, state flowstate.Reader) {
 	command := node.Command()
 	if command == "CVARSET" {
-		if code, message, failed := c.cvarsetFault(at, node, state); failed && verifiedNodeReachable(c.verifyReachable, at) {
-			if code == "ERA138" {
-				if message != "" {
-					c.reportCVarSetIndexFailure(at, node, state, message)
-				}
-				return
+		if verifiedNodeReachable(c.verifyReachable, at) {
+			fault, saved := evidenceAt[cvarsetFailure](c.outcomes, at)
+			if !saved {
+				fault = c.cvarsetFault(at, node, state)
 			}
-			if message == "CVARSET index names an undefined character key" {
+			switch fault.kind {
+			case cvarsetIndexBounds:
+				c.reportCVarSetIndexFailure(at, node, state, fault)
+				return
+			case cvarsetSelectorBounds:
+				return
+			case cvarsetUnknownKey:
 				c.reportCVarSetUnknownKey(node)
 				return
 			}
@@ -333,8 +337,8 @@ func (c abstractCheckContext) characterCommandExecution(at int, node flowcfg.Nod
 			if slot == floweval.CharacterSlotInvalid {
 				claim := proofClaim{value: value, limit: limit.Min, expression: flowir.ExprRef{Arena: target.Arena, ID: target.Expression}, expressionSource: target.Source(), state: state, summaryOwner: c.functionName}
 				if sequential && j > 0 {
-					claim.characterCopySource = c.runtimeProof.Source(ir)
-					claim.characterCopyIndex = j
+					claim.character.copySource = c.runtimeProof.Source(ir)
+					claim.character.copyIndex = j
 				}
 				if valid, _ := verifyProofCharacterClaimWithFailure(claim); !valid {
 					return execution.Outcome{}
@@ -379,8 +383,8 @@ func (c abstractCheckContext) ReportInvalidCharacterSlot(node flowcfg.Node, stat
 		proofKind: flowvalue.AbstractInterpretationProof, facts: facts,
 	}
 	if node.Command() == "ADDCOPYCHARA" && index > 0 {
-		claim.characterCopySource = c.runtimeProof.Source(flowcfg.CfgNodeIR(node))
-		claim.characterCopyIndex = index
+		claim.character.copySource = c.runtimeProof.Source(flowcfg.CfgNodeIR(node))
+		claim.character.copyIndex = index
 	}
 	addSemanticProofClaim(c.result, node.Location(), claim)
 }

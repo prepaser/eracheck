@@ -1,126 +1,113 @@
 package proof
 
 import (
-	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
-
-	character "github.com/prepaser/eracheck/internal/proofkernel/character"
-
-	application "github.com/prepaser/eracheck/internal/proofkernel/summary/application"
-
-	gate2 "github.com/prepaser/eracheck/internal/proofkernel/summary/gate"
-
-	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-
-	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
-
-	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
-
-	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
-
-	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
-
-	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
-
-	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
-
-	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
-
 	"fmt"
 
+	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
+	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
+	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
+	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
+	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
+	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
+	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
+	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 	"github.com/prepaser/eracheck/internal/model"
-	proofloop "github.com/prepaser/eracheck/internal/proofkernel/loop"
-
-	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
-
+	character "github.com/prepaser/eracheck/internal/proofkernel/character"
 	pkclaims "github.com/prepaser/eracheck/internal/proofkernel/claims"
-
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
-
 	pklineage "github.com/prepaser/eracheck/internal/proofkernel/lineage"
-
+	proofloop "github.com/prepaser/eracheck/internal/proofkernel/loop"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
-
+	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
+	application "github.com/prepaser/eracheck/internal/proofkernel/summary/application"
 	pksummary "github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
-
+	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
 	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
+type failureProof interface {
+	verifyFailure(proofClaim) bool
+}
+
+type literalRegionProof struct {
+	verifier *graph.LiteralDisabledVerifier
+	witness  graph.LiteralDisabledRegion
+}
+
+type constRegionProof struct {
+	verifier *pkclaims.ConstDisabledVerifier
+	witness  pkclaims.ConstDisabledRegion
+	evidence []proofsource.ConstDeclarationEvidence
+}
+
+type characterBoundsProof struct {
+	end, narrow, implicit bool
+	method                string
+	argument              int
+	copySource            string
+	copyIndex             int
+}
+
+type assignmentSpanProof struct {
+	values, indexes []flowir.OperandIR
+	count           *pklineage.RuntimeFactLineageWitness
+}
+
 type proofClaim struct {
-	formattedZero         *flowcertificate.Certificate
-	kind                  flowreport.ProofClaimKind
-	value                 flowvalue.Value
-	second                flowvalue.Value
-	expression            flowir.ExprRef
-	secondExpression      flowir.ExprRef
-	evaluation            flowir.ExprRef
-	expressionSource      string
-	evaluationSource      string
-	arrayName             string
-	arrayEvidence         proofsource.ArrayDeclarationWitness
-	arrayTargetShape      proofsource.VariableShapeCapability
-	arrayTargetAuthority  *graph.CFGAuthority
-	constructionBounds    bool
-	assignmentValues      []flowir.OperandIR
-	assignmentIndexes     []flowir.OperandIR
-	assignmentCount       *pklineage.RuntimeFactLineageWitness
-	assignmentRHSFailure  bool
-	batchRHSFailure       *batchAssignmentFailureProof
-	compoundDivision      *compoundDivisionProof
-	compoundStringRepeat  *compoundStringRepeatProof
-	firstControlZero      *firstControlZeroProof
-	runtimeFailure        *runtimeFailureProof
-	cvarsetIndex          *cvarsetIndexProof
-	arrayPrefixMutation   *pkclaims.ArrayIndexAfterNamedSetterWitness
-	bitTargetOrdinal      int
-	bitTargetOperands     []flowir.OperandIR
-	bitDivisionPrefix     *bitDivisionPrefix
-	arrayGenerated        bool
-	arrayCatalog          pkclaims.VariableSizeCatalog
-	source                string
-	dimension             int
-	arrayDimension        int
-	limit                 int
-	characterEnd          bool
-	characterNarrow       bool
-	characterImplicit     bool
-	characterMethod       string
-	characterArgument     int
-	characterCopySource   string
-	characterCopyIndex    int
-	index                 int
-	indexes               []int
-	literalConditions     []int
-	literalVerifier       *graph.LiteralDisabledVerifier
-	constEvidence         []proofsource.ConstDeclarationEvidence
-	constConditions       []int
-	constVerifier         *pkclaims.ConstDisabledVerifier
-	gateConditions        []int
-	gate                  gate2.LiteralReturnGate
-	parameterizedGate     gate2.ParameterizedReturnGate
-	nestedParameterized   graph.ParameterizedNestedRegion
-	isNestedParameterized bool
-	gateCondition         int
-	nestedParent          graph.GateDisabledRegion
-	gateVerifier          *pksummary.GateDisabledVerifier
-	truth                 bool
-	cfg                   ProofCFGCertificate
-	verifiedReachable     []bool
-	code                  string
-	severity              flowreport.Severity
-	message               string
-	proofKind             string
-	loadTimeReduction     bool
-	constructionZero      *constructionZeroProof
-	facts                 []string
-	operands              []flowir.OperandIR
-	state                 flowstate.Reader
-	summaryDeclarations   flowcertificate.SummaryDeclarationSource
-	summaryOwner          string
-	statement             model.StatementID
-	ForRange              *ForRangeProof                    `json:"-"`
-	RangeExecution        *executedRange                    `json:"-"`
-	ReturnRegion          *proofloop.ReturnRegionForWitness `json:"-"`
-	alignment             *pklineage.AlignmentCapability
+	formattedZero        *flowcertificate.Certificate
+	kind                 flowreport.ProofClaimKind
+	value                flowvalue.Value
+	second               flowvalue.Value
+	expression           flowir.ExprRef
+	secondExpression     flowir.ExprRef
+	evaluation           flowir.ExprRef
+	expressionSource     string
+	evaluationSource     string
+	arrayName            string
+	arrayEvidence        proofsource.ArrayDeclarationWitness
+	arrayTargetShape     proofsource.VariableShapeCapability
+	arrayTargetAuthority *graph.CFGAuthority
+	constructionBounds   bool
+	span                 *assignmentSpanProof
+	assignmentRHSFailure bool
+	failure              failureProof
+	firstControlZero     *firstControlZeroProof
+	arrayPrefixMutation  *pkclaims.ArrayIndexAfterNamedSetterWitness
+	bitTargetOrdinal     int
+	bitTargetOperands    []flowir.OperandIR
+	bitDivisionPrefix    *bitDivisionPrefix
+	arrayGenerated       bool
+	arrayCatalog         pkclaims.VariableSizeCatalog
+	source               string
+	dimension            int
+	arrayDimension       int
+	limit                int
+	character            characterBoundsProof
+	index                int
+	indexes              []int
+	literalRegion        *literalRegionProof
+	constRegion          *constRegionProof
+	gateRegion           *gateDisabledVerification
+	gateCondition        *parameterizedGateConditionVerification
+	truth                bool
+	cfg                  ProofCFGCertificate
+	verifiedReachable    []bool
+	code                 string
+	severity             flowreport.Severity
+	message              string
+	proofKind            string
+	loadTimeReduction    bool
+	constructionZero     *constructionZeroProof
+	facts                []string
+	operands             []flowir.OperandIR
+	state                flowstate.Reader
+	summaryDeclarations  flowcertificate.SummaryDeclarationSource
+	summaryOwner         string
+	statement            model.StatementID
+	ForRange             *ForRangeProof                    `json:"-"`
+	RangeExecution       *executedRange                    `json:"-"`
+	ReturnRegion         *proofloop.ReturnRegionForWitness `json:"-"`
+	alignment            *pklineage.AlignmentCapability
 }
 
 type proofVerificationFailure struct {
@@ -174,10 +161,7 @@ func verifyProofClaimWithFailure(claim proofClaim) (bool, proofVerificationFailu
 	case flowreport.ProofNamedRangeFailure:
 		return verifyProofNamedRangeClaimWithFailure(claim)
 	case flowreport.ProofRuntimeFailure:
-		if claim.batchRHSFailure != nil && claim.batchRHSFailure.verify(uint32(claim.statement)) ||
-			claim.compoundDivision != nil && claim.compoundDivision.verify(claim) ||
-			claim.compoundStringRepeat != nil && claim.compoundStringRepeat.verify(claim) ||
-			claim.runtimeFailure != nil && claim.runtimeFailure.verify(uint32(claim.statement)) {
+		if claim.failure != nil && claim.failure.verifyFailure(claim) {
 			return true, proofVerificationFailure{}
 		}
 		return false, proofVerificationFailure{stage: "application", reason: "runtime-failure-unverified"}
@@ -207,24 +191,22 @@ func verifyUnreachableClaimWithFailure(claim proofClaim) (bool, proofVerificatio
 }
 
 func verifyLiteralDisabledClaimWithFailure(claim proofClaim) (bool, proofVerificationFailure) {
-	if verifyLiteralDisabledClaim(claim) {
-		return true, proofVerificationFailure{}
-	}
-	if claim.literalVerifier == nil && len(claim.literalConditions) == 0 {
+	p := claim.literalRegion
+	if p == nil || p.verifier == nil {
 		return false, proofVerificationFailure{stage: "cfg", reason: "missing-literal-witness"}
+	}
+	if p.verifier.Certifies(p.witness) {
+		return true, proofVerificationFailure{}
 	}
 	return false, proofVerificationFailure{stage: "cfg", reason: "literal-disabled-witness-not-certified"}
 }
 
 func verifyConstDisabledClaimWithFailure(claim proofClaim) (bool, proofVerificationFailure) {
-	witness := pkclaims.ConstDisabledRegion{Conditions: claim.constConditions, Nodes: claim.indexes}
-	var valid bool
-	var failure pksummary.VerificationFailure
-	if claim.constVerifier != nil {
-		valid, failure = claim.constVerifier.CertifiesWithFailure(claim.constEvidence, witness)
-	} else {
-		valid, failure = pkclaims.CertifiesConstDisabledRegionWithFailure(KernelCFGCertificate(claim.cfg, true), claim.constEvidence, witness)
+	p := claim.constRegion
+	if p == nil || p.verifier == nil {
+		return false, proofVerificationFailure{stage: "cfg", reason: "missing-const-witness"}
 	}
+	valid, failure := p.verifier.CertifiesWithFailure(p.evidence, p.witness)
 	if valid {
 		return true, proofVerificationFailure{}
 	}
@@ -237,21 +219,36 @@ func verifyConstDisabledClaimWithFailure(claim proofClaim) (bool, proofVerificat
 }
 
 func verifyGateDisabledClaimWithFailure(claim proofClaim) (bool, proofVerificationFailure) {
-	if verifyGateDisabledClaim(claim) {
-		return true, proofVerificationFailure{}
-	}
-	if claim.gateVerifier == nil {
+	p := claim.gateRegion
+	if p == nil || p.verifier == nil {
 		return false, proofVerificationFailure{stage: "cfg", reason: "missing-gate-verifier"}
 	}
-	return false, proofVerificationFailure{stage: "cfg", reason: "gate-disabled-witness-not-certified"}
+	witness := graph.GateDisabledRegion{Conditions: p.conditions, Nodes: claim.indexes}
+	var valid bool
+	switch {
+	case p.parameterizedGate.Name() == "":
+		valid = p.verifier.Certifies(p.gate, witness)
+	case p.isNested:
+		valid = p.verifier.CertifiesParameterizedNested(p.parameterizedGate, p.nested)
+	default:
+		valid = p.verifier.CertifiesParameterized(p.parameterizedGate, witness)
+	}
+	if !valid {
+		return false, proofVerificationFailure{stage: "cfg", reason: "gate-disabled-witness-not-certified"}
+	}
+	return true, proofVerificationFailure{}
 }
 
 func verifyGateConditionClaimWithFailure(claim proofClaim) (bool, proofVerificationFailure) {
-	if verifyGateConditionClaim(claim) {
-		return true, proofVerificationFailure{}
-	}
-	if claim.gateVerifier == nil {
+	p := claim.gateCondition
+	if p == nil || p.verifier == nil {
 		return false, proofVerificationFailure{stage: "cfg", reason: "missing-gate-verifier"}
+	}
+	if p.gate.Name() != "" {
+		if p.nested && p.verifier.CertifiesParameterizedNestedCondition(p.gate, p.parent, p.condition) ||
+			!p.nested && p.verifier.CertifiesParameterizedCondition(p.gate, p.condition) {
+			return true, proofVerificationFailure{}
+		}
 	}
 	return false, proofVerificationFailure{stage: "cfg", reason: "gate-condition-witness-not-certified"}
 }
@@ -261,43 +258,6 @@ func verifyProofZeroDivisorClaimWithFailure(claim proofClaim) (bool, proofVerifi
 		return true, proofVerificationFailure{}
 	}
 	return false, proofVerificationFailure{stage: "final", reason: "zero-division-not-certified"}
-}
-
-func verifyGateConditionClaim(claim proofClaim) bool {
-	if claim.gateVerifier == nil || claim.parameterizedGate.Name() == "" {
-		return false
-	}
-	if claim.isNestedParameterized {
-		return claim.gateVerifier.CertifiesParameterizedNestedCondition(claim.parameterizedGate, claim.nestedParent, claim.gateCondition)
-	}
-	return claim.gateVerifier.CertifiesParameterizedCondition(claim.parameterizedGate, claim.gateCondition)
-}
-
-func verifyLiteralDisabledClaim(claim proofClaim) bool {
-	witness := graph.LiteralDisabledRegion{Conditions: claim.literalConditions, Nodes: claim.indexes}
-	if claim.literalVerifier != nil {
-		return claim.literalVerifier.Certifies(witness)
-	}
-	return pksummary.CertifiesLiteralDisabledRegion(KernelCFGCertificate(claim.cfg, true), witness)
-}
-
-func verifyGateDisabledClaim(claim proofClaim) bool {
-	if claim.gateVerifier == nil {
-		return false
-	}
-	if claim.parameterizedGate.Name() != "" {
-		if claim.isNestedParameterized {
-			return claim.gateVerifier.CertifiesParameterizedNested(claim.parameterizedGate, claim.nestedParameterized)
-		}
-		return claim.gateVerifier.CertifiesParameterized(claim.parameterizedGate, graph.GateDisabledRegion{
-			Conditions: claim.gateConditions,
-			Nodes:      claim.indexes,
-		})
-	}
-	return claim.gateVerifier.Certifies(claim.gate, graph.GateDisabledRegion{
-		Conditions: claim.gateConditions,
-		Nodes:      claim.indexes,
-	})
 }
 
 func verifyProofConditionClaimWithFailure(claim proofClaim) (bool, proofVerificationFailure) {
@@ -328,21 +288,15 @@ func verifyProofZeroDivisorClaim(claim proofClaim) bool {
 	if zero := claim.formattedZero; zero != nil {
 		return zero.SummaryDeclarations.Statement == claim.statement && zero.Source == claim.expressionSource && flowcertificate.CertificateHasZeroDivision(*zero)
 	}
-	if claim.batchRHSFailure != nil {
-		return claim.batchRHSFailure.failure.Kind == pkexpr.OrderedZeroDivisor && claim.batchRHSFailure.verify(uint32(claim.statement))
+	if claim.failure != nil {
+		return claim.failure.verifyFailure(claim)
 	}
-	if len(claim.assignmentValues) != 0 {
+	if claim.span != nil {
 		ok, _ := verifyAssignmentBatchClaimWithFailure(claim)
 		return ok
 	}
-	if claim.runtimeFailure != nil && claim.runtimeFailure.outcome.Failure.Kind == pkexpr.OrderedZeroDivisor {
-		return claim.runtimeFailure.verify(uint32(claim.statement))
-	}
 	if claim.firstControlZero != nil {
 		return claim.firstControlZero.verify(claim.statement)
-	}
-	if claim.compoundDivision != nil {
-		return claim.compoundDivision.verify(claim)
 	}
 	if claim.bitDivisionPrefix != nil && !verifyBitDivisionPrefix(claim) {
 		return false
@@ -373,17 +327,17 @@ func verifyAssignmentBatchClaimWithFailure(claim proofClaim) (bool, proofVerific
 		claim.evaluation, claim.state, claim.evaluationSource, claim.summaryDeclarations, claim.summaryOwner))
 	index := flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(
 		claim.expression, claim.state, claim.expressionSource, claim.summaryDeclarations, claim.summaryOwner))
-	values := make([]pkexpr.ExprCertificate, len(claim.assignmentValues))
-	for i, operand := range claim.assignmentValues {
+	values := make([]pkexpr.ExprCertificate, len(claim.span.values))
+	for i, operand := range claim.span.values {
 		values[i] = flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(
 			flowir.ExprRef{Arena: operand.Arena, ID: operand.Expression}, claim.state, operand.Source(), claim.summaryDeclarations, claim.summaryOwner))
 	}
-	indexes := make([]pkexpr.ExprCertificate, len(claim.assignmentIndexes))
-	for i, operand := range claim.assignmentIndexes {
+	indexes := make([]pkexpr.ExprCertificate, len(claim.span.indexes))
+	for i, operand := range claim.span.indexes {
 		indexes[i] = flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(
 			flowir.ExprRef{Arena: operand.Arena, ID: operand.Expression}, claim.state, operand.Source(), claim.summaryDeclarations, claim.summaryOwner))
 	}
-	value, axis, valid := pkclaims.CertifiesArrayAssignmentSpan(target, index, values, indexes, claim.assignmentCount, uint32(claim.statement), claim.summaryOwner, claim.arrayName,
+	value, axis, valid := pkclaims.CertifiesArrayAssignmentSpan(target, index, values, indexes, claim.span.count, uint32(claim.statement), claim.summaryOwner, claim.arrayName,
 		claim.limit, claim.arrayEvidence, claim.arrayTargetShape, claim.arrayTargetAuthority, claim.kind == flowreport.ProofZeroDivisor)
 	if !valid {
 		return false, proofVerificationFailure{stage: "application", reason: "array-assignment-span-unverified"}
@@ -395,34 +349,25 @@ func verifyAssignmentBatchClaimWithFailure(claim proofClaim) (bool, proofVerific
 }
 
 func verifyProofOutOfBoundsClaimWithFailure(claim proofClaim) (bool, proofVerificationFailure) {
-	if claim.batchRHSFailure != nil && claim.batchRHSFailure.failure.Kind == pkexpr.OrderedArrayBounds {
-		if claim.batchRHSFailure.verify(uint32(claim.statement)) {
+	if claim.failure != nil {
+		if claim.failure.verifyFailure(claim) {
 			return true, proofVerificationFailure{}
 		}
-		return false, proofVerificationFailure{stage: "application", reason: "ordered-batch-array-bounds-unverified"}
-	}
-	if claim.runtimeFailure != nil && claim.runtimeFailure.outcome.Failure.Kind == pkexpr.OrderedArrayBounds {
-		if claim.runtimeFailure.verify(uint32(claim.statement)) {
-			return true, proofVerificationFailure{}
+		reason := "ordered-array-bounds-unverified"
+		switch claim.failure.(type) {
+		case *batchAssignmentFailureProof:
+			reason = "ordered-batch-array-bounds-unverified"
+		case *compoundDivisionProof:
+			reason = "compound-target-bounds-unverified"
+		case *cvarsetIndexProof:
+			reason = "cvarset-index-unverified"
 		}
-		return false, proofVerificationFailure{stage: "application", reason: "ordered-array-bounds-unverified"}
-	}
-	if claim.compoundDivision != nil {
-		if claim.compoundDivision.verify(claim) {
-			return true, proofVerificationFailure{}
-		}
-		return false, proofVerificationFailure{stage: "application", reason: "compound-target-bounds-unverified"}
-	}
-	if claim.cvarsetIndex != nil {
-		if claim.cvarsetIndex.verify(claim) {
-			return true, proofVerificationFailure{}
-		}
-		return false, proofVerificationFailure{stage: "application", reason: "cvarset-index-unverified"}
+		return false, proofVerificationFailure{stage: "application", reason: reason}
 	}
 	if claim.evaluationSource == "" {
 		return false, proofVerificationFailure{stage: "source", reason: "missing-evaluation-source"}
 	}
-	if len(claim.assignmentValues) != 0 {
+	if claim.span != nil {
 		return verifyAssignmentBatchClaimWithFailure(claim)
 	}
 	if claim.constructionBounds {
@@ -552,15 +497,16 @@ func verifyProofRangeOutOfBoundsClaimWithFailure(claim proofClaim) (bool, proofV
 }
 
 func verifyProofCharacterClaimWithFailure(claim proofClaim) (bool, proofVerificationFailure) {
-	if claim.expressionSource == "" && isCharacterAggregate(claim.characterMethod) {
+	bounds := claim.character
+	if claim.expressionSource == "" && isCharacterAggregate(bounds.method) {
 		evaluation := flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(
 			claim.evaluation, claim.state, claim.evaluationSource, claim.summaryDeclarations, claim.summaryOwner))
 		count, valid, failure := verifyProofCertificateWithFailure(flowcertificate.BuildProofFactCertificateWithOwner("CHARANUM", claim.state, claim.summaryOwner))
 		if !valid {
 			return false, failure
 		}
-		if claim.characterArgument == 1 && claim.limit == 0 && claim.value == flowvalue.Constant(0) &&
-			count == flowvalue.Constant(0) && pkclaims.CertifiesSourceOmittedCallArgument(evaluation, claim.characterMethod, 1) {
+		if bounds.argument == 1 && claim.limit == 0 && claim.value == flowvalue.Constant(0) &&
+			count == flowvalue.Constant(0) && pkclaims.CertifiesSourceOmittedCallArgument(evaluation, bounds.method, 1) {
 			return true, proofVerificationFailure{}
 		}
 		return false, proofVerificationFailure{stage: "source", reason: "character-default-start-not-bound"}
@@ -569,7 +515,7 @@ func verifyProofCharacterClaimWithFailure(claim proofClaim) (bool, proofVerifica
 		return false, proofVerificationFailure{stage: "source", reason: "missing-expression-source"}
 	}
 	certificate := floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(claim.expression, claim.state, claim.expressionSource, claim.summaryDeclarations, claim.summaryOwner)
-	if claim.characterImplicit {
+	if bounds.implicit {
 		if !implicitCharacterAssignmentTarget(claim, certificate) {
 			return false, proofVerificationFailure{stage: "source", reason: "implicit-character-target-not-bound"}
 		}
@@ -579,7 +525,7 @@ func verifyProofCharacterClaimWithFailure(claim proofClaim) (bool, proofVerifica
 	if !valid {
 		return false, failure
 	}
-	if claim.characterNarrow && claim.limit < 0 {
+	if bounds.narrow && claim.limit < 0 {
 		if claim.limit == -1 && value.IsConstant() && flowvalue.SameProofValue(value, claim.value) && int32(value.Min) < 0 {
 			return true, proofVerificationFailure{}
 		}
@@ -589,8 +535,8 @@ func verifyProofCharacterClaimWithFailure(claim proofClaim) (bool, proofVerifica
 	if !countValid {
 		return false, countFailure
 	}
-	if claim.characterCopySource != "" {
-		derived, ok := character.VerifyCharacterCountCopyPrefix(claim.characterCopySource, flowcertificate.KernelProofValue(count), claim.characterCopyIndex, claim.expressionSource)
+	if bounds.copySource != "" {
+		derived, ok := character.VerifyCharacterCountCopyPrefix(bounds.copySource, flowcertificate.KernelProofValue(count), bounds.copyIndex, claim.expressionSource)
 		if !ok {
 			return false, proofVerificationFailure{stage: "source", reason: "character-copy-prefix"}
 		}
@@ -605,20 +551,20 @@ func verifyProofCharacterClaimWithFailure(claim proofClaim) (bool, proofVerifica
 	if !value.IsConstant() {
 		return false, proofVerificationFailure{stage: "final", reason: "value-not-constant"}
 	}
-	if claim.characterNarrow {
-		if invalidCVarSetBound(int(int32(value.Min)), count.Min, claim.characterEnd) {
+	if bounds.narrow {
+		if invalidCVarSetBound(int(int32(value.Min)), count.Min, bounds.end) {
 			return true, proofVerificationFailure{}
 		}
 		return false, proofVerificationFailure{stage: "final", reason: "character-index-in-range"}
 	}
-	if claim.characterMethod != "" {
+	if bounds.method != "" {
 		argument := flowcertificate.KernelProofCertificate(floweval.BuildProofCertificateWithSummaryDeclarationsOwner(claim.expression, claim.state, claim.summaryDeclarations, claim.summaryOwner))
 		evaluation := flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(claim.evaluation, claim.state, claim.evaluationSource, claim.summaryDeclarations, claim.summaryOwner))
-		if !pkclaims.CertifiesSourceCallArgument(evaluation, claim.characterMethod, claim.characterArgument, argument) {
+		if !pkclaims.CertifiesSourceCallArgument(evaluation, bounds.method, bounds.argument, argument) {
 			return false, proofVerificationFailure{stage: "source", reason: "character-range-call-not-bound"}
 		}
 	}
-	if value.Min >= 0 && (value.Min < claim.limit || claim.characterEnd && value.Min == claim.limit) {
+	if value.Min >= 0 && (value.Min < claim.limit || bounds.end && value.Min == claim.limit) {
 		return false, proofVerificationFailure{stage: "final", reason: "character-index-in-range"}
 	}
 	return true, proofVerificationFailure{}

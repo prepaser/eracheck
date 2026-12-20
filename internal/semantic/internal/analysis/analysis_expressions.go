@@ -44,7 +44,7 @@ func (a *projectAnalyzer) expressionReferences(
 	if hasAssignment {
 		// A system variable's type alone does not certify the origin of a flow fact.
 		target, _ := source.IR.Operand(assignment.Target)
-		declaration, declared := a.argumentDeclaration(a.argument(source.IR.Text(target.Text)))
+		declaration, declared := a.argumentDeclaration(a.operandArgument(source.IR, target))
 		_, valid := contracts.AssignmentFor(source.IR.Symbol(assignment.Operator)).RequiresString(declaration.String)
 		certainReference = declared && valid
 		if detail.AssignmentMode == model.AssignmentText {
@@ -289,20 +289,22 @@ func (a *projectAnalyzer) methodStatementReference(source model.SourceFile, stat
 	if !ok || spec.Kind&contracts.BuiltinMethod == 0 || spec.Kind&contracts.BuiltinCommand != 0 {
 		return
 	}
-	sources := semanticOperandSources(source, record, statement.Operands)
-	if model.TrimSyntaxSpace(statement.Operands, model.DefaultSyntaxPolicy()) == "" {
-		sources = nil
-	}
-	if len(sources) > 0 && strings.HasSuffix(model.TrimSyntaxSpace(statement.Operands, model.DefaultSyntaxPolicy()), ",") &&
-		model.TrimSyntaxSpace(sources[len(sources)-1], model.DefaultSyntaxPolicy()) == "" {
-		sources = sources[:len(sources)-1]
-		if operands.Count > 0 {
-			operands.Count--
+	text := model.TrimSyntaxSpace(statement.Operands, model.DefaultSyntaxPolicy())
+	arguments := []model.Argument{}
+	if text != "" {
+		if operands.Count != 0 {
+			arguments = a.callArguments(source.IR, operands)
+		} else {
+			for _, value := range source.IR.OperandSources(record, statement.Operands) {
+				arguments = append(arguments, a.argument(value))
+			}
 		}
-	}
-	arguments := make([]model.Argument, len(sources))
-	for i, value := range sources {
-		arguments[i] = a.argument(value)
+		if len(arguments) > 0 && strings.HasSuffix(text, ",") && model.TrimSyntaxSpace(arguments[len(arguments)-1].Source, model.DefaultSyntaxPolicy()) == "" {
+			arguments = arguments[:len(arguments)-1]
+			if operands.Count > 0 {
+				operands.Count--
+			}
+		}
 	}
 	a.result.Expressions = append(a.result.Expressions, model.ExpressionReference{
 		At: at, Statement: statementID, Owner: a.function,
@@ -312,11 +314,7 @@ func (a *projectAnalyzer) methodStatementReference(source model.SourceFile, stat
 }
 
 func (a *projectAnalyzer) appendExpressionCall(reader model.IRReader, statementID model.StatementID, site uint32, call model.ExpressionCallRecord, at model.Location, certain bool) {
-	operands := reader.Operands(call.Arguments)
-	arguments := make([]model.Argument, len(operands))
-	for i, operand := range operands {
-		arguments[i] = a.argument(reader.Text(operand.Text))
-	}
+	arguments := a.callArguments(reader, call.Arguments)
 	a.result.Expressions = append(a.result.Expressions, model.ExpressionReference{
 		At: at, Statement: statementID, Site: site, Owner: a.function,
 		Target: reader.Symbol(call.Target), Operands: call.Arguments, Arguments: arguments,
@@ -352,7 +350,7 @@ func (a *projectAnalyzer) resolveExpressionReferences() {
 		before := len(a.result.Candidates)
 		a.resolveExpressionReference(reference, closed)
 		for _, candidate := range a.result.Candidates[before:] {
-			if candidate.Code != "ERA177" && !(candidate.Code == "ERA178" && (strings.Contains(candidate.Message, "has the wrong value type") || strings.Contains(candidate.Message, " arguments; "))) {
+			if candidate.Code != "ERA177" && candidate.Reason != model.DiagnosticMethodType && candidate.Reason != model.DiagnosticMethodCount {
 				continue
 			}
 			a.recordExpressionParseCandidate(reference.Statement, reference.CallText, candidate)

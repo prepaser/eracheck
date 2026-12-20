@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -11,6 +12,8 @@ import (
 const checksDoc = "../../docs/checks.md"
 
 func main() {
+	check := flag.Bool("check", false, "check generated rule tables without writing")
+	flag.Parse()
 	b, err := os.ReadFile(checksDoc)
 	if err != nil {
 		panic(err)
@@ -18,6 +21,13 @@ func main() {
 	text := string(b)
 	for _, severity := range []analyzer.Severity{analyzer.Error, analyzer.Warn, analyzer.Info} {
 		text = replace(text, severity)
+	}
+	if text == string(b) {
+		return
+	}
+	if *check {
+		fmt.Fprintln(os.Stderr, "docs/checks.md is stale. Run go generate ./internal/analyzer")
+		os.Exit(1)
 	}
 	if err := os.WriteFile(checksDoc, []byte(text), 0o644); err != nil {
 		panic(err)

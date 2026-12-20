@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
 	proofpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
 )
@@ -23,7 +24,7 @@ func resourceStateCallWithPolicy(source string, policy NamePolicy, syntax Syntax
 	if command == "" || strings.TrimSpace(arguments) == "" {
 		return "", nil, VerifierCommandKind, false
 	}
-	parsed, ok := runtimeMutationArguments(arguments)
+	parsed, ok := mutation.Arguments(arguments)
 	return command, parsed, VerifierCommandKind, ok
 }
 

@@ -5,6 +5,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/proofkernel/expr"
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
+	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
 	engine "github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
@@ -212,7 +213,7 @@ func dataTableColumnSourceCallRelaxed(certificate CFGCertificate, source string)
 			return "", nil, false
 		}
 		name = command
-		arguments, ok = dataTableColumnArgumentsWithOmitted(raw)
+		arguments, ok = mutation.ArgumentsWithOmitted(raw)
 	}
 	if !ok {
 		return "", nil, false
@@ -350,7 +351,7 @@ func dataTableOptionsPreserveSchema(certificate CFGCertificate, source string) b
 	if !known || name != "DT_COLUMN_OPTIONS" {
 		return false
 	}
-	args, ok := dataTableColumnArgumentsWithOmitted(raw)
+	args, ok := mutation.ArgumentsWithOmitted(raw)
 	if !ok || !dataTableOptionsArguments(args, certificate.SyntaxPolicy) {
 		return false
 	}
@@ -382,7 +383,7 @@ func dataTableColumnSourceCall(certificate CFGCertificate, source string) (strin
 	if len(sourceCallNamesRaw(source)) == 0 {
 		command, raw := sourceCommandWithPolicy(strings.TrimSpace(source), certificate.SyntaxPolicy)
 		if command == "DT_CREATE" || command == "DT_RELEASE" {
-			arguments, parsed := dataTableColumnArgumentsWithOmitted(raw)
+			arguments, parsed := mutation.ArgumentsWithOmitted(raw)
 			if parsed && len(arguments) == 1 {
 				name, known := verifierBuiltinName(command, certificate.NamePolicy, certificate.Authority)
 				if !known {
@@ -406,7 +407,7 @@ func dataTableColumnSourceCall(certificate CFGCertificate, source string) (strin
 			command, raw := sourceCommandWithPolicy(strings.TrimSpace(rhs), certificate.SyntaxPolicy)
 			if command != "" && strings.TrimSpace(raw) != "" {
 				name = command
-				arguments, ok = dataTableColumnArgumentsWithOmitted(raw)
+				arguments, ok = mutation.ArgumentsWithOmitted(raw)
 				kind = VerifierCommandKind
 			}
 		}
@@ -499,7 +500,7 @@ func dataTableOptionsColumnReached(certificate CFGCertificate, at int, owner str
 	if command != "DT_COLUMN_OPTIONS" {
 		return false
 	}
-	args, ok := dataTableColumnArgumentsWithOmitted(raw)
+	args, ok := mutation.ArgumentsWithOmitted(raw)
 	if !ok || !dataTableOptionsArguments(args, certificate.SyntaxPolicy) {
 		return false
 	}
@@ -566,7 +567,7 @@ func dataTableOptionsColumnReached(certificate CFGCertificate, at int, owner str
 			if !call {
 				command, raw := sourceCommandWithPolicy(strings.TrimSpace(source), certificate.SyntaxPolicy)
 				if command == "DT_COLUMN_ADD" {
-					values, call = dataTableColumnArgumentsWithOmitted(raw)
+					values, call = mutation.ArgumentsWithOmitted(raw)
 					name, ok = verifierBuiltinName(command, certificate.NamePolicy, certificate.Authority)
 					_, available := verifierContractForCall(name, VerifierMethodKind, certificate.Profile, len(values))
 					call = call && ok && available

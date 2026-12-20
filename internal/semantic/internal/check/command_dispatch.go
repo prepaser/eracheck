@@ -26,18 +26,25 @@ func (a *Checker) commandContract(source model.SourceFile, statementID model.Sta
 	if printValueOutputCommand(statement.Command) {
 		a.checkPrintValueCommand(source, record, statement, at)
 	}
-	arguments := semanticOperandSources(source, record, statement.Operands)
+	targets := contracts.ReadonlyCommandTargetArguments(statement.Command)
+	var arguments []string
+	if len(targets) > 0 || statement.Command == "ADDCHARA" || statement.Command == "ADDSPCHARA" {
+		arguments = semanticOperandSources(source, record, statement.Operands)
+	}
 	candidateStart := len(a.result.Candidates)
 	mutations := make([]model.MutationArgument, len(arguments))
-	for i, value := range arguments {
-		argument := a.argument(value)
+	for _, i := range targets {
+		if i >= len(arguments) {
+			continue
+		}
+		argument := a.argument(arguments[i])
 		_, shadowed := a.variable(argument.Actual.Name)
 		shadowed = shadowed || !a.names.VariableKnown() || argument.Actual.Name != Key(argument.Actual.Name)
 		mutations[i] = model.MutationArgument{Actual: argument.Actual, Shadowed: shadowed}
 	}
-	a.result.Candidates = append(a.result.Candidates, contracts.CheckReadonlyCommandTargets(at, statement.Command, mutations)...)
+	a.result.Candidates = append(a.result.Candidates, contracts.CheckReadonlyCommandTargets(at, statement.Command, targets, mutations)...)
 	handled := a.dispatchCommandContract(spec.CommandContract, source, statementID, record, statement, at)
-	if targets := contracts.ReadonlyCommandTargetArguments(statement.Command); len(targets) != 0 {
+	if len(targets) != 0 {
 		target := model.ActualOperand{}
 		if len(targets) == 1 && targets[0] < len(mutations) {
 			target = mutations[targets[0]].Actual

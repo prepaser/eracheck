@@ -19,8 +19,8 @@ type firstWhileOrderedProof struct {
 	failure   pkexpr.OrderedRuntimeFailure
 }
 
-func (p firstWhileOrderedProof) verify(statement uint32) bool {
-	return p.failure.Kind != pkexpr.OrderedNoFailure && pklineage.FirstWhileOrderedFailure(p.cfg, p.at, uint64(statement), p.condition) == p.failure
+func (p firstWhileOrderedProof) verifyFailure(claim proofClaim) bool {
+	return claim.matchesOrderedFailure(p.failure) && pklineage.FirstWhileOrderedFailure(p.cfg, p.at, uint64(claim.statement), p.condition) == p.failure
 }
 
 func (c abstractCheckContext) firstWhileOrderedFailure(at int, node flowcfg.Node, state flowstate.Reader) *firstWhileOrderedProof {
@@ -71,5 +71,5 @@ func (c abstractCheckContext) reportFirstWhileOrderedFailure(at int, node flowcf
 	if witness == nil || !verifiedNodeReachable(c.verifyReachable, at) {
 		return false
 	}
-	return c.reportOrderedFailure(node, runtimeFailureProof{firstWhile: witness, outcome: pkexpr.OrderedOutcome{Completion: pkexpr.CompletionFailed, Failure: witness.failure}})
+	return c.publishOrderedFailure(node, witness.failure, witness, "")
 }

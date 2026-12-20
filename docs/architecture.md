@@ -100,6 +100,10 @@ For consecutive calls, the [FORM verifier](../internal/proofkernel/claims/form_s
 
 The frontend uses the target span to distinguish the outer call from expression calls within its arguments. The flow pass reads the stored argument spans for both comma-separated and parenthesized calls. It evaluates the selected name fields before lookup, distinguishes value reads from reference binding, and stops at the first proven runtime failure. The unresolved-call count is computed after propagation stabilizes.
 
+Semantic analysis binds each argument in the caller's scope. If the FORM target is still unknown, the statement ID identifies the argument list. A projection remaps that ID when it reuses the caller. Once flow proves the target, [the same parameter checks](../internal/contracts/arguments.go) apply to direct and resolved calls. Argument facts alone cannot resolve a target.
+
+For a metadata selector such as the first argument of builtin `GETNUM`, semantic analysis and flow both read the operand range from the IR. A nested expression inside that selector contributes no runtime reads or writes.
+
 For other reads, [FORM evidence collection](../internal/flow/internal/proof/form_fact_path.go) walks backward from each read to the writes that determine it. A compound assignment still needs the previous value. The [lineage verifier](../internal/proofkernel/lineage/runtime_fact_batch.go) rebuilds the conservative graph independently and shares its predecessor index across reads. Each value must hold on every reachable incoming path. Linear code can release a constant-index element after its last use when the remaining statements expose their reads. Reference arguments and additional reads from callees keep the affected arrays live.
 
 The declaration catalog collects all function headers before evaluating initializers. This lets a function in a later file shadow a builtin used by an earlier declaration. The same integer builtin contracts govern initializers and FORM targets.
@@ -117,6 +121,8 @@ The [builtin manifest](../internal/contracts/data/builtin-contract-manifest.json
 `flow/internal/execution` depends on typed IR and contract data below CFG scheduling. Both the streaming CFG builder and the summary CFG builder bind a statement ID, a generated descriptor ID and its uncertainty flags. The descriptor index belongs to one generated table and never crosses a cache, process or proof boundary. Typed expression inspection can avoid unnecessary work. It cannot authorize a proof. The abstract evaluator applies effects through a state editor, so earlier writes are visible to later operands without allocating a complete state history.
 
 Completion and value precision are independent. A normal expression may have an unknown result. A verified failure records the reached prefix and its phase. Admission before evaluating an operand has an explicit marker. Two incompatible failures with no proven order can establish a stop without identifying a unique cause. A transfer that never returns to the caller has no implied diagnostic. Ordinary function returns and continuation inside a function are separate control decisions.
+
+Execution and suppression decisions use typed causes. For example, a `CVARSET` index failure retains the variable name, index and extent at the failing statement. The proof checks those values against the source declaration and the reached operands. Reporting supplies the diagnostic wording.
 
 For example, `CLEARBIT USER_N,0,1/USER_N` evaluates the first bit expression, reads the destination and writes it before evaluating the second bit expression. A starting value of one becomes zero. Replaying both expressions against the original state would miss the division by zero. The kernel replays the same source while independently authenticating the target and input facts.
 

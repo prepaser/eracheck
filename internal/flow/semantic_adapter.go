@@ -191,34 +191,24 @@ func expressionRefsWithPolicy(result model.SemanticResult, policy pkpolicy.NameP
 			refs = append(refs, value)
 			continue
 		}
-		count := len(reference.Arguments)
-		value.Args = make([]string, count)
-		value.Actuals = make([]flowir.ActualIR, count)
-		value.ArgStrings = make([]bool, count)
-		value.ArgKnown = make([]bool, count)
-		value.ArgValues = make([]int, count)
-		value.ArgValueKnown = make([]bool, count)
-		value.ArgDecls = make([]flowir.LocalDecl, count)
-		value.ArgLocal = make([]bool, count)
-		for i, argument := range reference.Arguments {
-			value.Args[i] = argument.Source
-			value.ArgStrings[i], value.ArgKnown[i] = argument.ValueString, argument.ValueKnown
-			value.ArgValues[i], value.ArgValueKnown[i] = argument.Integer, argument.IntegerKnown
-			value.ArgDecls[i] = flowir.LocalDecl{
-				Dims: flowir.CloneInts(argument.Declaration.Dimensions), String: argument.Declaration.String,
-				Character: argument.Declaration.Character,
-				Ref:       argument.Declaration.Ref, Constant: argument.Declaration.Constant,
-				UnknownArray: argument.Declaration.UnknownArray,
-			}
-			value.ArgLocal[i] = argument.Local
-			actual, policyOK := normalizeActual(policy, argument.Actual)
-			actual.Parsed = actual.Parsed && argument.Parsed && policyOK
-			actual.ArrayRank = len(argument.Declaration.Dimensions)
-			value.Actuals[i] = actual
-		}
+		value.Arguments = reference.Arguments
+		value.Args, value.Actuals = executionArguments(reference.Arguments, policy)
 		refs = append(refs, value)
 	}
 	return refs
+}
+
+func executionArguments(arguments []model.Argument, policy pkpolicy.NamePolicy) ([]string, []flowir.ActualIR) {
+	args := make([]string, len(arguments))
+	actuals := make([]flowir.ActualIR, len(arguments))
+	for i, argument := range arguments {
+		args[i] = argument.Source
+		actual, policyOK := normalizeActual(policy, argument.Actual)
+		actual.Parsed = actual.Parsed && argument.Parsed && policyOK
+		actual.ArrayRank = len(argument.Declaration.Dimensions)
+		actuals[i] = actual
+	}
+	return args, actuals
 }
 
 func callsFromSemantic(result model.SemanticResult) []flowcall.Call {
@@ -268,28 +258,8 @@ func callsFromSemanticWithPolicy(result model.SemanticResult, policy pkpolicy.Na
 		if !valid {
 			continue
 		}
-		count := len(reference.Arguments)
-		value.Args = make([]string, count)
-		value.Actuals = make([]flowir.ActualIR, count)
-		value.ArgStrings = make([]bool, count)
-		value.ArgKnown = make([]bool, count)
-		value.ArgDecls = make([]flowir.LocalDecl, count)
-		value.ArgLocal = make([]bool, count)
-		for i, argument := range reference.Arguments {
-			value.Args[i] = argument.Source
-			value.ArgStrings[i], value.ArgKnown[i] = argument.ValueString, argument.ValueKnown
-			value.ArgDecls[i] = flowir.LocalDecl{
-				Dims: flowir.CloneInts(argument.Declaration.Dimensions), String: argument.Declaration.String,
-				Character: argument.Declaration.Character,
-				Ref:       argument.Declaration.Ref, Constant: argument.Declaration.Constant,
-				UnknownArray: argument.Declaration.UnknownArray,
-			}
-			value.ArgLocal[i] = argument.Local
-			actual, policyOK := normalizeActual(policy, argument.Actual)
-			actual.Parsed = actual.Parsed && argument.Parsed && policyOK
-			actual.ArrayRank = len(argument.Declaration.Dimensions)
-			value.Actuals[i] = actual
-		}
+		value.Arguments = reference.Arguments
+		value.Args, value.Actuals = executionArguments(reference.Arguments, policy)
 		calls = append(calls, value)
 	}
 	return calls
@@ -328,6 +298,10 @@ func mergeCallMetadata(dst *flowcall.Call, src flowcall.Call) bool {
 		return false
 	}
 	changed := false
+	if dst.Arguments == nil && src.Arguments != nil {
+		dst.Arguments = src.Arguments
+		changed = true
+	}
 	if dst.FormSeed == nil && src.FormSeed != nil {
 		dst.FormSeed = src.FormSeed
 		changed = true

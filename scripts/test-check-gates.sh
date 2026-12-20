@@ -18,7 +18,8 @@ set -euo pipefail
 [[ $GOPATH == "$EXPECTED_ENV_ROOT/gopath" && $STATICCHECK_CACHE == "$EXPECTED_ENV_ROOT/staticcheck" ]]
 if [[ ${GATE_FAIL:-} == race && $1 == test ]]; then exit 7; fi
 if [[ ${GATE_FAIL:-} == vet && $1 == vet ]]; then exit 8; fi
-if [[ ${GATE_FAIL:-} == contracts && $1 == run ]]; then exit 9; fi
+if [[ ${GATE_FAIL:-} == contracts && $* == "run ./contractmanifestgen -check" ]]; then exit 9; fi
+if [[ ${GATE_FAIL:-} == rules && $* == "run ./rulegen -check" ]]; then exit 11; fi
 exit 0
 EOF
 printf '%s\n' '#!/usr/bin/env bash' '[[ ${GATE_FAIL:-} != staticcheck ]] || exit 10' >"$tmp/bin/staticcheck"
@@ -26,7 +27,7 @@ printf '%s\n' '#!/usr/bin/env bash' 'if [[ ${GATE_FAIL:-} == gofmt ]]; then prin
 chmod +x "$tmp/bin/go" "$tmp/bin/staticcheck" "$tmp/bin/gofmt"
 git -C "$tmp/repo" add .
 git -C "$tmp/repo" -c user.name=test -c user.email=test@example.invalid commit -qm fixture
-for fail in race gofmt vet staticcheck contracts none; do
+for fail in race gofmt vet staticcheck contracts rules none; do
 	status=0
 	(cd "$tmp/repo" && PATH="$tmp/bin:$PATH" \
 		GATE_FAIL="$fail" bash scripts/check.sh full) >"$tmp/$fail.tsv" || status=$?
@@ -41,8 +42,8 @@ for fail in race gofmt vet staticcheck contracts none; do
 		grep -qx $'race\tpass' "$tmp/$fail.tsv"
 		grep -qx $'source\tfail' "$tmp/$fail.tsv"
 		;;
-	vet | staticcheck | contracts)
-		case $fail in vet) [[ $status == 8 ]];; staticcheck) [[ $status == 10 ]];; contracts) [[ $status == 9 ]];; esac
+	vet | staticcheck | contracts | rules)
+		case $fail in vet) [[ $status == 8 ]];; staticcheck) [[ $status == 10 ]];; contracts) [[ $status == 9 ]];; rules) [[ $status == 11 ]];; esac
 		grep -qx $'race\tpass' "$tmp/$fail.tsv"
 		grep -qx $'source\tfail' "$tmp/$fail.tsv"
 		;;

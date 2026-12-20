@@ -396,6 +396,41 @@ func (r IRReader) Operands(span OperandRange) []OperandRecord {
 	return r.store.operands[span.Start:OperandID(end)]
 }
 
+func (r IRReader) FirstOperandSpan(text TextRef, span OperandRange) (int, int, bool) {
+	operands := r.Operands(span)
+	if len(operands) == 0 || text.Store != operands[0].Text.Store || operands[0].Text.Offset < text.Offset {
+		return 0, 0, false
+	}
+	start := uint64(operands[0].Text.Offset) - uint64(text.Offset)
+	end := start + uint64(operands[0].Text.Length)
+	if end > uint64(text.Length) {
+		return 0, 0, false
+	}
+	return int(start), int(end), true
+}
+
+func (r IRReader) OperandSources(record StatementRecord, fallback string) []string {
+	if detail, ok := r.StatementDetail(record.Detail); ok {
+		operands := r.Operands(detail.Operands)
+		if len(operands) != 0 {
+			out := make([]string, len(operands))
+			for i, operand := range operands {
+				out[i] = r.Text(operand.Text)
+			}
+			return out
+		}
+	}
+	var out []string
+	cursor := NewTopLevelCursor(fallback)
+	for {
+		value, _, _, ok := cursor.Next()
+		if !ok {
+			return out
+		}
+		out = append(out, TrimSyntaxSpace(value, DefaultSyntaxPolicy()))
+	}
+}
+
 func (r IRReader) Assignment(id AssignmentID) (AssignmentRecord, bool) {
 	if r.store == nil || id == 0 || int(id) >= len(r.store.assignments) {
 		return AssignmentRecord{}, false

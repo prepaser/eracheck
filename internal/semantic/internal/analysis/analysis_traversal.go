@@ -203,7 +203,7 @@ func (a *projectAnalyzer) commandStatement(source model.SourceFile, statementID 
 			}
 		}
 		if !failedConstruction && target.Complete && !target.Ambiguous {
-			a.formReference(source.IR, record, statement.Command, target, at)
+			a.formReference(source.IR, statementID, record, statement.Command, target, at)
 		}
 	} else if statement.Target != "" {
 		a.staticReference(source.IR, detail, statement, at)

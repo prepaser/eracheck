@@ -738,8 +738,7 @@ func (ir Statement) MetadataSelectorIndexUse(record *model.StatementRecord, use 
 		if name != "GETNUM" && name != "ERDNAME" || name == "ERDNAME" && !strings.EqualFold(strings.TrimSpace(ir.Model.Engine), "emuera-em") || ir.MetadataBuiltinShadowed(name) {
 			continue
 		}
-		text := ir.Model.Reader.Text(call.Text)
-		start, end, ok := metadataFirstArgumentSpan(text)
+		start, end, ok := ir.Model.Reader.FirstOperandSpan(call.Text, call.Arguments)
 		if !ok || call.Text.Store != record.Text.Store || call.Text.Offset < statementStart {
 			continue
 		}
@@ -775,8 +774,7 @@ func (ir Statement) MetadataEvaluatedCallNames() []string {
 		if name != "GETNUM" && name != "ERDNAME" || name == "ERDNAME" && !strings.EqualFold(strings.TrimSpace(ir.Model.Engine), "emuera-em") || ir.MetadataBuiltinShadowed(name) {
 			continue
 		}
-		text := ir.Model.Reader.Text(call.Text)
-		start, end, valid := metadataFirstArgumentSpan(text)
+		start, end, valid := ir.Model.Reader.FirstOperandSpan(call.Text, call.Arguments)
 		if !valid || call.Text.Store != record.Text.Store || call.Text.Offset < statementStart {
 			continue
 		}
@@ -815,44 +813,6 @@ func statementDetailCalls(reader model.IRReader, id model.StatementDetailID) mod
 
 func (ir Statement) MetadataBuiltinShadowed(name string) bool {
 	return ir.Model.metadataShadowed[name]
-}
-
-func metadataFirstArgumentSpan(source string) (int, int, bool) {
-	open := strings.IndexByte(source, '(')
-	if open < 0 {
-		return 0, 0, false
-	}
-	depth := 0
-	quoted, escaped := false, false
-	for index := open + 1; index < len(source); index++ {
-		char := source[index]
-		if quoted {
-			if escaped {
-				escaped = false
-			} else if char == '\\' {
-				escaped = true
-			} else if char == '"' {
-				quoted = false
-			}
-			continue
-		}
-		switch char {
-		case '"':
-			quoted = true
-		case '(':
-			depth++
-		case ')':
-			if depth == 0 {
-				return open + 1, index, true
-			}
-			depth--
-		case ',':
-			if depth == 0 {
-				return open + 1, index, true
-			}
-		}
-	}
-	return 0, 0, false
 }
 
 func CommandOperandsCached(ir Statement, operands string) bool {

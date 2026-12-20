@@ -4,6 +4,7 @@ import (
 	"maps"
 
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/semantic/internal/expr"
 	"github.com/prepaser/eracheck/internal/semantic/internal/symbols"
 )
 
@@ -39,8 +40,8 @@ func bindNameTable(table model.NameTable, variable string, bound int) (model.Nam
 	return symbols.BindNameTable(table, variable, bound)
 }
 
-func (a *projectAnalyzer) namedArrayIndex(store *model.ExprStore, array model.ExprNode, id model.ExprID, index int) (int, bool) {
-	node, ok := store.Node(id)
+func (a *projectAnalyzer) namedArrayIndex(store expr.Reader, array model.ExprNode, id model.ExprID, index int) (int, bool) {
+	node, ok := store.Expr(id)
 	if !ok || node.Kind != model.ExprName && node.Kind != model.ExprString {
 		return 0, false
 	}

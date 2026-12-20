@@ -65,7 +65,7 @@ type domainOutcome struct {
 	failure domainFailure
 	name    string
 	message string
-	runtime runtimeFailureProof
+	runtime numericFailureProof
 	arena   *flowir.Arena
 	operand model.ExprID
 }
@@ -242,7 +242,7 @@ func (c abstractCheckContext) dataTableColumnAddExecution(at int, node flowcfg.N
 
 type dataTableOptionsFailure struct {
 	message string
-	runtime runtimeFailureProof
+	runtime numericFailureProof
 	operand flowir.OperandIR
 	reached int
 }
@@ -376,7 +376,7 @@ func (c abstractCheckContext) dataTableOptionsFailureWithArguments(at int, node 
 				return dataTableOptionsFailure{}
 			}
 		}
-		proof, failure := c.orderedNumericOperandFailure(at, node, state, defaults, runtimeFailureProof{defaults: &columnProof})
+		proof, failure := c.orderedNumericOperandFailure(at, node, state, defaults, numericFailureProof{defaults: &columnProof})
 		if failure.Kind != pkexpr.OrderedNoFailure {
 			return dataTableOptionsFailure{runtime: proof}
 		}

@@ -177,11 +177,17 @@ func (c abstractCheckContext) executeStatement(at int, plan execution.Plan, node
 			return c.outcomes.recordDomain(at, c.xmlMutationExecution(at, node, state))
 		}
 	case contracts.OpCVarSet:
-		code, message, failed := c.cvarsetFault(at, node, state)
-		if failed && code == "ERA138" && message != "" {
-			failed = c.cvarsetIndexFailureCertified(at, node, state, message)
+		fault := c.cvarsetFault(at, node, state)
+		if fault.kind == cvarsetNoFailure {
+			return execution.Outcome{}
 		}
-		return c.runtimeCheck(at, failed, invalidArgument)
+		if previous := c.outcomes.at(at); previous.Stops() {
+			return previous.Outcome
+		}
+		if fault.kind == cvarsetIndexBounds && !c.cvarsetIndexFailureCertified(at, node, state, fault) {
+			return execution.Outcome{}
+		}
+		return retainFailure(c.outcomes, at, execution.Failure(execution.Runtime, 0), fault)
 	case contracts.OpFormCall, contracts.OpFormJump:
 		return c.executeFormActuals(at, node, state)
 	case contracts.OpAssert:

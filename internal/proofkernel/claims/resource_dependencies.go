@@ -7,6 +7,7 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/expr"
 	"github.com/prepaser/eracheck/internal/proofkernel/lineage"
+	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
 	source2 "github.com/prepaser/eracheck/internal/proofkernel/source"
 
 	proofpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
@@ -218,115 +219,16 @@ func runtimeMutationCallExpression(source string) (string, []string, bool) {
 		return "", nil, false
 	}
 	name := key(head)
-	close, ok := runtimeMutationClosingParen(source, open)
+	close, ok := mutation.ClosingParen(source, open)
 	if !ok || strings.TrimSpace(source[close+1:]) != "" {
 		return "", nil, false
 	}
-	arguments, ok := runtimeMutationArguments(source[open+1 : close])
+	arguments, ok := mutation.Arguments(source[open+1 : close])
 	return name, arguments, ok
 }
 
 func runtimeMutationValidCallHead(head string) bool {
 	return head != "" && (head[0] < '0' || head[0] > '9') && !strings.ContainsAny(head, "+-*/%=!<>&|^~ \u3000\t\"(){}[],.:\\@$#?;'")
-}
-
-func runtimeMutationClosingParen(source string, open int) (int, bool) {
-	depth := 0
-	var quote runtimeMutationQuoteState
-	for index := open; index < len(source); index++ {
-		character := source[index]
-		if quote.consume(character) {
-			continue
-		}
-		switch character {
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth == 0 {
-				return index, true
-			}
-			if depth < 0 {
-				return 0, false
-			}
-		}
-	}
-	return 0, false
-}
-
-func runtimeMutationArguments(source string) ([]string, bool) {
-	if strings.TrimSpace(source) == "" {
-		return nil, true
-	}
-	var out []string
-	start, depth := 0, 0
-	var quote runtimeMutationQuoteState
-	for index := 0; index < len(source); index++ {
-		character := source[index]
-		if quote.consume(character) {
-			continue
-		}
-		split, valid := runtimeMutationArgumentDelimiter(character, &depth)
-		if !valid {
-			return nil, false
-		}
-		if split {
-			argument := strings.TrimSpace(source[start:index])
-			if argument == "" {
-				return nil, false
-			}
-			out, start = append(out, argument), index+1
-		}
-	}
-	if quote.quoted || depth != 0 {
-		return nil, false
-	}
-	last := strings.TrimSpace(source[start:])
-	if last == "" {
-		return nil, false
-	}
-	return append(out, last), true
-}
-
-type runtimeMutationQuoteState struct {
-	quoted  bool
-	escaped bool
-}
-
-func (state *runtimeMutationQuoteState) consume(character byte) bool {
-	if !state.quoted {
-		if character != '"' {
-			return false
-		}
-		state.quoted = true
-		return true
-	}
-	if state.escaped {
-		state.escaped = false
-		return true
-	}
-	switch character {
-	case '\\':
-		state.escaped = true
-	case '"':
-		state.quoted = false
-	}
-	return true
-}
-
-func runtimeMutationArgumentDelimiter(character byte, depth *int) (split, valid bool) {
-	switch character {
-	case '(', '[', '{':
-		*depth++
-	case ')', ']', '}':
-		if *depth == 0 {
-			return false, false
-		}
-		*depth--
-	case ',':
-		return *depth == 0, true
-	}
-	return false, true
 }
 
 func runtimeMutationExactInteger(expression syntax.Ref) (int, bool) {

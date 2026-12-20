@@ -35,6 +35,6 @@ func (a *Checker) checkFormattedPadding(source model.SourceFile, statement model
 		}
 	}
 	if invalid {
-		a.result.RuntimeChecks = append(a.result.RuntimeChecks, model.RuntimeDiagnostic{Statement: statement, Candidate: model.DiagnosticCandidate{At: at, Code: "ERA156", Message: "numeric formatted width narrows to a negative value"}})
+		a.result.RuntimeChecks = append(a.result.RuntimeChecks, model.RuntimeDiagnostic{Statement: statement, Candidate: model.DiagnosticCandidate{At: at, Code: "ERA156", Reason: model.DiagnosticFormattedWidth, Message: "numeric formatted width narrows to a negative value"}})
 	}
 }

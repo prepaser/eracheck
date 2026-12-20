@@ -193,7 +193,7 @@ func runtimeMutationCall(source string) (string, []string, bool) {
 	if name == "" || strings.TrimSpace(arguments) == "" {
 		return "", nil, false
 	}
-	values, ok := runtimeMutationArguments(arguments)
+	values, ok := Arguments(arguments)
 	return name, values, ok
 }
 
@@ -206,15 +206,15 @@ func runtimeMutationCallExpression(source string) (string, []string, bool) {
 	if name == "" {
 		return "", nil, false
 	}
-	close, ok := runtimeMutationClosingParen(source, open)
+	close, ok := ClosingParen(source, open)
 	if !ok || strings.TrimSpace(source[close+1:]) != "" {
 		return "", nil, false
 	}
-	arguments, ok := runtimeMutationArguments(source[open+1 : close])
+	arguments, ok := Arguments(source[open+1 : close])
 	return name, arguments, ok
 }
 
-func runtimeMutationClosingParen(source string, open int) (int, bool) {
+func ClosingParen(source string, open int) (int, bool) {
 	depth := 0
 	var quote runtimeMutationQuoteState
 	for index := open; index < len(source); index++ {
@@ -238,7 +238,15 @@ func runtimeMutationClosingParen(source string, open int) (int, bool) {
 	return 0, false
 }
 
-func runtimeMutationArguments(source string) ([]string, bool) {
+func Arguments(source string) ([]string, bool) {
+	return splitArguments(source, false)
+}
+
+func ArgumentsWithOmitted(source string) ([]string, bool) {
+	return splitArguments(source, true)
+}
+
+func splitArguments(source string, allowOmitted bool) ([]string, bool) {
 	if strings.TrimSpace(source) == "" {
 		return nil, true
 	}
@@ -256,7 +264,7 @@ func runtimeMutationArguments(source string) ([]string, bool) {
 		}
 		if split {
 			argument := strings.TrimSpace(source[start:index])
-			if argument == "" {
+			if !allowOmitted && argument == "" {
 				return nil, false
 			}
 			out, start = append(out, argument), index+1
@@ -266,7 +274,7 @@ func runtimeMutationArguments(source string) ([]string, bool) {
 		return nil, false
 	}
 	last := strings.TrimSpace(source[start:])
-	if last == "" {
+	if !allowOmitted && last == "" {
 		return nil, false
 	}
 	return append(out, last), true
@@ -529,7 +537,7 @@ func runtimeMutationParseDeclaration(source string) (runtimeMutationDeclarationI
 	if len(fields) == 0 {
 		return runtimeMutationDeclarationInfo{}, "", false
 	}
-	parts, partsOK := runtimeMutationArguments(rest)
+	parts, partsOK := Arguments(rest)
 	if !partsOK || len(parts) == 0 {
 		return runtimeMutationDeclarationInfo{}, "", false
 	}
@@ -613,7 +621,6 @@ func withSourceExpression(source string, use func(pksyntax.Ref) bool) bool {
 func CallExpression(source string) (string, []string, bool) {
 	return runtimeMutationCallExpression(source)
 }
-func Arguments(source string) ([]string, bool) { return runtimeMutationArguments(source) }
 func ExactInteger(expression pksyntax.Ref) (int, bool) {
 	return runtimeMutationExactInteger(expression)
 }
@@ -623,9 +630,6 @@ func CanonicalTargetWithPolicy(source string, names pkpolicy.NamePolicy) (string
 }
 func CanonicalTargetWithSyntax(source string, names pkpolicy.NamePolicy, syntax pkpolicy.SyntaxPolicy) (string, bool) {
 	return runtimeMutationCanonicalTargetWithPolicyAndSyntax(source, names, syntax)
-}
-func ClosingParen(source string, open int) (int, bool) {
-	return runtimeMutationClosingParen(source, open)
 }
 
 var systemVariableNames = func() map[string]struct{} {

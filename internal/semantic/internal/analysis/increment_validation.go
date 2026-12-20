@@ -211,7 +211,7 @@ func (a *projectAnalyzer) checkOperatorExpression(source string, at model.Locati
 							a.invalidIndexShapes = make(map[model.Location]bool)
 						}
 						a.invalidIndexShapes[at] = true
-						candidate := model.DiagnosticCandidate{At: at, Code: "ERA138", Message: fmt.Sprintf("%s has no dimension %d", name, rank+1)}
+						candidate := model.DiagnosticCandidate{At: at, Code: "ERA138", Reason: model.DiagnosticArrayRank, Message: fmt.Sprintf("%s has no dimension %d", name, rank+1)}
 						if !seen.has(a.result.Candidates, candidate) {
 							a.result.Candidates = append(a.result.Candidates, candidate)
 							a.recordExpressionParseCandidate(statement, occurrence(id), candidate)
@@ -258,7 +258,7 @@ func (a *projectAnalyzer) checkOperatorExpression(source string, at model.Locati
 		}
 	}
 	if _, _, op, atNode := inspect(root); op != "" {
-		candidate := model.DiagnosticCandidate{At: at, Code: "ERA159", Message: fmt.Sprintf("invalid operator %q for operand types", op)}
+		candidate := model.DiagnosticCandidate{At: at, Code: "ERA159", Reason: model.DiagnosticOperatorType, Message: fmt.Sprintf("invalid operator %q for operand types", op)}
 		if !seen.has(a.result.Candidates, candidate) {
 			a.result.Candidates = append(a.result.Candidates, candidate)
 			a.recordExpressionParseCandidate(statement, occurrence(atNode), candidate)

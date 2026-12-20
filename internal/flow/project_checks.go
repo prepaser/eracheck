@@ -224,6 +224,7 @@ func analyzeLoadedProjectSelectedWithTiming(
 	p.cfgScratch.ConstantBindings = constantBindings
 	p.globalDecls = globalsFromSemanticWithPolicy(*semanticResult, p.namePolicy)
 	p.globalConfig = flowcertificate.GlobalConfigConstants(p.globalDecls, p.namePolicy)
+	p.dynamicCallArguments = semanticResult.DynamicCallArguments
 	if policy.Summaries {
 		p.formRefs = formsFromSemanticWithPolicy(*semanticResult, p.namePolicy)
 		p.callEvents = eventCallsFromSemanticWithPolicy(*semanticResult, p.namePolicy)
@@ -574,6 +575,7 @@ func (p *projectIR) SolveFunctionSummaryCalls(
 			globalConstants, summaries, symbolFacts, available, closedProfile, invocations, authorities,
 		)
 		finishForm()
+		p.bindDynamicCallArguments(discovered)
 		changedFunctions = appendNewCalls(&p.calls, discovered, p.namePolicy)
 		if len(changedFunctions) == 0 {
 			return invocations

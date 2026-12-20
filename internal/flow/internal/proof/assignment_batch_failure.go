@@ -1,13 +1,9 @@
 package proof
 
 import (
-	"fmt"
-
 	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
-	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
-	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 	"github.com/prepaser/eracheck/internal/model"
 	pkclaims "github.com/prepaser/eracheck/internal/proofkernel/claims"
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
@@ -25,8 +21,9 @@ type batchAssignmentFailureProof struct {
 	failure     pkexpr.OrderedRuntimeFailure
 }
 
-func (p batchAssignmentFailureProof) verify(statement uint32) bool {
-	return p.failure.Kind != pkexpr.OrderedNoFailure &&
+func (p *batchAssignmentFailureProof) verifyFailure(claim proofClaim) bool {
+	statement := uint32(claim.statement)
+	return claim.matchesOrderedFailure(p.failure) &&
 		pkclaims.ReachedArrayAssignmentFailure(p.target, p.values, statement, p.owner, p.name, p.declaration, p.shape, p.authority) == p.failure
 }
 
@@ -55,28 +52,10 @@ func (c abstractCheckContext) batchOrderedRHSFailure(at int, node flowcfg.Node, 
 			return proofClaim{}, false
 		}
 	}
-	failure := p.failure
-	claim := proofClaim{batchRHSFailure: p, assignmentRHSFailure: true, statement: statement,
-		severity: flowreport.Error, proofKind: flowvalue.AbstractInterpretationProof}
-	switch failure.Kind {
-	case pkexpr.OrderedZeroDivisor:
-		claim.kind, claim.code = flowreport.ProofZeroDivisor, "ERA146"
-		claim.message = "division by a divisor proven to be zero"
-		claim.facts = []string{"divisor abstract value is exactly 0"}
-	case pkexpr.OrderedNumericDomain:
-		claim.kind, claim.code = flowreport.ProofRuntimeFailure, "ERA178"
-		claim.message = fmt.Sprintf("built-in method %q receives an invalid numeric argument %d", failure.Builtin, failure.Argument+1)
-		claim.facts = []string{"the evaluated argument is outside the native domain"}
-	case pkexpr.OrderedDivisionOverflow:
-		claim.kind, claim.code = flowreport.ProofRuntimeFailure, "ERA156"
-		claim.message = "division or remainder overflows the signed 64-bit range"
-		claim.facts = []string{"operands are the minimum signed 64-bit integer and -1"}
-	case pkexpr.OrderedArrayBounds:
-		claim.kind, claim.code, claim.severity = flowreport.ProofOutOfBounds, "ERA138", flowreport.Warn
-		claim.message = fmt.Sprintf("index %d is outside %s dimension %d size %d", failure.Index, failure.Array, failure.Argument+1, failure.Limit)
-		claim.facts = []string{"the evaluated array index is outside its declared bounds"}
-	default:
+	claim, ok := orderedFailureClaim(statement, node.Command(), p.failure, p)
+	if !ok {
 		return proofClaim{}, false
 	}
+	claim.assignmentRHSFailure = true
 	return claim, verifyProofClaim(claim)
 }

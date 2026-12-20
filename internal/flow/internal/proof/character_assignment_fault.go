@@ -96,8 +96,8 @@ func (c abstractCheckContext) characterAssignmentFault(at int, ir flowir.Stateme
 		}
 	}
 	claim := proofClaim{
-		kind: flowreport.ProofCharacterFailure, value: selector, limit: limit, characterNarrow: limit < 0,
-		characterImplicit: implicit, arrayEvidence: declaration,
+		kind: flowreport.ProofCharacterFailure, value: selector, limit: limit,
+		character: characterBoundsProof{narrow: limit < 0, implicit: implicit}, arrayEvidence: declaration,
 		state: state, summaryOwner: c.functionName, statement: statement,
 		summaryDeclarations: flowcertificate.SummaryDeclarationSource{Authority: c.runtimeProof, Owner: c.functionName, Statement: statement},
 		severity:            flowreport.Error, code: "ERA156", message: message,

@@ -13,20 +13,16 @@ func TestRiskNestedBuiltinTypeRequiresRuntimeAvailability(t *testing.T) {
 	if !ok {
 		t.Fatal("failed to parse nested builtin expression")
 	}
-	node, ok := store.Node(id)
-	if !ok {
-		t.Fatal("missing parsed call node")
-	}
 	analyzer := projectAnalyzer{
 		config: model.Config{Engine: "emuera-1824"},
 		names:  symbols.NewPolicy(model.RuntimeSettings{}),
 	}
 	analyzer.symbols = testSymbolIndex(analyzer.names, nil, nil)
-	if _, known := analyzer.expressionCallValueType(&store, node); known {
+	if _, known := analyzer.expressionValueType(&store, id); known {
 		t.Fatal("unavailable builtin type was certified in 1824 profile")
 	}
 	analyzer.config.Engine = "emuera-em"
-	if _, known := analyzer.expressionCallValueType(&store, node); !known {
+	if _, known := analyzer.expressionValueType(&store, id); !known {
 		t.Fatal("available EM builtin type was not certified")
 	}
 }
@@ -37,10 +33,6 @@ func TestRiskNestedBuiltinUserFunctionShadowWinsBeforeAvailability(t *testing.T)
 	if !ok {
 		t.Fatal("failed to parse shadow expression")
 	}
-	node, ok := store.Node(id)
-	if !ok {
-		t.Fatal("missing shadow call node")
-	}
 	analyzer := projectAnalyzer{
 		config: model.Config{Engine: "emuera-1824"},
 		names:  symbols.NewPolicy(model.RuntimeSettings{}),
@@ -49,7 +41,7 @@ func TestRiskNestedBuiltinUserFunctionShadowWinsBeforeAvailability(t *testing.T)
 		}}},
 	}
 	analyzer.symbols = testSymbolIndex(analyzer.names, analyzer.result.Functions, nil)
-	if stringValue, known := analyzer.expressionCallValueType(&store, node); !known || !stringValue {
+	if stringValue, known := analyzer.expressionValueType(&store, id); !known || !stringValue {
 		t.Fatalf("user function shadow was not preserved: %t/%v", stringValue, known)
 	}
 }

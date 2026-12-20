@@ -919,10 +919,7 @@ func reportGateDisabledRegion(r *WorkResult, analysis cfgAnalysis, region unreac
 		message = fmt.Sprintf("certified literal-argument function gate disables a region of %d executable statements (lines %d-%d)", len(region.indexes), at.first.Line, at.last.Line)
 	}
 	if !AddProofClaim(r, at.first, proofClaim{
-		kind: flowreport.ProofGateDisabled, gateConditions: verification.conditions,
-		gate: verification.gate, parameterizedGate: verification.parameterizedGate,
-		nestedParameterized: verification.nested, isNestedParameterized: verification.isNested,
-		gateVerifier: verification.verifier, indexes: region.indexes,
+		kind: flowreport.ProofGateDisabled, gateRegion: &verification, indexes: region.indexes,
 		severity: flowreport.Info, code: "ERA219", message: message,
 		proofKind: "rule", facts: []string{message},
 	}) {
@@ -943,8 +940,7 @@ func reportParameterizedGateCondition(r *WorkResult, analysis cfgAnalysis, verif
 	at := analysis.nodes[verification.condition].Location()
 	message := "certified literal-argument function condition is always false; its branch has no executable statements"
 	if !AddProofClaim(r, at, proofClaim{
-		kind: flowreport.ProofGateCondition, gateCondition: verification.condition, parameterizedGate: verification.gate,
-		gateVerifier: verification.verifier, nestedParent: verification.parent, isNestedParameterized: verification.nested,
+		kind: flowreport.ProofGateCondition, gateCondition: &verification,
 		severity: flowreport.Info, code: "ERA219", message: message, proofKind: "rule", facts: []string{message},
 	}) {
 		return false
@@ -962,8 +958,9 @@ func reportLiteralDisabledRegion(r *WorkResult, kernelProof graph.CFGCertificate
 	}
 	message := fmt.Sprintf("literal condition disables a region of %d executable statements (lines %d-%d)", len(region.indexes), first.Line, last.Line)
 	return AddProofClaim(r, first, proofClaim{
-		kind: flowreport.ProofLiteralDisabled, literalConditions: conditions, literalVerifier: *verifier, indexes: region.indexes,
-		severity: flowreport.Info, code: "ERA217", message: message, proofKind: "rule", facts: []string{message},
+		kind:          flowreport.ProofLiteralDisabled,
+		literalRegion: &literalRegionProof{verifier: *verifier, witness: graph.LiteralDisabledRegion{Conditions: conditions, Nodes: region.indexes}},
+		severity:      flowreport.Info, code: "ERA217", message: message, proofKind: "rule", facts: []string{message},
 	})
 }
 
@@ -976,8 +973,9 @@ func reportConstDisabledRegion(r *WorkResult, kernelProof graph.CFGCertificate, 
 	}
 	message := fmt.Sprintf("certified CONST declaration disables a region of %d executable statements (lines %d-%d)", len(region.indexes), at.first.Line, at.last.Line)
 	return AddProofClaim(r, at.first, proofClaim{
-		kind: flowreport.ProofConstDisabled, constConditions: conditions, constEvidence: evidence,
-		constVerifier: *verifier, indexes: region.indexes, severity: flowreport.Info, code: "ERA218",
+		kind:        flowreport.ProofConstDisabled,
+		constRegion: &constRegionProof{verifier: *verifier, evidence: evidence, witness: pkclaims.ConstDisabledRegion{Conditions: conditions, Nodes: region.indexes}},
+		severity:    flowreport.Info, code: "ERA218",
 		message: message, proofKind: "rule", facts: []string{message},
 	})
 }

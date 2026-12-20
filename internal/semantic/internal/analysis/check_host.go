@@ -107,7 +107,7 @@ func (h sourceLookup) Integer(reader model.IRReader, id model.ExprID) (int, bool
 	return h.analyzer.readerInteger(reader, id, h.analyzer.constants)
 }
 func (h sourceLookup) Type(reader model.IRReader, id model.ExprID) (bool, bool) {
-	return h.analyzer.expressionReaderValueType(reader, id)
+	return h.analyzer.expressionValueType(reader, id)
 }
 func (h sourceLookup) Variable(name string) (model.VariableSymbol, bool) {
 	return h.analyzer.variable(name)

@@ -52,7 +52,7 @@ func (c abstractCheckContext) reportComputedFormattedPadding(at int, node flowcf
 	statement := model.StatementID(ir.Index())
 	for _, index := range runtimeCheckIndexes(c.result, statement) {
 		candidate := c.result.RuntimeChecks[index].Candidate
-		if candidate.Code == "ERA156" && candidate.Message == "numeric formatted width narrows to a negative value" {
+		if candidate.Reason == model.DiagnosticFormattedWidth {
 			return false
 		}
 	}

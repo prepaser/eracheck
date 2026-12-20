@@ -158,32 +158,28 @@ func checkCommandCall(
 		return
 	}
 	f, ok := funcs[c.Target]
-	if !ok || f.Ambiguous {
+	if !ok || !f.Definite || f.Ambiguous {
 		return
 	}
-	checkRefArgumentsWithContext(r, c.At, c.Target, c.Args, refArgumentContext{
-		actuals: c.Actuals, argDecls: c.ArgDecls, argLocal: c.ArgLocal, function: f,
-	})
-	checkRequiredArguments(r, c.At, c.Target, c.Args, f, allowOmittedArgs)
-	addSemanticIssues(r, contracts.CheckArgumentTypes(
-		flowir.ModelLocation(c.At), c.Target, commandCallArguments(c, funcs, context),
-		modelFunctionSignature(f), autoConvertArgs, false,
-	))
+	arguments := c.Arguments
+	if len(arguments) != len(c.Args) {
+		arguments = unboundCallArguments(c, funcs, context)
+	}
+	addSemanticIssues(r, contracts.CheckCommandArguments(flowir.ModelLocation(c.At), c.Target, arguments, modelFunctionSignature(f), autoConvertArgs, allowOmittedArgs))
 }
 
-func commandCallArguments(c flowcall.Call, funcs map[string]flowir.Function, context floweval.ExpressionStringTypeContext) []model.Argument {
-	var local [8]model.Argument
-	arguments := local[:min(len(c.Args), len(local))]
-	if len(c.Args) > len(local) {
-		arguments = make([]model.Argument, len(c.Args))
-	}
-	for i, arg := range c.Args {
-		actual, known := floweval.ExpressionValueStringTypeForEngine(arg, funcs, context.Engine, context.Policy)
-		if !known && i < len(c.ArgKnown) && c.ArgKnown[i] && i < len(c.Actuals) &&
-			(c.Actuals[i].Value.Kind == model.ActualName || c.Actuals[i].Value.Kind == model.ActualElement || c.Actuals[i].Value.Kind == model.ActualWholeArray) {
-			actual, known = c.ArgStrings[i], true
+func unboundCallArguments(c flowcall.Call, funcs map[string]flowir.Function, context floweval.ExpressionStringTypeContext) []model.Argument {
+	scratch := flowir.AcquireExpressionScratch()
+	defer flowir.ReleaseExpressionScratch(scratch)
+	arguments := make([]model.Argument, len(c.Args))
+	for i, source := range c.Args {
+		arg := &arguments[i]
+		arg.Source = source
+		if i < len(c.Actuals) {
+			arg.Parsed = c.Actuals[i].Parsed
+			arg.Actual = c.Actuals[i].Value
 		}
-		arguments[i].ValueKnown, arguments[i].ValueString = known, actual
+		arg.ValueString, arg.ValueKnown = floweval.ExpressionValueStringTypeIn(scratch, source, funcs, context)
 	}
 	return arguments
 }

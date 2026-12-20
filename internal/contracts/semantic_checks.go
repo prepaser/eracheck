@@ -83,9 +83,9 @@ func CheckCommandContext(at model.Location, command string, disabled, unimplemen
 	return out
 }
 
-func CheckReadonlyCommandTargets(at model.Location, command string, arguments []model.MutationArgument) []model.DiagnosticCandidate {
+func CheckReadonlyCommandTargets(at model.Location, command string, targets []int, arguments []model.MutationArgument) []model.DiagnosticCandidate {
 	var out []model.DiagnosticCandidate
-	for _, index := range ReadonlyCommandTargetArguments(command) {
+	for _, index := range targets {
 		if index >= len(arguments) {
 			continue
 		}

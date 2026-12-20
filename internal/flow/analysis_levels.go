@@ -68,12 +68,10 @@ func analyzeStaticProject(root string, project model.Project, semantics *model.S
 	}
 	loader := project.LoaderFacts()
 	names := proofpolicy.Names(loader.Runtime)
-	active, err := builtinProfile(options, names)
-	if err != nil {
+	if _, err := builtinProfile(options, names); err != nil {
 		return nil, err
 	}
 	functions := functionsFromSemanticWithPolicy(*semantics, names)
-	flowproof.CheckCommandCalls(result, callsFromSemanticWithPolicy(*semantics, names), functions, active, closedWorld(options) && project.SourcesComplete() && !project.SourceSetAmbiguous(), loader.AutoConvertArguments, loader.AllowOmittedArguments, floweval.ExpressionStringTypeContext{Engine: options.Engine, Policy: names, Custom: options.Builtins})
 	result.Functions = len(functions)
 	if !loader.Runtime.AbstractNamesSupported() {
 		result.Functions = len(semantics.Functions)

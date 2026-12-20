@@ -83,13 +83,15 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 			assignment, _ := flowcfg.CfgNodeIR(node).CachedAssignment()
 			c.stopAssignmentRHSConstruction(statement, assignment.Value)
 		}
-		if claim.loadTimeReduction && claim.compoundDivision != nil {
+		_, compound := claim.failure.(*compoundDivisionProof)
+		_, batch := claim.failure.(*batchAssignmentFailureProof)
+		if claim.loadTimeReduction && compound {
 			c.suppressConstructionDivision(statement)
 		}
-		if claim.kind == flowreport.ProofZeroDivisor && (!claim.loadTimeReduction || claim.compoundDivision != nil) || claim.kind == flowreport.ProofRuntimeFailure || claim.kind == flowreport.ProofCharacterFailure ||
-			claim.kind == flowreport.ProofOutOfBounds && (claim.constructionBounds || claim.compoundDivision != nil || len(claim.assignmentValues) != 0 || claim.batchRHSFailure != nil) {
+		if claim.kind == flowreport.ProofZeroDivisor && (!claim.loadTimeReduction || compound) || claim.kind == flowreport.ProofRuntimeFailure || claim.kind == flowreport.ProofCharacterFailure ||
+			claim.kind == flowreport.ProofOutOfBounds && (claim.constructionBounds || compound || claim.span != nil || batch) {
 			c.result.Metrics.RecordProofSemanticCandidate(claim.kind)
-			if addSemanticProofClaim(c.result, node.Location(), claim) && claim.kind == flowreport.ProofOutOfBounds && claim.batchRHSFailure != nil && c.reportedOrderedArrays != nil {
+			if addSemanticProofClaim(c.result, node.Location(), claim) && claim.kind == flowreport.ProofOutOfBounds && batch && c.reportedOrderedArrays != nil {
 				c.reportedOrderedArrays[statement] = true
 			}
 		}
@@ -198,7 +200,7 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 			if operand.Parsed && strings.ContainsAny(operand.Source(), "/%") && c.arithmeticFailurePossible(node, operand, state) {
 				certificate := c.printOperandCertificate(node, operand, state)
 				if pkexpr.HasLiteralDivisionOverflow(certificate) {
-					c.reportRuntimeFailure(node, runtimeFailureProof{overflow: certificate},
+					c.reportRuntimeFailure(node, &divisionOverflowProof{certificate},
 						"division or remainder overflows the signed 64-bit range", "operands are the minimum signed 64-bit integer and -1")
 					return
 				}

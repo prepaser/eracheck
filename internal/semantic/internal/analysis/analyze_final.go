@@ -25,15 +25,35 @@ func functionSignature(header model.FunctionHeader) model.FunctionSignature {
 }
 
 func (a *projectAnalyzer) argument(source string) model.Argument {
-	argument := model.Argument{Source: source}
 	store := a.expressionScratch()
 	defer store.Rollback(store.Mark())
 	id, ok := model.ParseExpression(store, source)
-	argument.Parsed = ok
 	if !ok {
-		return argument
+		return model.Argument{Source: source}
 	}
-	node, _ := store.Node(id)
+	return a.parsedArgument(store, id, source)
+}
+
+func (a *projectAnalyzer) operandArgument(reader model.IRReader, operand model.OperandRecord) model.Argument {
+	source := reader.Text(operand.Text)
+	if !operand.Parsed() {
+		return a.argument(source)
+	}
+	return a.parsedArgument(reader, operand.Expr, source)
+}
+
+func (a *projectAnalyzer) callArguments(reader model.IRReader, span model.OperandRange) []model.Argument {
+	operands := reader.Operands(span)
+	arguments := make([]model.Argument, len(operands))
+	for i, operand := range operands {
+		arguments[i] = a.operandArgument(reader, operand)
+	}
+	return arguments
+}
+
+func (a *projectAnalyzer) parsedArgument(store expr.Reader, id model.ExprID, source string) model.Argument {
+	argument := model.Argument{Source: source, Parsed: true}
+	node, _ := store.Expr(id)
 	argument.ValueString, argument.ValueKnown = a.expressionValueType(store, id)
 	argument.Integer, argument.IntegerKnown = a.semanticInteger(store, id)
 	switch node.Kind {
@@ -90,9 +110,9 @@ func (a *projectAnalyzer) argument(source string) model.Argument {
 	return argument
 }
 
-func (a *projectAnalyzer) semanticArraySuffix(store *model.ExprStore, node model.ExprNode) (string, bool) {
+func (a *projectAnalyzer) semanticArraySuffix(store expr.Reader, node model.ExprNode) (string, bool) {
 	var suffix strings.Builder
-	for index, id := range store.Args(node) {
+	for index, id := range store.ExprArgs(node) {
 		value, ok := a.semanticInteger(store, id)
 		if !ok {
 			value, ok = a.namedArrayIndex(store, node, id, index)
@@ -106,7 +126,7 @@ func (a *projectAnalyzer) semanticArraySuffix(store *model.ExprStore, node model
 	return suffix.String(), true
 }
 
-func (a *projectAnalyzer) semanticInteger(store *model.ExprStore, id model.ExprID) (int, bool) {
+func (a *projectAnalyzer) semanticInteger(store expr.Reader, id model.ExprID) (int, bool) {
 	result := expr.EvaluateID(store, id, a.constants, a.names.Variable, a.resolveIntegerCall)
 	return result.Value, result.Known
 }

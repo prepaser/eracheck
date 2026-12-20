@@ -30,7 +30,19 @@ type SourceSpan struct {
 	Offset, Length uint32
 }
 
+type DiagnosticReason uint8
+
+const (
+	DiagnosticUnspecified DiagnosticReason = iota
+	DiagnosticMethodType
+	DiagnosticMethodCount
+	DiagnosticArrayRank
+	DiagnosticOperatorType
+	DiagnosticFormattedWidth
+)
+
 type DiagnosticCandidate struct {
+	Reason  DiagnosticReason
 	At      Location
 	Code    string
 	Message string

@@ -674,7 +674,7 @@ func (c abstractCheckContext) assignmentBatchFault(at int, node flowcfg.Node, st
 					expression: ref, expressionSource: selector.Source(),
 					evaluation: flowir.ExprRef{Arena: assignment.Target.Arena, ID: assignment.Target.Expression}, evaluationSource: assignment.Target.Source(),
 					arrayName: name, arrayEvidence: declaration, arrayTargetShape: shape, arrayTargetAuthority: c.runtimeProof.CfgAuthority,
-					assignmentValues: values, assignmentIndexes: indexes, state: state, summaryOwner: c.functionName, summaryDeclarations: source, statement: statement,
+					span: &assignmentSpanProof{values: values, indexes: indexes}, state: state, summaryOwner: c.functionName, summaryDeclarations: source, statement: statement,
 					severity: flowreport.Error, code: "ERA146", message: "division by a divisor proven to be zero",
 					proofKind: flowvalue.AbstractInterpretationProof, facts: []string{"divisor abstract value is exactly 0"},
 				}
@@ -729,7 +729,7 @@ func (c abstractCheckContext) assignmentBatchFault(at int, node flowcfg.Node, st
 		expression: flowir.ExprRef{Arena: index.Arena, ID: index.Expression}, expressionSource: index.Source(),
 		evaluation: flowir.ExprRef{Arena: assignment.Target.Arena, ID: assignment.Target.Expression}, evaluationSource: assignment.Target.Source(),
 		arrayName: name, arrayDimension: indexAxis, arrayEvidence: declaration, arrayTargetShape: shape, arrayTargetAuthority: c.runtimeProof.CfgAuthority,
-		assignmentValues: values, assignmentIndexes: indexes, assignmentCount: countWitness, state: state, summaryOwner: c.functionName, summaryDeclarations: source, statement: statement,
+		span: &assignmentSpanProof{values: values, indexes: indexes, count: countWitness}, state: state, summaryOwner: c.functionName, summaryDeclarations: source, statement: statement,
 		severity: flowreport.Warn, code: "ERA138", message: message,
 		proofKind: flowvalue.AbstractInterpretationProof, facts: flowvalue.AbstractProofFacts(start),
 	}

@@ -30,15 +30,6 @@ func OptionalStaticTargetAbsent(st flowir.SyntaxStatement, closed bool, availabl
 	return !known
 }
 
-func literalString(value string) (bool, bool) {
-	return expressionValueStringType(value, nil)
-}
-func expressionValueStringType(value string, funcs map[string]flowir.Function) (bool, bool) {
-	scratch := flowir.AcquireExpressionScratch()
-	defer flowir.ReleaseExpressionScratch(scratch)
-	return ExpressionValueStringTypeIn(scratch, value, funcs)
-}
-
 func ExpressionValueStringTypeForEngine(value string, funcs map[string]flowir.Function, engine string, policies ...pkpolicy.NamePolicy) (bool, bool) {
 	scratch := flowir.AcquireExpressionScratch()
 	defer flowir.ReleaseExpressionScratch(scratch)
@@ -163,21 +154,12 @@ func expressionStringTypeIDContext(arena *flowir.Arena, id model.ExprID, funcs m
 	return false, false
 }
 
-func ArgumentTypes(args []string, locals map[string]flowir.LocalDecl, globals map[string]flowir.GlobalDecl) ([]bool, []bool) {
-	strings := make([]bool, len(args))
-	known := make([]bool, len(args))
-	for i, arg := range args {
-		strings[i], known[i] = commandValueType(arg, locals, globals)
-	}
-	return strings, known
-}
-
 func ExprRefConstant(ref flowcall.ExprRef, i int) (int, bool) {
 	if i < 0 || i >= len(ref.Args) {
 		return 0, false
 	}
-	if i < len(ref.ArgValueKnown) && ref.ArgValueKnown[i] {
-		return ref.ArgValues[i], true
+	if i < len(ref.Arguments) && ref.Arguments[i].IntegerKnown {
+		return ref.Arguments[i].Integer, true
 	}
 	return flowir.EvalConstExpr(ref.Args[i], nil)
 }

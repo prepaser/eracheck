@@ -27,7 +27,9 @@ type failureEvidence interface {
 	verifiedExecutionFailure()
 }
 
-func (runtimeFailureProof) verifiedExecutionFailure()    {}
+func (*assertionProof) verifiedExecutionFailure()        {}
+func (*powerOverflowProof) verifiedExecutionFailure()    {}
+func (numericFailureProof) verifiedExecutionFailure()    {}
 func (verifiedTerminalCall) verifiedExecutionFailure()   {}
 func (firstControlZeroProof) verifiedExecutionFailure()  {}
 func (firstWhileOrderedProof) verifiedExecutionFailure() {}
@@ -74,6 +76,9 @@ func retainFailure(out *executionOutcomes, at int, outcome execution.Outcome, ev
 
 func sameFailureSite(a, b failureEvidence) bool {
 	switch x := a.(type) {
+	case cvarsetFailure:
+		y, ok := b.(cvarsetFailure)
+		return ok && x == y
 	case statementFailure:
 		y, ok := b.(statementFailure)
 		return ok && x == y

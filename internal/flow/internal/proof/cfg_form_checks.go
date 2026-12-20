@@ -253,20 +253,27 @@ func abstractFormCallReaderModeWithContext(
 		}
 	}
 	op := flowir.TypedFormOperation(targetForm.Operation, targetForm.Optional)
+	policy := flowstate.ReaderIdentifierPolicy(state)
+	if actualsArena != nil {
+		actualsArena.NamePolicy = policy
+	}
 	args := make([]string, 0, arguments.Len())
+	actuals := make([]flowir.ActualIR, 0, arguments.Len())
 	arguments.Each(func(operand flowir.OperandIR) bool {
-		args = append(args, operand.Source())
+		source := operand.Source()
+		args = append(args, source)
+		if !operand.Parsed || operand.Arena.ArenaPolicy().Effective() != policy.Effective() {
+			operand = flowir.NewOperandIRIn(actualsArena, source)
+		}
+		actuals = append(actuals, flowir.ActualIR{Value: floweval.ClassifyActual(operand), Parsed: operand.Parsed})
 		return true
 	})
-	argStrings, argKnown := floweval.ArgumentTypes(args, nil, nil)
-	if actualsArena != nil {
-		actualsArena.NamePolicy = flowstate.ReaderIdentifierPolicy(state)
-	}
 	return flowcall.Call{
 		Target: normalizedTarget, Fn: functionName, Op: op, Optional: targetForm.Optional, Args: args,
-		FormSeed:   seed,
-		Actuals:    floweval.TypedActualsIn(actualsArena, args),
-		ArgStrings: argStrings, ArgKnown: argKnown, At: node.Location(),
+		Statement: model.StatementID(ir.Index()),
+		FormSeed:  seed,
+		Actuals:   actuals,
+		At:        node.Location(),
 	}, true
 }
 

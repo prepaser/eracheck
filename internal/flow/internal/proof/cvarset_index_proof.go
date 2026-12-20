@@ -2,7 +2,6 @@ package proof
 
 import (
 	"fmt"
-	"strings"
 
 	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
 	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
@@ -22,21 +21,27 @@ type cvarsetIndexProof struct {
 	at      int
 	node    flowcfg.Node
 	state   flowstate.Reader
-	message string
+	fault   cvarsetFailure
 }
 
-func (c abstractCheckContext) cvarsetIndexFailureCertified(at int, node flowcfg.Node, state flowstate.Reader, message string) bool {
-	proof := cvarsetIndexProof{context: c, at: at, node: node, state: state, message: message}
-	return proof.verify(proofClaim{message: message})
+func (c abstractCheckContext) cvarsetIndexFailureCertified(at int, node flowcfg.Node, state flowstate.Reader, fault cvarsetFailure) bool {
+	proof := cvarsetIndexProof{context: c, at: at, node: node, state: state, fault: fault}
+	return proof.certified()
 }
 
-func (p cvarsetIndexProof) verify(claim proofClaim) bool {
+func (p *cvarsetIndexProof) verifyFailure(claim proofClaim) bool {
+	return claim.kind == flowreport.ProofOutOfBounds && claim.code == "ERA138" &&
+		claim.statement == model.StatementID(flowcfg.CfgNodeIR(p.node).Index()) &&
+		p.context.cvarsetFault(p.at, p.node, p.state) == p.fault && p.certified()
+}
+
+func (p *cvarsetIndexProof) certified() bool {
 	c := p.context
 	if c.runtimeProof == nil || c.runtimeProof.CfgAuthority == nil || !verifiedNodeReachable(c.verifyReachable, p.at) {
 		return false
 	}
-	code, message, failed := c.cvarsetFault(p.at, p.node, p.state)
-	if !failed || code != "ERA138" || message != p.message || message != claim.message {
+	fault := p.fault
+	if fault.kind != cvarsetIndexBounds {
 		return false
 	}
 	count, known := c.verifiedCharacterCount(p.at, p.state)
@@ -47,11 +52,7 @@ func (p cvarsetIndexProof) verify(claim proofClaim) bool {
 	if !known {
 		return false
 	}
-	var index, size int
-	var name string
-	if count, _ := fmt.Sscanf(message, "CVARSET index %d is outside %s size %d", &index, &name, &size); count != 3 {
-		return false
-	}
+	index, size, name := fault.index, fault.size, fault.name
 	ir := flowcfg.CfgNodeIR(p.node)
 	args := cfgNodeAllOperands(p.node)
 	if len(args) < 2 {
@@ -99,15 +100,12 @@ func (p cvarsetIndexProof) verify(claim proofClaim) bool {
 	return pkclaims.CertifiesCVarSetIndexOccurrence(targetProof, indexProof, selectorProofs, uint32(statement), c.functionName, name, size, index, shape, hasShape, declaration, c.runtimeProof.VariableSizeCatalog, witness, c.runtimeProof.CfgAuthority)
 }
 
-func (c abstractCheckContext) reportCVarSetIndexFailure(at int, node flowcfg.Node, state flowstate.Reader, message string) bool {
-	if message == "" || !strings.HasPrefix(message, "CVARSET index ") {
-		return false
-	}
-	proof := &cvarsetIndexProof{context: c, at: at, node: node, state: state, message: message}
+func (c abstractCheckContext) reportCVarSetIndexFailure(at int, node flowcfg.Node, state flowstate.Reader, fault cvarsetFailure) bool {
+	proof := &cvarsetIndexProof{context: c, at: at, node: node, state: state, fault: fault}
 	claim := proofClaim{
-		kind: flowreport.ProofOutOfBounds, cvarsetIndex: proof, state: state,
+		kind: flowreport.ProofOutOfBounds, failure: proof, state: state,
 		summaryOwner: c.functionName, statement: model.StatementID(flowcfg.CfgNodeIR(node).Index()),
-		severity: flowreport.Warn, code: "ERA138", message: message,
+		severity: flowreport.Warn, code: "ERA138", message: fmt.Sprintf("CVARSET index %d is outside %s size %d", fault.index, fault.name, fault.size),
 		proofKind: flowvalue.AbstractInterpretationProof, facts: []string{"CVARSET index is outside the character array"},
 	}
 	c.result.Metrics.RecordProofSemanticCandidate(claim.kind)

@@ -70,6 +70,10 @@ func (c *ProjectionCache) rebind(p *projectionPlan, project model.Project) (mode
 	for i, v := range r.Calls {
 		r.Calls[i] = p.call(v)
 	}
+	r.DynamicCallArguments = nil
+	for id, args := range c.baseline.DynamicCallArguments {
+		r.BindDynamicArguments(p.id(id), args)
+	}
 	r.Expressions = slices.Clone(r.Expressions)
 	for i, v := range r.Expressions {
 		r.Expressions[i] = p.expression(v)
@@ -145,6 +149,11 @@ func (c *ProjectionCache) merge(p *projectionPlan, project model.Project, r *mod
 	}
 	analysis.OrderResults(r)
 	r.Labels = mergeBodies(c, cached, old.Labels, r.Labels, func(v model.LabelSymbol) model.Location { return v.At }, func(v model.LabelSymbol) model.LabelSymbol { v.Body = p.id(v.Body); return v })
+	for id, args := range old.DynamicCallArguments {
+		if cachedStatement(id) {
+			r.BindDynamicArguments(p.id(id), args)
+		}
+	}
 	r.Calls = mergeBodies(c, cached, old.Calls, r.Calls, func(v model.CallReference) model.Location { return v.At }, p.call)
 	r.Expressions = mergeBodies(c, cached, old.Expressions, r.Expressions, func(v model.ExpressionReference) model.Location { return v.At }, p.expression)
 	r.Forms = mergeBodies(c, cached, old.Forms, r.Forms, func(v model.FormReference) model.Location { return v.At }, nil)

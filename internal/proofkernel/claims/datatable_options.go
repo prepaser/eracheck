@@ -5,6 +5,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/proofkernel/expr"
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
+	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
 	"github.com/prepaser/eracheck/internal/proofkernel/resource"
 )
 
@@ -108,7 +109,7 @@ func (v *DataTableColumnOutputVerifier) OptionsMissingColumn(at int, table, colu
 	if command != "DT_COLUMN_OPTIONS" {
 		return false
 	}
-	args, ok := dataTableColumnArgumentsWithOmitted(raw)
+	args, ok := mutation.ArgumentsWithOmitted(raw)
 	if !ok || !dataTableOptionsArguments(args, v.certificate.SyntaxPolicy) {
 		return false
 	}
@@ -126,7 +127,7 @@ func (v *DataTableColumnOutputVerifier) OptionsNumericID(at int, table, columnPr
 		return false
 	}
 	command, raw := sourceCommandWithPolicy(strings.TrimSpace(v.certificate.Nodes[at].Source), v.certificate.SyntaxPolicy)
-	args, ok := dataTableColumnArgumentsWithOmitted(raw)
+	args, ok := mutation.ArgumentsWithOmitted(raw)
 	if command != "DT_COLUMN_OPTIONS" || !ok || !dataTableOptionsArguments(args, v.certificate.SyntaxPolicy) {
 		return false
 	}

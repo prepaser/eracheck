@@ -45,7 +45,8 @@ run_source_checks() {
 	staticcheck ./... || return $?
 	(
 		cd internal/analyzer || exit 2
-		go run ./contractmanifestgen -check
+		go run ./contractmanifestgen -check &&
+			go run ./rulegen -check
 	) || return $?
 	git diff --check HEAD
 }

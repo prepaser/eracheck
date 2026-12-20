@@ -109,7 +109,7 @@ func (c abstractCheckContext) CheckCVarSetCharacterRange(at int, node flowcfg.No
 		}
 		c.result.Metrics.RecordProofSemanticCandidate(flowreport.ProofCharacterFailure)
 		addSemanticProofClaim(c.result, node.Location(), proofClaim{
-			kind: flowreport.ProofCharacterFailure, value: value, limit: limit, characterEnd: index == 4, characterNarrow: true,
+			kind: flowreport.ProofCharacterFailure, value: value, limit: limit, character: characterBoundsProof{end: index == 4, narrow: true},
 			expression: flowir.ExprRef{Arena: arg.Arena, ID: arg.Expression}, expressionSource: arg.Source(),
 			state: before, summaryOwner: c.functionName, summaryDeclarations: declarations,
 			statement: statement, severity: flowreport.Error, code: "ERA156", message: message,
@@ -119,24 +119,42 @@ func (c abstractCheckContext) CheckCVarSetCharacterRange(at int, node flowcfg.No
 	}
 }
 
-func (c abstractCheckContext) cvarsetFault(at int, node flowcfg.Node, state flowstate.Reader) (string, string, bool) {
+type cvarsetFailureKind uint8
+
+const (
+	cvarsetNoFailure cvarsetFailureKind = iota
+	cvarsetOperandFailure
+	cvarsetSelectorBounds
+	cvarsetIndexBounds
+	cvarsetUnknownKey
+)
+
+type cvarsetFailure struct {
+	kind        cvarsetFailureKind
+	name        string
+	index, size int
+}
+
+func (cvarsetFailure) verifiedExecutionFailure() {}
+
+func (c abstractCheckContext) cvarsetFault(at int, node flowcfg.Node, state flowstate.Reader) cvarsetFailure {
 	if c.runtimeProof == nil || node.Command() != "CVARSET" || !c.commandTypeAdmission(node, state) {
-		return "", "", false
+		return cvarsetFailure{}
 	}
 	ir := flowcfg.CfgNodeIR(node)
 	args := cfgNodeAllOperands(node)
 	if len(args) == 0 {
-		return "", "", false
+		return cvarsetFailure{}
 	}
 	statement := model.StatementID(ir.Index())
 	if !c.cvarsetConstructionValid(statement, args, state) {
 		if len(args) < 2 {
-			return "", "", false
+			return cvarsetFailure{}
 		}
 		isString, known := c.cvarsetIndexStringType(args[1], state)
 		if !known || !isString || !c.cvarsetUnknownStringCompletes(at, node, args[1], state) ||
 			!c.cvarsetConstructionValid(statement, append(append([]flowir.OperandIR(nil), args[:1]...), args[2:]...), state) {
-			return "", "", false
+			return cvarsetFailure{}
 		}
 	}
 	args = args[:min(len(args), 5)]
@@ -155,27 +173,27 @@ func (c abstractCheckContext) cvarsetFault(at int, node flowcfg.Node, state flow
 	target, ok := args[0].Node()
 	rank, character := floweval.CharacterReferenceRank(args[0], state)
 	if !ok || !character || rank != 1 || target.Kind != model.ExprName && target.Kind != model.ExprArray || int(target.Count) > rank+1 {
-		return "", "", false
+		return cvarsetFailure{}
 	}
 	if shape, found := c.runtimeProof.CertificateVariableShape(c.functionName, args[0].Arena.SymbolValue(target.Symbol())); found && shape.IsConstant() {
-		return "", "", false
+		return cvarsetFailure{}
 	}
 	if key, literal := literalCVarSetKey(args[1]); literal {
 		exists, known := c.cvarsetKey(args[0], key)
 		if known && !exists {
-			return "ERA156", fmt.Sprintf("CVARSET index names an undefined character key %q", key), true
+			return cvarsetFailure{kind: cvarsetOperandFailure}
 		}
 		if !known {
-			return "", "", false
+			return cvarsetFailure{}
 		}
 	}
 	if !c.commandRuntimeAdmission(node, state) {
 		targetString, targetKnown := c.operandStringType(args[0], state)
 		fillString, fillKnown := c.operandStringType(args[2], state)
 		if targetKnown && fillKnown && targetString != fillString {
-			return "ERA156", "CVARSET value type does not match its target", true
+			return cvarsetFailure{kind: cvarsetOperandFailure}
 		}
-		return "", "", false
+		return cvarsetFailure{}
 	}
 	if target.Kind == model.ExprName && len(args) == 3 {
 		index, indexParsed := args[1].Node()
@@ -185,7 +203,7 @@ func (c abstractCheckContext) cvarsetFault(at int, node flowcfg.Node, state flow
 			if preview.Known() && preview.Min >= 0 {
 				name := flowir.StateName(c.namePolicy, pkpolicy.NameVariables, args[0].Arena.SymbolValue(target.Symbol()))
 				if dimension, known := c.characterArrayDimension(name); known && preview.Max < dimension {
-					return "", "", false
+					return cvarsetFailure{}
 				}
 			}
 		}
@@ -194,19 +212,19 @@ func (c abstractCheckContext) cvarsetFault(at int, node flowcfg.Node, state flow
 	for _, id := range args[0].Arena.ArgSpan(target.Left, target.Count) {
 		operand := args[0].Subexpression(id)
 		if c.ordinaryZeroOperand(at, node, operand, current) {
-			return "ERA146", "", true
+			return cvarsetFailure{kind: cvarsetOperandFailure}
 		}
 		if c.reachedNestedFault(at, node, operand, current, func(reached flowir.OperandIR) bool {
 			return c.printOperandInvalidArray(at, node, reached, current)
 		}) {
-			return "ERA138", "", true
+			return cvarsetFailure{kind: cvarsetSelectorBounds}
 		}
 		if _, complete := c.verifiedSequentialOperand(at, statement, operand, current); !complete {
-			return "", "", false
+			return cvarsetFailure{}
 		}
 	}
 	if c.ordinaryZeroOperand(at, node, args[1], current) {
-		return "ERA146", "", true
+		return cvarsetFailure{kind: cvarsetOperandFailure}
 	}
 	index, indexKnown := c.verifiedSequentialOperand(at, statement, args[1], current)
 	unknownMissingKey := false
@@ -216,53 +234,53 @@ func (c abstractCheckContext) cvarsetFault(at int, node flowcfg.Node, state flow
 		unknownMissingKey = known && isString && stringKnown && (table == "" || c.runtimeProof.CharacterKeysEmpty(table)) &&
 			c.cvarsetUnknownStringCompletes(at, node, args[1], current)
 		if !unknownMissingKey {
-			return "", "", false
+			return cvarsetFailure{}
 		}
 	}
 	count, countKnown := c.verifiedCharacterCount(at, state)
 	if !countKnown && len(args) > 3 {
-		return "", "", false
+		return cvarsetFailure{}
 	}
 	for position := 3; position < len(args); position++ {
 		if c.ordinaryZeroOperand(at, node, args[position], current) {
-			return "ERA146", "", true
+			return cvarsetFailure{kind: cvarsetOperandFailure}
 		}
 		value, complete := c.verifiedSequentialOperand(at, statement, args[position], current)
 		if !complete || !value.IsConstant() {
-			return "", "", false
+			return cvarsetFailure{}
 		}
 		if invalidCVarSetBound(int(int32(value.Min)), count.Min, position == 4) {
-			return "ERA156", fmt.Sprintf("CVARSET argument %d is outside character count %d", position+1, count.Min), true
+			return cvarsetFailure{kind: cvarsetOperandFailure}
 		}
 	}
 	if unknownMissingKey {
-		return "ERA156", "CVARSET index names an undefined character key", true
+		return cvarsetFailure{kind: cvarsetUnknownKey}
 	}
 	if index.Kind == flowvalue.StringValue {
 		value, exists, known := c.cvarsetKeyIndex(args[0], index.Text)
 		if !known {
-			return "", "", false
+			return cvarsetFailure{}
 		}
 		if !exists {
-			return "ERA156", fmt.Sprintf("CVARSET index names an undefined character key %q", index.Text), true
+			return cvarsetFailure{kind: cvarsetOperandFailure}
 		}
 		index = flowvalue.Constant(value)
 	}
 	if c.ordinaryZeroOperand(at, node, args[2], current) {
-		return "ERA146", "", true
+		return cvarsetFailure{kind: cvarsetOperandFailure}
 	}
 	if _, complete := c.verifiedSequentialOperand(at, statement, args[2], current); !complete || !index.IsConstant() {
-		return "", "", false
+		return cvarsetFailure{}
 	}
 	if !countKnown || count.Min == 0 {
-		return "", "", false
+		return cvarsetFailure{}
 	}
 	name := flowir.StateName(c.namePolicy, pkpolicy.NameVariables, args[0].Arena.SymbolValue(target.Symbol()))
 	dimension, ok := c.characterArrayDimension(name)
 	if !ok || index.Min >= 0 && index.Min < dimension {
-		return "", "", false
+		return cvarsetFailure{}
 	}
-	return "ERA138", fmt.Sprintf("CVARSET index %d is outside %s size %d", index.Min, name, dimension), true
+	return cvarsetFailure{kind: cvarsetIndexBounds, name: name, index: index.Min, size: dimension}
 }
 
 func (c abstractCheckContext) characterArrayDimension(name string) (int, bool) {
@@ -278,7 +296,7 @@ func (c abstractCheckContext) characterArrayDimension(name string) (int, bool) {
 		}
 		return dimensions[0], true
 	}
-	if !c.runtimeProof.UsesDefaultVariableSize(name) {
+	if _, builtin := contracts.SystemVariable(name); !builtin || !c.runtimeProof.UsesDefaultVariableSize(name) {
 		return 0, false
 	}
 	table := name
@@ -560,8 +578,8 @@ func (c abstractCheckContext) checkCharacterExtremaOperand(at int, node flowcfg.
 				kind: flowreport.ProofCharacterFailure, value: outcome.value, limit: outcome.count.Min,
 				expression: flowir.ExprRef{Arena: part.Arena, ID: outcome.source}, expressionSource: source,
 				evaluation: flowir.ExprRef{Arena: part.Arena, ID: part.Expression}, evaluationSource: part.Source(),
-				characterMethod: outcome.name, characterArgument: outcome.argument, characterEnd: outcome.argument == 2,
-				state: outcome.before, summaryOwner: c.functionName, statement: statement,
+				character: characterBoundsProof{method: outcome.name, argument: outcome.argument, end: outcome.argument == 2},
+				state:     outcome.before, summaryOwner: c.functionName, statement: statement,
 				summaryDeclarations: flowcertificate.SummaryDeclarationSource{Authority: c.runtimeProof, Owner: c.functionName, Statement: statement},
 				severity:            flowreport.Error, code: "ERA156",
 				message:   fmt.Sprintf("%s %s is outside character count %d", outcome.name, argument, outcome.count.Min),
