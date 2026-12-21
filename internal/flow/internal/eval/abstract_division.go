@@ -423,15 +423,7 @@ func divisionRiskDivisorValue(arena *flowir.Arena, id model.ExprID, state Contex
 	if !divisionRiskMutableOperand(arena, id) || !ExpressionHasStateMutation(arena, id) || state.Reader == nil {
 		return EvalAbstractStateID(arena, id, state)
 	}
-	values := flowvalue.Env{}
-	state.Reader.RangeFacts(func(key flowstate.FactKey, value flowvalue.Value) bool {
-		values[key.Name] = value
-		return true
-	})
-	view := MapStateView{Values: values, NamePolicy: state.Policy()}
-	state.Reader, state.Editor, state.Values, state.MapMode = view, view, values, true
-	state.Memo = nil
-	return EvalAbstractStateID(arena, id, state)
+	return EvalAbstractStateID(arena, id, cloneEvaluationState(state))
 }
 
 func divisionRiskMutableOperand(arena *flowir.Arena, id model.ExprID) bool {

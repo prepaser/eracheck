@@ -250,7 +250,7 @@ func validResourceFactEdge(edge ResourceFactEdgeTransition, family, key string, 
 	if !ok || conditionFamily != family || conditionKey != key {
 		return false
 	}
-	branchValue, ok := resourceConditionBranchValue(nodes, edge.From, edge.To, compiled)
+	branchValue, ok := resourceConditionBranchValue(nodes, edge.From, edge.To, certificate.SyntaxPolicy)
 	return ok && edge.Value == Constant(boolInt(present == branchValue))
 }
 
@@ -417,42 +417,18 @@ func resourceIntegerWitnessKey(expression summaryExprRef) (string, bool) {
 	return "", false
 }
 
-func resourceConditionBranchValue(nodes []Node, from, to int, compiled *CompiledCFG) (bool, bool) {
-	command, _ := sourceCommand(strings.TrimSpace(nodes[from].Source))
+func resourceConditionBranchValue(nodes []Node, from, to int, syntax SyntaxPolicy) (bool, bool) {
+	command, _ := sourceCommandWithPolicy(strings.TrimSpace(nodes[from].Source), syntax)
+	// The compiled skip edge can jump over a whole block.
 	if command == "SIF" {
-		if !compiledHasEdge(compiled, from, to) {
-			return false, false
-		}
-		return to != from+1, true
+		return to == from+1, true
 	}
-	trueTarget, falseTarget, ok := resourceBranchTargets(nodes, from)
-	if !ok || !compiledHasEdge(compiled, from, to) {
-		return false, false
-	}
-	if to == trueTarget {
-		return true, true
-	}
-	if to == falseTarget {
-		return false, true
-	}
-	return false, false
+	trueTarget, falseTarget, ok := resourceIfBranchTargets(nodes, from, syntax)
+	return to == trueTarget, ok && (to == trueTarget || to == falseTarget)
 }
 
-func resourceBranchTargets(nodes []Node, at int) (trueTarget, falseTarget int, ok bool) {
-	if at < 0 || at >= len(nodes) {
-		return 0, 0, false
-	}
-	command, _ := sourceCommand(strings.TrimSpace(nodes[at].Source))
-	if command == "SIF" {
-		if at+1 >= len(nodes) {
-			return 0, 0, false
-		}
-		return at + 1, at + 2, at+2 < len(nodes)
-	}
-	if command != "IF" && command != "ELSEIF" {
-		return 0, 0, false
-	}
-	boundary, end := scanResourceBranchTargets(nodes, at)
+func resourceIfBranchTargets(nodes []Node, at int, syntax SyntaxPolicy) (trueTarget, falseTarget int, ok bool) {
+	boundary, end := scanResourceBranchTargets(nodes, at, syntax)
 	if end < 0 {
 		return 0, 0, false
 	}
@@ -462,7 +438,7 @@ func resourceBranchTargets(nodes []Node, at int) (trueTarget, falseTarget int, o
 	}
 	after := end + 1
 	if boundary >= 0 {
-		command, _ := sourceCommand(strings.TrimSpace(nodes[boundary].Source))
+		command, _ := sourceCommandWithPolicy(strings.TrimSpace(nodes[boundary].Source), syntax)
 		if command == "ELSE" {
 			return branchTarget(at, bodyEnd, after), boundary + 1, true
 		}
@@ -471,10 +447,10 @@ func resourceBranchTargets(nodes []Node, at int) (trueTarget, falseTarget int, o
 	return branchTarget(at, bodyEnd, after), end, true
 }
 
-func scanResourceBranchTargets(nodes []Node, at int) (boundary, end int) {
+func scanResourceBranchTargets(nodes []Node, at int, syntax SyntaxPolicy) (boundary, end int) {
 	depth, boundary, end := 0, -1, -1
 	for index := at + 1; index < len(nodes); index++ {
-		command, _ := sourceCommand(strings.TrimSpace(nodes[index].Source))
+		command, _ := sourceCommandWithPolicy(strings.TrimSpace(nodes[index].Source), syntax)
 		switch command {
 		case "IF":
 			depth++

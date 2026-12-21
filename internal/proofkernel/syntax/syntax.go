@@ -67,7 +67,6 @@ func (a *Arena) Len() uint32 {
 
 func (a *Arena) NodeCount() uint32 { return a.count }
 func (a *Arena) PageCount() int    { return len(a.pages) }
-func (a *Arena) ArgCount() int     { return len(a.args) }
 
 func (a *Arena) Ref(id ID) Ref { return Ref{arena: a, id: id} }
 

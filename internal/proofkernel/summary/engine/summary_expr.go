@@ -20,9 +20,6 @@ type summaryExprNode struct {
 
 type summaryExprArena struct {
 	impl     *pksyntax.Arena
-	pages    [][]summaryExprNode
-	args     []summaryExprID
-	count    uint32
 	policy   policy2.NamePolicy
 	shadowed map[string]bool
 }
@@ -31,8 +28,6 @@ type summaryExprRef struct {
 	arena *summaryExprArena
 	id    summaryExprID
 }
-
-type summaryExprMark struct{ impl pksyntax.Mark }
 
 const (
 	maxSummaryExpressionDepth     = pksyntax.MaxExpressionDepth
@@ -47,29 +42,6 @@ func (a *summaryExprArena) ensure() {
 		a.policy = defaultNamePolicy()
 	}
 	a.impl.SetPolicy(a.policy)
-	a.sync()
-}
-
-func (a *summaryExprArena) sync() {
-	if a.impl == nil {
-		a.count = 0
-		a.pages = nil
-		a.args = nil
-		return
-	}
-	a.count = a.impl.NodeCount()
-	pageCount := a.impl.PageCount()
-	if cap(a.pages) < pageCount {
-		a.pages = make([][]summaryExprNode, pageCount)
-	} else {
-		a.pages = a.pages[:pageCount]
-	}
-	argCount := a.impl.ArgCount()
-	if cap(a.args) < argCount {
-		a.args = make([]summaryExprID, argCount)
-	} else {
-		a.args = a.args[:argCount]
-	}
 }
 
 func (a *summaryExprArena) reset() {
@@ -77,12 +49,6 @@ func (a *summaryExprArena) reset() {
 	a.impl.Reset()
 	a.policy = defaultNamePolicy()
 	a.impl.SetPolicy(a.policy)
-	a.sync()
-}
-
-func (a *summaryExprArena) mark() summaryExprMark {
-	a.ensure()
-	return summaryExprMark{impl: a.impl.Mark()}
 }
 
 func (r summaryExprRef) syntaxRef() pksyntax.Ref {
@@ -154,12 +120,8 @@ func parseSummaryExpressionWithPolicies(arena *summaryExprArena, source string, 
 	}
 	arena.policy = names
 	arena.ensure()
-	mark := arena.mark()
 	expression, ok := pksyntax.Parse(arena.impl, source, names, syntax)
-	arena.sync()
 	if !ok {
-		arena.impl.Rewind(mark.impl)
-		arena.sync()
 		return summaryExprRef{}, false
 	}
 	return summaryExprRef{arena: arena, id: expression.ID()}, true

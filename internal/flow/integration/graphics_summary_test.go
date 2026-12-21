@@ -63,6 +63,21 @@ ENDIF`
 	}
 }
 
+func TestGraphicsSummarySIFBranchEvidence(t *testing.T) {
+	for _, tc := range []struct{ condition, code string }{
+		{"!GCREATED(0)", "ERA146"},
+		{"GCREATED(0)", ""},
+		{"!GCREATED(1)", ""},
+		{"!GCREATED(RAND(2))", ""},
+	} {
+		t.Run(tc.condition, func(t *testing.T) {
+			main := "SIF " + tc.condition + "\nUSER_R=STEP_A()\nPRINTV 1/USER_X"
+			root := graphicsSummaryProject(t, main, "0,0,0,0,1", "USER_X=1\nRETURNF 0")
+			checkGraphicsDiagnostics(t, root, tc.code, 6, "emuera-em")
+		})
+	}
+}
+
 func graphicsSummaryProject(t *testing.T, main, prefix, body string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -77,6 +92,11 @@ func checkGraphicsSummary(t *testing.T, setup, prefix, body, code string, engine
 	t.Helper()
 	main := "USER_R=GCREATE(0,10,10)\nUSER_R=" + setup + "\nUSER_R=STEP_A()\nPRINTV 1/USER_X"
 	root := graphicsSummaryProject(t, main, prefix, body)
+	checkGraphicsDiagnostics(t, root, code, 7, engines...)
+}
+
+func checkGraphicsDiagnostics(t *testing.T, root, code string, line int, engines ...string) {
+	t.Helper()
 	for _, engine := range engines {
 		result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, AnalysisLevel: "full", Proofs: true})
 		if err != nil {
@@ -87,13 +107,13 @@ func checkGraphicsSummary(t *testing.T, setup, prefix, body, code string, engine
 			if d.Code != "ERA146" && d.Code != "ERA200" {
 				continue
 			}
-			if d.Code != code || d.Line != 7 || code == "ERA200" && !strings.Contains(d.Message, "unreachable region") || found {
+			if d.Code != code || d.Line != line || code == "ERA200" && !strings.Contains(d.Message, "unreachable region") || found {
 				t.Fatalf("%s: unexpected diagnostic: %+v", engine, result.Diagnostics)
 			}
 			found = true
 		}
 		if found != (code != "") {
-			t.Fatalf("%s: expected %s at line 7: %+v", engine, code, result.Diagnostics)
+			t.Fatalf("%s: expected %s at line %d: %+v", engine, code, line, result.Diagnostics)
 		}
 	}
 }

@@ -60,11 +60,11 @@ func TestSummaryExpressionCacheKeepsPublishedReferences(t *testing.T) {
 	if !ok {
 		t.Fatal("expression did not parse")
 	}
-	count, node := cache.arena.count, expression.node()
+	count, node := cache.arena.impl.NodeCount(), expression.node()
 	if cache.bindPolicies(defaultNamePolicy(), policy2.SyntaxPolicy{Configured: true}) {
 		t.Fatal("cache accepted a new policy after publishing a reference")
 	}
-	if cache.arena.count != count || expression.node() != node || expression.child(node.right).node().value != 2 {
+	if cache.arena.impl.NodeCount() != count || expression.node() != node || expression.child(node.right).node().value != 2 {
 		t.Fatal("policy change invalidated a published expression")
 	}
 }

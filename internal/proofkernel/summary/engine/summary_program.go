@@ -212,7 +212,6 @@ func (p *summaryProgram) prepareSummaryOperation(
 			op.assignment.rawString = true
 			arena := &expressions.arena
 			id := arena.impl.Add(pksyntax.Node{Kind: pksyntax.String, Symbol: arena.impl.Intern(text)})
-			arena.sync()
 			op.assignment.value = summaryExprRef{arena: arena, id: id}
 		}
 	}

@@ -109,6 +109,21 @@ func TestResourceFactLineageAuthenticatesBranchExistenceEdges(t *testing.T) {
 	}
 }
 
+func TestResourceFactSIFSkip(t *testing.T) {
+	const source = `SIF SPRITECREATED("icon")`
+	nodes := []Node{{Source: source}, {Source: "IF ARG"}, {Source: "PRINTL nested"}, {Source: "ENDIF"}, {Source: "PRINTL after"}}
+	cert := CFGCertificate{Nodes: nodes, Profile: EngineEmueraEM}
+	compiled := Compile(cert)
+	edge := ResourceFactEdgeTransition{From: 0, To: 3, Source: source, Family: "sprite", Key: "ICON", Value: Constant(0)}
+	if !validResourceFactEdge(edge, "sprite", "ICON", nodes, compiled, cert) {
+		t.Fatalf("SIF skip lost the absence fact, successors %v", compiled.Successors(0))
+	}
+	edge.Value = Constant(1)
+	if validResourceFactEdge(edge, "sprite", "ICON", nodes, compiled, cert) {
+		t.Fatal("SIF skip accepted the presence fact")
+	}
+}
+
 func TestResourceFactPartsPreservesTrailingSpriteWhitespace(t *testing.T) {
 	for _, test := range []struct {
 		suffix  string

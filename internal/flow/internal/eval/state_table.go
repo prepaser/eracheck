@@ -17,13 +17,7 @@ func EvalAbstractReaderID(
 	id model.ExprID,
 	reader flowstate.Reader,
 ) flowvalue.Value {
-	if state, ok := reader.(MapStateView); ok {
-		return EvalAbstractStateID(arena, id, Context{Reader: reader, Values: state.Values, MapMode: true})
-	}
-	if state, ok := reader.(MapStateAccess); ok {
-		return EvalAbstractStateID(arena, id, Context{Reader: reader, Values: flowvalue.Env(state), MapMode: true})
-	}
-	return EvalAbstractStateID(arena, id, Context{Reader: reader})
+	return EvalAbstractRuntimeReaderID(arena, id, reader, nil, 0)
 }
 
 func ReaderExistCSV(reader flowstate.Reader) (proofsource.ExistCSVCapability, bool) {

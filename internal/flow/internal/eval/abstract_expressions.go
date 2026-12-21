@@ -56,16 +56,23 @@ func EvalAbstractStateID(
 	if arena == nil || !arena.Contains(id) {
 		return flowvalue.Unknown()
 	}
-	state = prepareAbstractEvaluation(arena, id, state)
 	if state.Memo != nil && state.Memo.Arena == arena {
 		if value, found := state.Memo.Values[id]; found {
 			return value
 		}
-		value := evalAbstractNodeID(arena, id, state)
-		state.Memo.Values[id] = value
-		return value
 	}
-	return evalAbstractNodeID(arena, id, state)
+	// A read-only evaluation still has to observe earlier writes in this expression.
+	if !state.Started && state.Editor == nil && state.Reader != nil && expressionHasStateMutationMemo(arena, id, state.Memo) {
+		memo := state.Memo
+		state = cloneEvaluationState(state)
+		state.Memo = memo
+	}
+	state = prepareAbstractEvaluation(arena, id, state)
+	value := evalAbstractNodeID(arena, id, state)
+	if state.Memo != nil && state.Memo.Arena == arena {
+		state.Memo.Values[id] = value
+	}
+	return value
 }
 
 func evalAbstractNodeID(arena *flowir.Arena, id model.ExprID, state Context) flowvalue.Value {
@@ -475,11 +482,11 @@ func evalAbstractConditional(arena *flowir.Arena, node model.ExprNode, state Con
 
 func cloneEvaluationState(state Context) Context {
 	var cloned flowstate.State
-	if current, ok := state.Editor.(flowstate.State); ok {
+	if current, ok := state.Reader.(flowstate.State); ok {
 		cloned = current.CloneAbstractState()
 	} else {
 		values := flowvalue.Env{}
-		state.Editor.RangeFacts(func(key flowstate.FactKey, value flowvalue.Value) bool {
+		state.Reader.RangeFacts(func(key flowstate.FactKey, value flowvalue.Value) bool {
 			values[key.Name] = value
 			return true
 		})

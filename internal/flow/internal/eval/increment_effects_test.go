@@ -120,3 +120,23 @@ func TestCBGButtonUnknownPointKeepsLaterMutationFootprint(t *testing.T) {
 		t.Fatalf("later point mutation retained Y=%+v", value)
 	}
 }
+
+func TestReaderEvaluationKeepsMutationsLocal(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		want   int
+	}{
+		{"(--USER_N)+SQRT(USER_N)", 0},
+		{"SQRT(USER_N)+(--USER_N)", 1},
+		{"USER_N++ + USER_N", 3},
+		{"USER_N / ++USER_N", 1},
+		{"(0 && ++USER_N)+USER_N", 1},
+	} {
+		operand := newOperandIR(tc.source)
+		values := abstractEnv{"USER_N": constant(1)}
+		got := EvalAbstractRuntimeReaderID(operand.Arena, operand.Expression, MapStateView{Values: values}, nil, 0)
+		if !got.IsConstant() || got.Min != tc.want || values["USER_N"] != constant(1) {
+			t.Errorf("%s: got %+v, want %d with input unchanged, input=%v", tc.source, got, tc.want, values)
+		}
+	}
+}
