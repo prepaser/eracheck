@@ -183,6 +183,66 @@ func validateExecution(c normalizedContract) {
 	panic("unknown execution operation: " + c.Name)
 }
 
+func writeGraphicsGuards(out *strings.Builder, entries []normalizedContract) {
+	out.WriteString(`
+type GraphicsGuard struct {
+	Index int
+	Min, Max int64
+	Nonzero bool
+}
+`)
+	var lookup, names strings.Builder
+	for _, entry := range entries {
+		if len(entry.GraphicsGuards) == 0 {
+			continue
+		}
+		if entry.Operation != "Graphics" || entry.ArgumentPolicy != "eager-prefix" {
+			panic("invalid graphics guard: " + entry.Name)
+		}
+		fmt.Fprintf(&names, "case %q: return true\n", entry.Name)
+		fmt.Fprintf(&lookup, "case %q:\n", entry.Name)
+		var supported []string
+		maxArgs := 0
+		for _, o := range entry.Overloads {
+			if o.Kind != "method" {
+				continue
+			}
+			profiles := entry.Runtime
+			if o.Runtime != nil {
+				profiles = *o.Runtime
+			}
+			if o.Max < o.Min || profiles.EmueraEM != "method" {
+				panic("invalid graphics overload: " + entry.Name)
+			}
+			maxArgs = max(maxArgs, o.Max)
+			test := fmt.Sprintf("count >= %d && count <= %d", o.Min, o.Max)
+			if o.Min == o.Max {
+				test = fmt.Sprintf("count == %d", o.Min)
+			}
+			if profiles.Emuera1824 == "-" {
+				test += " && em"
+			}
+			supported = append(supported, test)
+		}
+		if entry.BufferFrom < 0 || entry.BufferFrom >= maxArgs {
+			panic("invalid graphics buffer gate: " + entry.Name)
+		}
+		fmt.Fprintf(&lookup, "if %s {return guards%s[:],%d}\n", strings.Join(supported, " || "), entry.Name, entry.BufferFrom)
+		fmt.Fprintf(out, "var guards%s=[...]GraphicsGuard{\n", entry.Name)
+		last := -1
+		for _, g := range entry.GraphicsGuards {
+			if g.Index <= last || g.Index >= maxArgs || g.Min > g.Max {
+				panic("invalid graphics argument range: " + entry.Name)
+			}
+			fmt.Fprintf(out, "{Index:%d,Min:%d,Max:%d,Nonzero:%t},\n", g.Index, g.Min, g.Max, g.Nonzero)
+			last = g.Index
+		}
+		fmt.Fprintln(out, "}")
+	}
+	fmt.Fprintf(out, "func HasGraphicsGuards(name string) bool {switch name { %s }; return false }\n", names.String())
+	fmt.Fprintf(out, "// GraphicsGuards returns read-only operand checks in evaluation order.\nfunc GraphicsGuards(name string,count int,em bool)([]GraphicsGuard,int){switch name { %s };return nil,0}\n", lookup.String())
+}
+
 func executionBytes(entries []normalizedContract) []byte {
 	var out strings.Builder
 	out.WriteString(generatedHeader + "\n\npackage contracts\n\n")
@@ -196,6 +256,7 @@ func executionBytes(entries []normalizedContract) []byte {
 		}
 	}
 	fmt.Fprintln(&out, "}; return false }")
+	writeGraphicsGuards(&out, entries)
 	out.WriteString("type Operation uint8\nconst (\nOpUnknown Operation = iota\n")
 	names := make(map[string]string)
 	for _, group := range orders {

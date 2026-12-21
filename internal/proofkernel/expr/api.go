@@ -10,18 +10,8 @@ func ExpressionContainsStatefulCall(c ExprCertificate, id uint32) bool {
 	return expressionContainsStatefulCall(c, id, map[uint32]bool{})
 }
 
-func ExpressionCallContract(c ExprCertificate, node ExprNode) (Contract, bool) {
-	return expressionCallContract(c, node)
-}
-
 func ExpressionCallEvaluationArguments(c ExprCertificate, node ExprNode, args []uint32) []uint32 {
 	return expressionCallEvaluationArguments(c, node, args)
-}
-
-func ReplayBinary(c ExprCertificate, node ExprNode) (Value, bool) {
-	return replayBinary(c, node, func(id uint32) (Value, bool) {
-		return verifyRoot(c, id)
-	})
 }
 
 func ReplayBuiltinCall(c ExprCertificate, node ExprNode, args []Value) (Value, bool) {
@@ -34,31 +24,11 @@ func ArrayFactBindingMatches(c ExprCertificate, node ExprNode, children []uint32
 	return arrayFactBindingMatches(c, node, children, values)
 }
 
-func ReplayExistCSV(c ExprCertificate, node ExprNode, args []Value) (Value, bool) {
-	return replayExistCSV(c, node, args)
-}
-
 func ValidZeroDivisionUnaryOperator(operator string) bool {
 	return validZeroDivisionUnaryOperator(operator)
 }
-func ValidZeroDivisionBinaryOperator(operator string) bool {
-	return validZeroDivisionBinaryOperator(operator)
-}
-func SkippedBinaryRight(symbol string, left Value) bool { return skippedBinaryRight(symbol, left) }
 func EvaluatedCallArguments(c ExprCertificate, node ExprNode, args []uint32) []uint32 {
 	return evaluatedCallArguments(c, node, args)
-}
-func RuntimeEvaluatedBuiltinArguments(node ExprNode, args []uint32) []uint32 {
-	return runtimeEvaluatedBuiltinArguments(node, args)
-}
-func ExpressionConditionalArguments(c ExprCertificate, node ExprNode, args []uint32, possible bool) []uint32 {
-	return expressionConditionalArguments(c, node, args, possible)
-}
-func ResourceCallState(c ExprCertificate, node ExprNode, args []uint32) (bool, bool) {
-	return resourceCallState(c, node, args)
-}
-func ResourceCallStateAttachedValue(c ExprCertificate, stateKey string) (Value, bool) {
-	return resourceCallStateAttachedValue(c, stateKey)
 }
 func VerifyRoot(c ExprCertificate, root uint32) (Value, bool) {
 	return verifyRoot(c, root)
@@ -68,36 +38,18 @@ func CertificatePrefixCompletes(c ExprCertificate, root uint32) bool {
 }
 func JoinValues(left, right Value) Value { return join(left, right) }
 func Truth(value Value) (bool, bool)     { return truth(value) }
-func Boolean(value bool) int             { return boolean(value) }
 func ValidZeroDivisionCallNodeAt(c ExprCertificate, id uint32, node ExprNode) bool {
 	return validZeroDivisionCallNodeAt(c, id, node)
 }
 func ZeroDivisionActualKind(c ExprCertificate, id uint32) (ValueKind, bool) {
 	return zeroDivisionActualKind(c, id)
 }
-func ZeroDivisionBinaryTypesValid(c ExprCertificate, node ExprNode) bool {
-	return zeroDivisionBinaryTypesValid(c, node)
-}
 func CertificateDivisorAllowsNumerator(c ExprCertificate, node ExprNode) bool {
 	return certificateDivisorAllowsNumerator(c, node)
 }
 
-func ReplayCallArgs(c ExprCertificate, node ExprNode) ([]Value, bool) {
-	return replayCallArgs(c, node, func(id uint32) (Value, bool) {
-		return verifyRoot(c, id)
-	})
-}
-
 func ReplayFact(c ExprCertificate, node ExprNode) (Value, bool) {
 	return replayFact(c, node)
-}
-
-func LiteralStringCallArgs(c ExprCertificate, node ExprNode, args []Value) bool {
-	return literalStringCallArgs(c, node, args)
-}
-
-func ResourceStateFamilyPrefix(family, symbol string) bool {
-	return resourceStateFamilyPrefix(family, symbol)
 }
 
 func ResourceStateResultFactKey(family string, value Value, profiles ...EngineProfile) (string, bool) {
@@ -108,9 +60,7 @@ func BuiltinResultUnprofiled(name string, args []Value) (Value, bool) {
 	return builtinResultUnprofiled(name, args)
 }
 
-func VerifierASCII(text string) bool        { return verifierASCII(text) }
-func VerifierToInt(text string) (int, bool) { return verifierToInt(text) }
-
+func VerifierASCII(text string) bool { return verifierASCII(text) }
 func builtinResult(name string, args []Value) (Value, bool) {
 	return builtinResultForProfile(EngineCommon, name, args)
 }

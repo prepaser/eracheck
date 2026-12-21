@@ -52,6 +52,7 @@ type summaryCallPaths struct {
 }
 
 type summaryProgram struct {
+	guardedTargets     []string
 	assignmentTypes    summaryAssignmentTypes
 	policy             policy2.NamePolicy
 	syntax             policy2.SyntaxPolicy
@@ -534,7 +535,12 @@ func (p *summaryProgram) appendOperationCalls(
 	states map[string]summaryState,
 	mutation summaryMutationContext,
 ) bool {
-	calls, unknown := summaryOperationCallsWithProfile(*op, p.operationOperands(*op), states, mutation.globals, mutation.locals, []policy2.NamePolicy{p.policy}, p.profile)
+	visitor := summaryCallVisitor{states: states, globals: mutation.globals, locals: mutation.locals, policy: p.policy, profile: p.profile}
+	visitor.operation(*op, p.operationOperands(*op))
+	if len(visitor.guardedTargets) != 0 && (len(p.live) == 0 || p.live[at]) {
+		p.guardedTargets = append(p.guardedTargets, visitor.guardedTargets...)
+	}
+	calls, unknown := visitor.calls, visitor.unknown
 	if unknown {
 		widenSummaryUnsupportedOperation(op)
 	}
@@ -832,45 +838,23 @@ func summaryExpressionHasDynamicNamedSetter(expression summaryExprRef) bool {
 	return false
 }
 
-func summaryOperationCalls(
-	op summaryOperation,
-	operands []summaryExprRef,
-	states map[string]summaryState,
-	globals, locals map[string]bool,
-	policies ...policy2.NamePolicy,
-) ([]SummaryCall, bool) {
-	return summaryOperationCallsWithProfile(op, operands, states, globals, locals, policies, value2.EngineCommon)
-}
-
-func summaryOperationCallsWithProfile(
-	op summaryOperation,
-	operands []summaryExprRef,
-	states map[string]summaryState,
-	globals, locals map[string]bool,
-	policies []policy2.NamePolicy,
-	profile value2.EngineProfile,
-) ([]SummaryCall, bool) {
-	var policy policy2.NamePolicy
-	if len(policies) != 0 {
-		policy = policies[0]
-	}
-	visitor := summaryCallVisitor{states: states, globals: globals, locals: locals, policy: policy, profile: profile}
+func (v *summaryCallVisitor) operation(op summaryOperation, operands []summaryExprRef) {
 	command := key(op.command)
-	if summaryDirectCallCommand(command, profile) {
-		visitor.add(op.target, strings.HasPrefix(command, "TRY"), strings.Contains(command, "JUMP"))
+	direct := summaryDirectCallCommand(command, v.profile)
+	if direct {
+		v.add(op.target, strings.HasPrefix(command, "TRY"), strings.Contains(command, "JUMP"))
 	}
 	if op.assignment.valid {
-		visitor.visit(op.assignment.target)
-		visitor.visit(op.assignment.value)
-		return visitor.calls, visitor.unknown
+		v.visit(op.assignment.target)
+		v.visit(op.assignment.value)
+		return
 	}
-	if summaryDirectCallCommand(command, profile) && len(operands) > 0 {
+	if direct && len(operands) > 0 {
 		operands = operands[1:]
 	}
-	for _, expression := range operands {
-		visitor.visit(expression)
+	for _, operand := range operands {
+		v.visit(operand)
 	}
-	return visitor.calls, visitor.unknown
 }
 
 func summaryMustOperationCalls(
@@ -972,6 +956,8 @@ func (v *summaryMustCallVisitor) visit(expression summaryExprRef) {
 }
 
 type summaryCallVisitor struct {
+	guardedTargets  []string
+	guardedOperand  bool
 	policy          policy2.NamePolicy
 	states          map[string]summaryState
 	globals, locals map[string]bool
@@ -1003,6 +989,9 @@ func (v *summaryCallVisitor) add(target string, optional, tail bool, arity ...in
 		}
 		return
 	}
+	if v.guardedOperand {
+		v.guardedTargets = append(v.guardedTargets, target)
+	}
 	call := summaryCallKey{target: target, optional: optional, tail: tail}
 	if v.seen == nil {
 		v.seen = make(map[summaryCallKey]bool)
@@ -1020,11 +1009,13 @@ func (v *summaryCallVisitor) visit(expression summaryExprRef) {
 	node := expression.node()
 	if node.kind == sourceCall {
 		v.add(expression.symbol(), false, false, int(node.count))
-		for index := range summaryCallArgumentDiscoveryCount(
-			expression, node, nil, nil, v.states, v.profile,
-		) {
+		required, possible := summaryCallArgumentLimits(expression, node, v.states, v.profile)
+		outer := v.guardedOperand
+		for index := range possible {
+			v.guardedOperand = outer || index >= required
 			v.visit(expression.arg(index))
 		}
+		v.guardedOperand = outer
 		return
 	}
 	if node.kind == sourceArray {
@@ -1143,9 +1134,8 @@ func collectSummaryMutationCallSitesExecutable(
 	case sourceUnary:
 		collectSummaryMutationCallSitesExecutable(expression.child(node.left), states, globals, locals, mutation, sites, mutations, policy)
 	case sourceCall:
-		for index := range summaryCallArgumentDiscoveryCount(
-			expression, node, nil, nil, states, value2.EngineCommon,
-		) {
+		_, possible := summaryCallArgumentLimits(expression, node, states, mutation.function.Profile)
+		for index := range possible {
 			collectSummaryMutationCallSitesExecutable(expression.arg(index), states, globals, locals, mutation, sites, mutations, policy)
 		}
 	case sourceArray:

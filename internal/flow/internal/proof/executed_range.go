@@ -50,10 +50,7 @@ func (c typedRangeIndexContext) Execution(candidate typedRangeIndexCandidate, or
 			}
 		}
 		if conditionalBody {
-			if c.SourceGuardedSafeExecution(candidate, ordinal, proof, sourceScope) {
-				return &executedRange{ordinal: ordinal, bounds: candidate.bounds, safe: true}, true
-			}
-			return c.SourceExecution(candidate, ordinal, proof, sourceScope)
+			return c.sourceExecution(candidate, ordinal, proof, sourceScope, true)
 		}
 		if !operand.Parsed {
 			return nil, false
@@ -65,19 +62,13 @@ func (c typedRangeIndexContext) Execution(candidate typedRangeIndexCandidate, or
 			return nil, false
 		}
 		if conditionalBody {
-			if c.SourceGuardedSafeExecution(candidate, ordinal, proof, sourceScope) {
-				return &executedRange{ordinal: ordinal, bounds: candidate.bounds, safe: true}, true
-			}
-			return c.SourceExecution(candidate, ordinal, proof, sourceScope)
+			return c.sourceExecution(candidate, ordinal, proof, sourceScope, true)
 		}
 		roots = []flowir.OperandIR{assignment.Target, assignment.Value}
 		scoped = assignment.Target.Arena.NodeAt(assignment.Target.Expression).Kind == model.ExprName || conditionalBody
 	} else if !plan.DebugOnly && (plan.Operation == contracts.OpPrintValue || plan.Operation == contracts.OpPrintString || plan.Operation == contracts.OpPrintForms) {
 		if conditionalBody {
-			if c.SourceGuardedSafeExecution(candidate, ordinal, proof, sourceScope) {
-				return &executedRange{ordinal: ordinal, bounds: candidate.bounds, safe: true}, true
-			}
-			return c.SourceExecution(candidate, ordinal, proof, sourceScope)
+			return c.sourceExecution(candidate, ordinal, proof, sourceScope, true)
 		}
 		scoped = c.ir.Statement().Command != "PRINTS" || conditionalBody
 		roots = c.ExecutionOutputRoots()
@@ -85,15 +76,9 @@ func (c typedRangeIndexContext) Execution(candidate typedRangeIndexCandidate, or
 			return nil, true
 		}
 	} else if plan.Operation == contracts.OpSelect && conditionalBody {
-		if c.SourceGuardedSafeExecution(candidate, ordinal, proof, sourceScope) {
-			return &executedRange{ordinal: ordinal, bounds: candidate.bounds, safe: true}, true
-		}
-		return nil, true
+		return c.sourceExecution(candidate, ordinal, proof, sourceScope, false)
 	} else if conditionalBody && !plan.DebugOnly && plan.Operation == contracts.OpPrintForm {
-		if c.SourceGuardedSafeExecution(candidate, ordinal, proof, sourceScope) {
-			return &executedRange{ordinal: ordinal, bounds: candidate.bounds, safe: true}, true
-		}
-		return nil, true
+		return c.sourceExecution(candidate, ordinal, proof, sourceScope, false)
 	} else if !plan.DebugOnly && plan.Operation == contracts.OpPrintPlain {
 		return nil, false
 	} else {
@@ -199,42 +184,8 @@ func (c typedRangeIndexContext) Execution(candidate typedRangeIndexCandidate, or
 	return &executedRange{ordinal: ordinal, bounds: bounds}, true
 }
 
-func (c typedRangeIndexContext) SourceGuardedSafeExecution(candidate typedRangeIndexCandidate, ordinal int, proof *ForRangeProof, scope proofloop.Scope) bool {
+func (c typedRangeIndexContext) sourceExecution(candidate typedRangeIndexCandidate, ordinal int, proof *ForRangeProof, scope proofloop.Scope, bounds bool) (*executedRange, bool) {
 	if proof == nil || proof.Source == nil || !proof.EnsureCertificate() || len(candidate.indices) == 0 {
-		return false
-	}
-	if c.ir.Statement().Command == "SIF" && !scope.HasValidSIFSuccessor() {
-		return false
-	}
-	statementID := model.StatementID(c.ir.Index())
-	statement := sourceStatementText(proof.Source, statementID)
-	if statement == "" {
-		return false
-	}
-	array, ok := c.evidence[flowir.StateName(proof.namePolicy, pkpolicy.NameVariables, candidate.name)]
-	if !ok {
-		array, ok = globalRangeDeclarationEvidence(c.globals, candidate.name, proof.namePolicy)
-	}
-	if !ok {
-		return false
-	}
-	indexSource := flowir.ExpressionSourceID(candidate.arena, candidate.indices[0])
-	witness := proofloop.RangeWitness{
-		IndexSource: indexSource,
-		Counter:     proof.Name,
-		Start:       proof.start,
-		End:         proof.end,
-		Step:        proof.step,
-		Array:       array,
-		Execution:   &proofloop.ExecutionWitness{Statement: statement, AccessOrdinal: ordinal},
-	}
-	state := floweval.MapStateView{Values: affineRangeProofState(c.ranges, c.constants, proof.namePolicy), NamePolicy: proof.namePolicy}
-	index := flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificate(flowir.ExprRef{Arena: candidate.arena, ID: candidate.indices[0]}, state, indexSource))
-	return scope.CertifiesGuardedSafeIndex(index, witness)
-}
-
-func (c typedRangeIndexContext) SourceExecution(candidate typedRangeIndexCandidate, ordinal int, proof *ForRangeProof, scope proofloop.Scope) (*executedRange, bool) {
-	if proof == nil || proof.Source == nil || !proof.EnsureCertificate() {
 		return nil, true
 	}
 	if c.ir.Statement().Command == "SIF" && !scope.HasValidSIFSuccessor() {
@@ -264,6 +215,12 @@ func (c typedRangeIndexContext) SourceExecution(candidate typedRangeIndexCandida
 	}
 	state := floweval.MapStateView{Values: affineRangeProofState(c.ranges, c.constants, proof.namePolicy), NamePolicy: proof.namePolicy}
 	index := flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificate(flowir.ExprRef{Arena: candidate.arena, ID: candidate.indices[0]}, state, indexSource))
+	if scope.CertifiesGuardedSafeIndex(index, witness) {
+		return &executedRange{ordinal: ordinal, bounds: candidate.bounds, safe: true}, true
+	}
+	if !bounds {
+		return nil, true
+	}
 	minimum, maximum, valid := scope.ExecutedIndexBounds(index, witness)
 	if !valid {
 		return nil, true

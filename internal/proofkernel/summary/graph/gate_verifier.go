@@ -1,8 +1,9 @@
 package graph
 
 import (
-	"github.com/prepaser/eracheck/internal/proofkernel/expr"
 	"strings"
+
+	"github.com/prepaser/eracheck/internal/proofkernel/expr"
 
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 
@@ -49,10 +50,6 @@ func nodeArgs(c ExprCertificate, node ExprNode) ([]uint32, bool) {
 type LiteralDisabledRegion struct {
 	Conditions []int
 	Nodes      []int
-}
-
-func CertifiesLiteralDisabledRegion(certificate VerifiedCFG, witness LiteralDisabledRegion) bool {
-	return CompileLiteralDisabledVerifier(certificate).Certifies(witness)
 }
 
 type LiteralDisabledVerifier struct {
@@ -139,26 +136,6 @@ type GateDisabledVerifier struct {
 	syntax    SyntaxPolicy
 	profile   EngineProfile
 	authority *CFGAuthority
-}
-
-func CertifiesGateDisabledRegion(certificate VerifiedCFG, gate LiteralReturnGate, witness GateDisabledRegion) bool {
-	return CompileGateDisabledVerifier(certificate).Certifies(gate, witness)
-}
-
-func CertifiesParameterizedGateDisabledRegion(certificate VerifiedCFG, gate ParameterizedReturnGate, witness GateDisabledRegion) bool {
-	return CompileGateDisabledVerifier(certificate).CertifiesParameterized(gate, witness)
-}
-
-func CertifiesParameterizedNestedRegion(certificate VerifiedCFG, gate ParameterizedReturnGate, witness ParameterizedNestedRegion) bool {
-	return CompileGateDisabledVerifier(certificate).CertifiesParameterizedNested(gate, witness)
-}
-
-func CertifiesParameterizedCondition(certificate VerifiedCFG, gate ParameterizedReturnGate, condition int) bool {
-	return CompileGateDisabledVerifier(certificate).CertifiesParameterizedCondition(gate, condition)
-}
-
-func CertifiesParameterizedNestedCondition(certificate VerifiedCFG, gate ParameterizedReturnGate, parent GateDisabledRegion, condition int) bool {
-	return CompileGateDisabledVerifier(certificate).CertifiesParameterizedNestedCondition(gate, parent, condition)
 }
 
 func CompileGateDisabledVerifier(certificate VerifiedCFG) *GateDisabledVerifier {
@@ -453,10 +430,6 @@ func reportableSourceNode(node VerifiedNode) bool {
 	default:
 		return true
 	}
-}
-
-func VerifyLiteralReturnGateConditionAuthorized(source string, certificate ExprCertificate, proof LiteralReturnGate, authority *CFGAuthority, authorization summaryauth.CFGCallAuthorization) (int, bool) {
-	return verifyLiteralReturnGateCondition(source, certificate, proof, authority, authorization)
 }
 
 func VerifyParameterizedGateConditionAuthorized(source string, certificate ExprCertificate, proof ParameterizedReturnGate, authority *CFGAuthority, authorization summaryauth.CFGCallAuthorization) (int, bool) {

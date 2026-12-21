@@ -3,6 +3,8 @@ package eval
 import (
 	"testing"
 
+	"github.com/prepaser/eracheck/internal/model"
+
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 )
 
@@ -60,9 +62,14 @@ func assertEvalConstCondition(t *testing.T, source string, want int) {
 	}
 }
 
-func privateComparisonExpression(logical, leftOp, rightOp string, leftBound, rightBound int) flowir.Expr {
-	x := flowir.NameExpr("X")
-	return flowir.BinaryExpr{Op: logical, Left: flowir.BinaryExpr{Op: leftOp, Left: x, Right: flowir.IntExpr(leftBound)}, Right: flowir.BinaryExpr{Op: rightOp, Left: x, Right: flowir.IntExpr(rightBound)}}
+func privateComparisonExpression(logical, leftOp, rightOp string, leftBound, rightBound int) (*flowir.Arena, model.ExprID) {
+	a := flowir.NewExprArena()
+	makeCmp := func(op string, bound int) model.ExprID {
+		x := a.Add(model.ExprNode{Kind: model.ExprName, Data: uint64(a.InternSymbol("X"))})
+		n := a.Add(model.ExprNode{Kind: model.ExprInteger, Data: uint64(bound)})
+		return a.Add(model.ExprNode{Kind: model.ExprBinary, Data: uint64(a.InternSymbol(op)), Left: x, Right: n})
+	}
+	return a, a.Add(model.ExprNode{Kind: model.ExprBinary, Data: uint64(a.InternSymbol(logical)), Left: makeCmp(leftOp, leftBound), Right: makeCmp(rightOp, rightBound)})
 }
 
 func privateProofBoundaryValues(leftBound, rightBound int) []int {
@@ -86,13 +93,13 @@ func TestComplementaryRangeProofSoundness(t *testing.T) {
 			for _, rightOp := range ops {
 				for _, leftBound := range bounds {
 					for _, rightBound := range bounds {
-						expr := privateComparisonExpression(logical, leftOp, rightOp, leftBound, rightBound)
-						want, proven := complementaryRangeCondition(expr, nil)
+						arena, id := privateComparisonExpression(logical, leftOp, rightOp, leftBound, rightBound)
+						want, proven := complementaryRangeConditionID(arena, id, nil)
 						if !proven {
 							continue
 						}
 						for _, value := range privateProofBoundaryValues(leftBound, rightBound) {
-							got, ok := expr.Eval(map[string]int{"X": value})
+							got, ok := flowir.EvalConstID(arena, id, map[string]int{"X": value})
 							if !ok || got != want {
 								t.Fatalf("proof mismatch at %d", value)
 							}
@@ -107,17 +114,16 @@ func TestComplementaryRangeProofSoundness(t *testing.T) {
 type privateComparisonProofCase struct {
 	logical, leftOp, rightOp    string
 	leftBound, rightBound, want int
-	proves                      func(flowir.Expr, map[string]int) bool
 }
 
 func assertPrivateComparisonGroupProof(t *testing.T, tc privateComparisonProofCase) {
 	t.Helper()
-	expr := privateComparisonExpression(tc.logical, tc.leftOp, tc.rightOp, tc.leftBound, tc.rightBound)
-	if !tc.proves(expr, nil) {
+	arena, id := privateComparisonExpression(tc.logical, tc.leftOp, tc.rightOp, tc.leftBound, tc.rightBound)
+	if !comparisonGroupID(arena, id, nil, tc.logical, tc.logical == "||") {
 		return
 	}
 	for _, value := range privateProofBoundaryValues(tc.leftBound, tc.rightBound) {
-		got, ok := expr.Eval(map[string]int{"X": value})
+		got, ok := flowir.EvalConstID(arena, id, map[string]int{"X": value})
 		if !ok || got != tc.want {
 			t.Fatalf("comparison proof mismatch at %d", value)
 		}
@@ -131,7 +137,7 @@ func TestContradictoryComparisonProofSoundness(t *testing.T) {
 		for _, rightOp := range ops {
 			for _, leftBound := range bounds {
 				for _, rightBound := range bounds {
-					assertPrivateComparisonGroupProof(t, privateComparisonProofCase{"&&", leftOp, rightOp, leftBound, rightBound, 0, contradictoryComparisonGroup})
+					assertPrivateComparisonGroupProof(t, privateComparisonProofCase{"&&", leftOp, rightOp, leftBound, rightBound, 0})
 				}
 			}
 		}
@@ -145,7 +151,7 @@ func TestTautologicalComparisonProofSoundness(t *testing.T) {
 		for _, rightOp := range ops {
 			for _, leftBound := range bounds {
 				for _, rightBound := range bounds {
-					assertPrivateComparisonGroupProof(t, privateComparisonProofCase{"||", leftOp, rightOp, leftBound, rightBound, 1, tautologicalComparisonGroup})
+					assertPrivateComparisonGroupProof(t, privateComparisonProofCase{"||", leftOp, rightOp, leftBound, rightBound, 1})
 				}
 			}
 		}

@@ -11,17 +11,9 @@ import (
 
 type GameBaseDefaultCharacterWitness = proofsource.GameBaseDefaultCharacterWitness
 
-func VerifyGameBaseDefaultCharacter(witness GameBaseDefaultCharacterWitness) (int64, bool) {
-	return proofsource.VerifyGameBaseDefaultCharacter(witness)
-}
-
 type DataTableXMLValidation = proofxml.DataTableXMLValidation
 
 const DataTableXMLValid = proofxml.DataTableXMLValid
-
-func ValidateDataTableFromXML(key, schema, data string) DataTableXMLValidation {
-	return proofxml.ValidateDataTableFromXML(key, schema, data)
-}
 
 type SourceMarkerMode = pkpolicy.SourceMarkerMode
 
@@ -148,8 +140,7 @@ func defaultSyntaxPolicy() SyntaxPolicy         { return pkpolicy.DefaultSyntaxP
 func keyWithPolicy(input string, policy NamePolicy, namespace NameNamespace) string {
 	return pkpolicy.KeyWithPolicy(input, policy, namespace)
 }
-func OrdinalIgnoreCaseFold(input string) string { return pkpolicy.OrdinalIgnoreCaseFold(input) }
-func InvariantUpper(input string) string        { return pkpolicy.InvariantUpper(input) }
+func InvariantUpper(input string) string { return pkpolicy.InvariantUpper(input) }
 
 type sourceExprKind uint8
 
@@ -199,20 +190,9 @@ func LookupVerifierSummaryPolicy(name string) (pkcontracts.VerifierSummaryPolicy
 func LookupVerifierContracts(name string, kind VerifierContractKind) []VerifierContractVariant {
 	return pkcontracts.LookupVerifierContracts(name, kind)
 }
-func JoinVerifierContracts(variants []VerifierContractVariant) (Contract, bool) {
-	return pkcontracts.JoinVerifierContracts(variants)
-}
-
-func ApplicableVerifierContracts(name string, kind VerifierContractKind, profile EngineProfile, arity int, actualTypes []string) []VerifierContractVariant {
-	return pkcontracts.ApplicableVerifierContracts(name, kind, profile, arity, actualTypes)
-}
 func variantAvailable(availability pkcontracts.ContractAvailability, profile EngineProfile) bool {
 	return pkcontracts.VariantAvailable(availability, profile)
 }
-func SpriteResourceKey(input string, profile EngineProfile) (string, bool) {
-	return pkpolicy.SpriteResourceKey(input, profile)
-}
-
 func SummaryMethodContract(c pkexpr.ExprCertificate, node pkexpr.ExprNode, args []Value) (Contract, bool) {
 	if !c.UseVerifierContracts {
 		contract, ok := c.Contracts[node.Symbol]

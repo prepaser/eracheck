@@ -589,3 +589,29 @@ func TestSummaryStaticFormValue(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphicsCallDiscovery(t *testing.T) {
+	for _, test := range []struct {
+		expression           string
+		discovered, required bool
+	}{
+		{"GCLEAR(RAND(2), STOP())", true, true},
+		{"GCLEAR(RAND(2)-1, STOP())", true, false},
+		{"GCLEAR(-1, STOP())", false, false},
+		{"GCLEAR(0, 0, 0, 0, 1, STOP())", true, false},
+		{"GCLEAR(0, -1, 0, 0, 1, STOP())", false, false},
+		{`CBGSETBUTTONSPRITE(RAND(2), "a", "b", STOP(), 0, 1)`, true, true},
+		{`CBGSETBUTTONSPRITE(0, "a", "b", 2147483648, STOP(), 1)`, false, false},
+	} {
+		states := map[string]summaryState{"STOP": {mayReturn: false}}
+		f := SummaryFunction{Name: "F", Header: "@F", Profile: value.EngineEmueraEM, CFG: graph.CFGCertificate{Nodes: []graph.Node{{Source: "RETURNF " + test.expression}}}}
+		program := compileSummaryProgram(f, states, newSummaryExpressionCache())
+		stop := make([]bool, 1)
+		setSummaryNonReturning(f, program.calls, states, stop, program)
+		calls := program.calls[0]
+		found := len(calls) == 1 && calls[0].Target == "STOP"
+		if found != test.discovered || stop[0] != test.required {
+			t.Errorf("%s: calls=%v nonreturning=%v", test.expression, calls, stop[0])
+		}
+	}
+}

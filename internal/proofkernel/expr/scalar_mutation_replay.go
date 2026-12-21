@@ -85,11 +85,6 @@ func verifySystemSlotProof(c ExprCertificate, name string, index int) bool {
 	return proof.MatchesIndex(input, index)
 }
 
-func CertifiesSystemSlot(c ExprCertificate, name string) bool {
-	name, ok := c.NamePolicy.Normalize(NameVariables, name)
-	return ok && name != "" && validSystemSlotProof(c, name)
-}
-
 func scalarMutationPost(operator string, initial Value) (Value, bool) {
 	switch operator {
 	case "++post":

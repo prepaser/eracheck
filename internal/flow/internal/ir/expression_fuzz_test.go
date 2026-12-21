@@ -14,6 +14,11 @@ func TestLegacyComparableExpressionUsesSharedGrammar(t *testing.T) {
 		{source: `VALUE:INDEX + FUNC(ARG, 2)`, want: true},
 		{source: `COND ? "yes" # "no"`, want: true},
 		{source: "0A", want: false},
+		{source: "!!0", want: false},
+		{source: "!~X", want: false},
+		{source: "! +X", want: false},
+		{source: "!(-1)", want: true},
+		{source: "A+-1", want: true},
 		{source: "++%+0!&0", want: false},
 		{source: `@"{VALUE}" == "1"`, want: false},
 	} {

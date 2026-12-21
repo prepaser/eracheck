@@ -37,18 +37,8 @@ type MethodInput struct {
 	MetadataIgnored bool
 }
 
-func NewCommandChecker(host Host, config model.Config, loader model.LoaderFacts, policy NamePolicy, scope Scope) CommandChecker {
-	return CommandChecker{checker: New(host, config, policy, loader, scope)}
-}
-
 func NewMethodChecker(host Host, config model.Config, loader model.LoaderFacts, policy NamePolicy, scope Scope) MethodChecker {
 	return MethodChecker{checker: New(host, config, policy, loader, scope)}
-}
-
-func NewSourceChecker(host Host, config model.Config, loader model.LoaderFacts, policy NamePolicy, scope Scope, context SourceContext) SourceChecker {
-	checker := New(host, config, policy, loader, scope)
-	checker.source = context
-	return SourceChecker{checker: checker}
 }
 
 func bindChecker(c *Checker, host Host, config model.Config, loader model.LoaderFacts, policy NamePolicy, scope Scope) *Checker {

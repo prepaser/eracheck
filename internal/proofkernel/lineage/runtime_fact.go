@@ -1,6 +1,7 @@
 package lineage
 
 import (
+	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
 	"strconv"
 	"strings"
 
@@ -203,7 +204,7 @@ func verifyRuntimeMethodResult(w RuntimeFactWitness) bool {
 }
 
 func verifyRuntimeVarSetFact(w RuntimeFactWitness) bool {
-	name, args, ok := runtimeMutationCall(w.Source)
+	name, args, ok := mutation.Call(w.Source)
 	if !ok || name != "VARSET" || len(args) < 1 || len(args) > 4 {
 		return false
 	}
@@ -681,7 +682,7 @@ func runtimeFactMatchesTargetWithPolicy(fact, target string, policy NamePolicy) 
 }
 
 func runtimeFactMutationValue(source string, kind RuntimeMutationKind) (Value, bool) {
-	name, arguments, ok := runtimeMutationCall(source)
+	name, arguments, ok := mutation.Call(source)
 	if !ok || name != runtimeMutationCommand(kind) || len(arguments) < 2 {
 		return Unknown(), false
 	}

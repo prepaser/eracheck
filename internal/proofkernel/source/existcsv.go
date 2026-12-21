@@ -1,8 +1,10 @@
 package source
 
-import "slices"
+import (
+	"slices"
 
-import pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
+)
 
 // ExistCSVCapability is an opaque, source-authenticated view of the
 // character-template catalog. The catalog is parsed only when this capability
@@ -98,8 +100,6 @@ func existCSVEMSearchID(id int64) bool {
 	return id >= 0 && id <= existCSVEMMaxID
 }
 
-func ExistCSVEMSearchID(id int64) bool { return existCSVEMSearchID(id) }
-
 func queryCharacterIDs(definite, possible []int64, id int64, complete bool) (pkvalue.Value, bool) {
 	if _, found := slices.BinarySearch(definite, id); found {
 		return pkvalue.Constant(1), true
@@ -110,10 +110,6 @@ func queryCharacterIDs(definite, possible []int64, id int64, complete bool) (pkv
 		}
 	}
 	return pkvalue.Unknown(), false
-}
-
-func QueryCharacterIDs(definite, possible []int64, id int64, complete bool) (pkvalue.Value, bool) {
-	return queryCharacterIDs(definite, possible, id, complete)
 }
 
 func unionCharacterIDs(left, right map[int64]bool) map[int64]bool {

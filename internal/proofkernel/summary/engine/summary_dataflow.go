@@ -213,9 +213,9 @@ func summaryOperationCallPathsWithPolicy(
 		}
 	}
 	if op.assignment.valid {
-		leftLive, leftDead := summaryExpressionCallPathsWithStates(op.assignment.target, policy, states)
+		leftLive, leftDead := summaryExpressionCallPathsWithStates(op.assignment.target, policy, states, profile)
 		merge(leftLive, leftDead, true)
-		rightLive, rightDead := summaryExpressionCallPathsWithStates(op.assignment.value, policy, states)
+		rightLive, rightDead := summaryExpressionCallPathsWithStates(op.assignment.value, policy, states, profile)
 		merge(rightLive, rightDead, false)
 		return live, dead
 	}
@@ -230,7 +230,7 @@ func summaryOperationCallPathsWithPolicy(
 		start = 1
 	}
 	for _, expression := range operands[min(start, len(operands)):] {
-		currentLive, currentDead := summaryExpressionCallPathsWithStates(expression, policy, states)
+		currentLive, currentDead := summaryExpressionCallPathsWithStates(expression, policy, states, profile)
 		merge(currentLive, currentDead, false)
 	}
 	return live, dead
@@ -240,6 +240,7 @@ func summaryExpressionCallPathsWithStates(
 	expression summaryExprRef,
 	policy policy2.NamePolicy,
 	states map[string]summaryState,
+	profile value2.EngineProfile,
 ) (map[string]bool, map[string]bool) {
 	live, dead := map[string]bool{}, map[string]bool{}
 	var visit func(summaryExprRef, bool)
@@ -263,9 +264,8 @@ func summaryExpressionCallPathsWithStates(
 		switch node.kind {
 		case sourceCall:
 			mark(current.symbol())
-			for index := range summaryCallArgumentDiscoveryCount(
-				current, node, nil, nil, states, value2.EngineCommon,
-			) {
+			_, possible := summaryCallArgumentLimits(current, node, states, profile)
+			for index := range possible {
 				visit(current.arg(index), unreachable)
 			}
 		case sourceUnary:

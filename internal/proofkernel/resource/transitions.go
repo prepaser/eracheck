@@ -15,7 +15,7 @@ func Transitions(input string, profile EngineProfile, names NamePolicy, syntax S
 	if !ok || len(args) == 0 {
 		return nil, false
 	}
-	contract, ok := resourceVerifierContractForPolicy(command, kind, profile, args, names, syntax, authority)
+	contract, ok := StateContract(command, kind, profile, args, names, syntax, authority)
 	if !ok || contract.Disposition != "modeled" {
 		return nil, false
 	}

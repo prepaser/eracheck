@@ -53,6 +53,11 @@ type ConstantCallBindings struct {
 	Complete  bool
 }
 
+func (m ConstantCallBindings) ShadowsBuiltin(name string) bool {
+	f, exists := m.Functions[name]
+	return m.Custom[name] || exists && (f.Expression || f.Ambiguous || f.Duplicate || !f.Definite)
+}
+
 func (m ConstantCallBindings) ConstantCallName(name string, count int) (string, bool) {
 	policy := m.Policy
 	engine := "common"
@@ -60,18 +65,7 @@ func (m ConstantCallBindings) ConstantCallName(name string, count int) (string, 
 		engine = m.Engine
 	}
 	resolved, known := policy.Normalize(pkpolicy.NameFunctions, name)
-	if !known {
-		return "", false
-	}
-	if m.Custom[resolved] {
-		return "", false
-	}
-	if f, exists := m.Functions[resolved]; exists && (f.Expression || f.Ambiguous || f.Duplicate || !f.Definite) {
-		return "", false
-	}
-	name = resolved
-	resolved, known = policy.Normalize(pkpolicy.NameFunctions, name)
-	if !known {
+	if !known || m.ShadowsBuiltin(resolved) {
 		return "", false
 	}
 	spec, exists := contracts.BuiltinView(resolved)

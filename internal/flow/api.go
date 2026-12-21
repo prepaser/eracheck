@@ -53,16 +53,6 @@ func AnalyzeProjectWithTiming(
 	return analyzed.result.Public(), nil
 }
 
-func AnalyzeProjectAudit(
-	root string,
-	project model.Project,
-	semanticResult *model.SemanticResult,
-	options model.Config,
-) (flowreport.Result, []flowreport.ERA200AuditRecord, error) {
-	result, audits, err := AnalyzeProjectAuditsWithTiming(root, project, semanticResult, options, nil, AuditSelection{ERA200: true})
-	return result, audits.ERA200, err
-}
-
 func AnalyzeProjectAudits(
 	root string,
 	project model.Project,

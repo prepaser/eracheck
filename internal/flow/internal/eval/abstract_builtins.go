@@ -531,17 +531,7 @@ func abstractColorFromRGB(name string, args []flowvalue.Value) flowvalue.Value {
 	if !validBuiltinMethodCallCount(name, len(args)) {
 		return flowvalue.Unknown()
 	}
-	exactArgs := make([]flowir.Expr, len(args))
-	for i, arg := range args {
-		if !arg.IsConstant() {
-			return flowvalue.Interval(0, 0xffffff)
-		}
-		exactArgs[i] = flowir.IntExpr(arg.Min)
-	}
-	if value, ok := (flowir.CallExpr{Name: name, Args: exactArgs}).Eval(nil); ok {
-		return flowvalue.Constant(value)
-	}
-	return flowvalue.Unknown()
+	return evalAbstractExactNumericBuiltin(name, args, flowvalue.Interval(0, 0xffffff))
 }
 
 func evalAbstractNumericBuiltin(name string, args []flowvalue.Value, bounded flowvalue.Value, hasBound bool) flowvalue.Value {
@@ -555,7 +545,7 @@ func evalAbstractNumericBuiltin(name string, args []flowvalue.Value, bounded flo
 	}
 	switch name {
 	case "SQRT", "CBRT", "LOG", "LOG10", "EXPONENT", "POWER":
-		return evalAbstractExactNumericBuiltin(name, args)
+		return evalAbstractExactNumericBuiltin(name, args, flowvalue.Unknown())
 	case "ABS", "SIGN", "MAX", "MIN", "LIMIT", "RAND":
 		return evalAbstractScalarBuiltin(name, args)
 	default:
@@ -563,20 +553,16 @@ func evalAbstractNumericBuiltin(name string, args []flowvalue.Value, bounded flo
 	}
 }
 
-func evalAbstractExactNumericBuiltin(name string, args []flowvalue.Value) flowvalue.Value {
-	switch name {
-	case "SQRT", "CBRT", "LOG", "LOG10", "EXPONENT", "POWER":
-		exactArgs := make([]flowir.Expr, len(args))
-		for i, arg := range args {
-			if !arg.IsConstant() {
-				return flowvalue.Unknown()
-			}
-			exactArgs[i] = flowir.IntExpr(arg.Min)
+func evalAbstractExactNumericBuiltin(name string, args []flowvalue.Value, unknown flowvalue.Value) flowvalue.Value {
+	exact := make([]int, len(args))
+	for i, arg := range args {
+		if !arg.IsConstant() {
+			return unknown
 		}
-		if value, ok := (flowir.CallExpr{Name: name, Args: exactArgs}).Eval(nil); ok {
-			return flowvalue.Constant(value)
-		}
-		return flowvalue.Unknown()
+		exact[i] = arg.Min
+	}
+	if n, ok := flowir.EvalConstBuiltinCall(name, exact); ok {
+		return flowvalue.Constant(n)
 	}
 	return flowvalue.Unknown()
 }

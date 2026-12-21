@@ -4,13 +4,6 @@ import (
 	model "github.com/prepaser/eracheck/internal/model"
 )
 
-func (o OperandIR) Expr() Expr {
-	if !o.Parsed || o.Arena == nil {
-		return nil
-	}
-	return o.Arena.Expression(o.Expression)
-}
-
 func NewExecutionOperandIRIn(arena *Arena, raw string, policy model.SyntaxPolicy) OperandIR {
 	if arena == nil || arena.Store == nil {
 		return OperandIR{}

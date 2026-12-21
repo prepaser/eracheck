@@ -1,6 +1,9 @@
 package lineage
 
-import "strings"
+import (
+	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
+	"strings"
+)
 
 type NamedVariableReadClaim struct {
 	Source       string
@@ -53,7 +56,7 @@ func namedVariableReadCall(source string, policy NamePolicy, syntax SyntaxPolicy
 	}) {
 		return "", nil, false
 	}
-	return runtimeMutationCall(source)
+	return mutation.Call(source)
 }
 
 func CanonicalNamedVariableTarget(target string, policy NamePolicy) (string, bool) {

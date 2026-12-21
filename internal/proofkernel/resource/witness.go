@@ -119,7 +119,7 @@ func ParseStateCall(input string, policy SyntaxPolicy) (string, []string, Verifi
 	return name, args, kind, true
 }
 
-func resourceVerifierContractForPolicy(name string, kind VerifierContractKind, profile EngineProfile, arguments []string, policy NamePolicy, syntax SyntaxPolicy, authority *source.FunctionAvailability) (Contract, bool) {
+func StateContract(name string, kind VerifierContractKind, profile EngineProfile, arguments []string, policy NamePolicy, syntax SyntaxPolicy, authority *source.FunctionAvailability) (Contract, bool) {
 	canonical, ok := resourceBuiltinName(name, policy, authority)
 	if !ok {
 		return Contract{}, false

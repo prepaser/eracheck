@@ -1554,6 +1554,28 @@
         }
       ],
       "argumentPolicy": "eager-prefix",
+      "graphicsGuards": [
+        {
+          "index": 0,
+          "max": 16777215
+        },
+        {
+          "index": 3,
+          "min": -2147483648,
+          "max": 2147483647
+        },
+        {
+          "index": 4,
+          "min": -2147483648,
+          "max": 2147483647
+        },
+        {
+          "index": 5,
+          "min": -2147483648,
+          "max": 2147483647,
+          "nonzero": true
+        }
+      ],
       "result": {
         "kind": "bounded",
         "max": 1,
@@ -6745,6 +6767,17 @@
         }
       ],
       "argumentPolicy": "eager-prefix",
+      "graphicsGuards": [
+        {
+          "index": 0,
+          "max": 2147483647
+        },
+        {
+          "index": 1,
+          "max": 4294967295
+        }
+      ],
+      "bufferFrom": 2,
       "countedTypes": true,
       "result": {
         "kind": "bounded",

@@ -74,17 +74,6 @@ func AuditRootForTarget(target string) (string, error) {
 	return actual, nil
 }
 
-// CanonicalAuditPath returns a scope-relative path. A file target is treated
-// as its containing directory, and paths that escape the physical scope are
-// rejected instead of being guessed.
-func CanonicalAuditPath(root, path string) (string, error) {
-	scope, err := NewAuditScope(root)
-	if err != nil {
-		return "", err
-	}
-	return scope.CanonicalAuditPath(path)
-}
-
 func (s AuditScope) CanonicalAuditPath(path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		return "", fmt.Errorf("empty audit source path")

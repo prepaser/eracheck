@@ -212,7 +212,6 @@ func verifierCommandContractAnyRuntime(name string, arity int) (Contract, bool) 
 }
 
 func Compile(certificate CFGCertificate) *CompiledCFG { return engine.Compile(certificate) }
-func Reachable(certificate CFGCertificate) []bool     { return engine.Reachable(certificate) }
 func VerifyResourceState(witness ResourceStateWitness) bool {
 	return resource.VerifyResourceState(witness)
 }

@@ -536,13 +536,24 @@ func (c *summaryVerificationContext) certify(functions []SummaryFunction) map[st
 	return verified
 }
 
+// A guarded call that never returns can reach the caller only through
+// the skipped path. The summary has no proof of that path's feasibility.
+func (c *summaryVerificationContext) unresolvedGuardedExit(name string) bool {
+	for _, target := range c.programs[name].guardedTargets {
+		if !c.states[target].mayReturn {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *summaryVerificationContext) certifyFunction(function SummaryFunction) SummaryVerification {
 	name := c.functionKey(function.Name)
 	state := c.states[name]
 	revision := c.sourceRevision(function)
 	policyBound := function.CFG.NamePolicy.Revision() == function.NamePolicy.Revision()
 	sourceBound := policyBound && c.signatureFor(function)
-	callsBound := c.callClaims[name]
+	callsBound := c.callClaims[name] && !(state.mayReturn && c.unresolvedGuardedExit(name))
 	semanticBound := sourceBound && callsBound && !c.programs[name].unsupported
 	fields := certifiedSummaryFields(function, state, sourceBound, callsBound, semanticBound, c.expressions)
 	var inferredReturn value2.Value

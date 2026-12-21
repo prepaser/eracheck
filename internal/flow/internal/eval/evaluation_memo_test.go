@@ -74,7 +74,7 @@ func TestLoadTimeDivisionPreflight(t *testing.T) {
 
 func TestDivisionPreflightRetainsMalformedExpressions(t *testing.T) {
 	arena := flowir.NewExprArena()
-	one := arena.Intern(flowir.IntExpr(1))
+	one := arena.Add(model.ExprNode{Kind: model.ExprInteger, Data: 1})
 	incomplete := arena.Add(model.ExprNode{Kind: model.ExprBinary, Data: uint64(arena.InternSymbol("+")), Left: one})
 	if !expressionMayContainDivision(arena, incomplete) {
 		t.Fatal("incomplete expression bypassed the proof")

@@ -5,8 +5,6 @@ import (
 
 	contracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
 
-	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
-
 	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
@@ -141,75 +139,4 @@ func summaryArithmeticFaultPossible(expression summaryExprRef) bool {
 		}
 	}
 	return false
-}
-
-func summaryEvaluatedCallArgumentCount(
-	expression summaryExprRef,
-	node summaryExprNode,
-	parameters []string,
-	refs []bool,
-	states map[string]summaryState,
-	profile value2.EngineProfile,
-) int {
-	if node.kind == sourceArray {
-		return int(node.count)
-	}
-	name, ok := expression.arena.policy.Normalize(policy2.NameFunctions, expression.symbol())
-	if !ok || name == "" {
-		if expression.arena.policy.Configured {
-			return 0
-		}
-		name = key(expression.symbol())
-	}
-	if _, user := states[name]; user {
-		return int(node.count)
-	}
-	contract, ok := verifierContractForCall(name, contracts.VerifierMethodKind, profile, int(node.count))
-	if !ok {
-		return 0
-	}
-	count := int(node.count)
-	switch contract.ArgumentPolicy {
-	case "eager":
-	case "eager-prefix":
-		if name != "GCLEAR" && name != "CBGSETBUTTONSPRITE" {
-			return int(node.count)
-		}
-		count = 1
-		if node.count > 0 {
-			first := evalSummaryResult(expression.arg(0), parameters, nil, refs, states, profile)
-			if first.state == compactConstantKnown && first.value.Constant() {
-				switch name {
-				case "GCLEAR":
-					if first.value.Min >= 0 && first.value.Max <= 1<<31-1 {
-						count = 2
-					}
-				case "CBGSETBUTTONSPRITE":
-					if first.value.Min >= 0 && first.value.Max <= 0xffffff {
-						count = 6
-					}
-				}
-			} else if first.state != compactConstantKnown {
-				count = int(node.count)
-			}
-		}
-	default:
-		return 0
-	}
-	return min(count, int(node.count))
-}
-
-func summaryCallArgumentDiscoveryCount(
-	expression summaryExprRef,
-	node summaryExprNode,
-	parameters []string,
-	refs []bool,
-	states map[string]summaryState,
-	profile value2.EngineProfile,
-) int {
-	count := summaryEvaluatedCallArgumentCount(expression, node, parameters, refs, states, profile)
-	if count == 0 && node.count > 0 {
-		return int(node.count)
-	}
-	return count
 }

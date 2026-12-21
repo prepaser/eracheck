@@ -4,7 +4,6 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
 )
 
@@ -523,16 +522,6 @@ func (i *Index) rebuildVariables() {
 		}
 		i.localIndex[key][i.policy.Variable(value.Name)] = n
 	}
-}
-
-// SystemLocal returns a modeled local variable when the source has no declaration.
-func SystemLocal(policy Policy, name, owner string) (model.VariableSymbol, bool) {
-	base := policy.Variable(name)
-	declaration, storage, known := contracts.SystemVariableDeclaration(base)
-	if !known || storage != contracts.VariableLocal {
-		return model.VariableSymbol{}, false
-	}
-	return model.VariableSymbol{Name: base, Function: owner, Scope: model.VariableLocal, Dimensions: declaration.Dimensions, String: declaration.String, TypeKnown: true, Private: true, UnknownArray: true, Count: 1}, true
 }
 
 func (i *Index) SetParameter(function, parameter int, value model.FunctionParameter) {

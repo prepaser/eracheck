@@ -557,8 +557,3 @@ func impossibleBuiltinStringComparisonStateID(
 	}
 	return flowvalue.Unknown(), false
 }
-
-func booleanConstraintValue(x flowir.BinaryExpr, values flowvalue.Env) flowvalue.Value {
-	arena, id := flowir.CompactExpression(x)
-	return booleanConstraintValueID(arena, id, values)
-}

@@ -12,6 +12,48 @@ func BuiltinActivationGuarded(name string) bool {
 	return false
 }
 
+type GraphicsGuard struct {
+	Index    int
+	Min, Max int64
+	Nonzero  bool
+}
+
+var guardsCBGSETBUTTONSPRITE = [...]GraphicsGuard{
+	{Index: 0, Min: 0, Max: 16777215, Nonzero: false},
+	{Index: 3, Min: -2147483648, Max: 2147483647, Nonzero: false},
+	{Index: 4, Min: -2147483648, Max: 2147483647, Nonzero: false},
+	{Index: 5, Min: -2147483648, Max: 2147483647, Nonzero: true},
+}
+var guardsGCLEAR = [...]GraphicsGuard{
+	{Index: 0, Min: 0, Max: 2147483647, Nonzero: false},
+	{Index: 1, Min: 0, Max: 4294967295, Nonzero: false},
+}
+
+func HasGraphicsGuards(name string) bool {
+	switch name {
+	case "CBGSETBUTTONSPRITE":
+		return true
+	case "GCLEAR":
+		return true
+	}
+	return false
+}
+
+// GraphicsGuards returns read-only operand checks in evaluation order.
+func GraphicsGuards(name string, count int, em bool) ([]GraphicsGuard, int) {
+	switch name {
+	case "CBGSETBUTTONSPRITE":
+		if count >= 6 && count <= 7 {
+			return guardsCBGSETBUTTONSPRITE[:], 0
+		}
+	case "GCLEAR":
+		if count == 2 || count == 6 && em {
+			return guardsGCLEAR[:], 2
+		}
+	}
+	return nil, 0
+}
+
 type Operation uint8
 
 const (

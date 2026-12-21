@@ -134,10 +134,6 @@ func parseExistVarDeclaration(source string) (string, int, bool, bool) {
 	return name, existVarMask(command == "#DIMS" && !sourceSharpAmbiguous(source), constant, uint8(len(parts)-1)), global, true
 }
 
-func ParseExistVarDeclaration(source string) (string, int, bool, bool) {
-	return parseExistVarDeclaration(source)
-}
-
 func key(value string) string { return strings.ToUpper(strings.TrimSpace(value)) }
 
 func sourceDeclarationEqual(source string) int {

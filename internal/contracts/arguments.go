@@ -185,14 +185,6 @@ func CheckFunctionParametersWithConstantNames(at model.Location, parameters []mo
 	})
 }
 
-func CheckFunctionParametersWithConstantLookup(at model.Location, parameters []model.FunctionParameter, isConstant func(string) bool) []model.DiagnosticCandidate {
-	return checkFunctionParameters(at, parameters, isConstant, nil)
-}
-
-func CheckFunctionParametersWithConstantLookupAndBuiltin(at model.Location, parameters []model.FunctionParameter, isConstant func(string) bool, builtin func(string) bool) []model.DiagnosticCandidate {
-	return checkFunctionParameters(at, parameters, isConstant, builtin)
-}
-
 func checkFunctionParameters(at model.Location, parameters []model.FunctionParameter, isConstant func(string) bool, builtin ...func(string) bool) []model.DiagnosticCandidate {
 	var allowed func(string) bool
 	if len(builtin) > 0 {

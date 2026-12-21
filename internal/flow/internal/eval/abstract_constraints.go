@@ -245,11 +245,6 @@ func constraintNeedsParentID(arena *flowir.Arena, id model.ExprID) bool {
 	return false
 }
 
-func abstractConstraintComplexity(x flowir.Expr, limit int) int {
-	arena, id := flowir.CompactExpression(x)
-	return abstractConstraintComplexityID(arena, id, limit)
-}
-
 type OverlayStateReader struct {
 	Parent flowstate.Reader           `json:"-"`
 	Values map[string]flowvalue.Value `json:"-"`

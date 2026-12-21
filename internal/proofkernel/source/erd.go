@@ -371,10 +371,6 @@ func parseERDSource(source string, metadata ...ERDTableWitness) (map[int]string,
 	return rows, len(rows) > 0
 }
 
-func ParseERDSource(source string, metadata ...ERDTableWitness) (map[int]string, bool) {
-	return parseERDSource(source, metadata...)
-}
-
 func parseERDDeclaration(source string) (string, []int, bool, bool, bool, bool) {
 	line := strings.TrimSpace(erdStripComment(strings.TrimSpace(source)))
 	fields := strings.Fields(line)

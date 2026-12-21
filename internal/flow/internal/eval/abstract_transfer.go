@@ -941,14 +941,6 @@ func abstractRangeFactUpdate(
 	}, true
 }
 
-func divisionRisk(x flowir.Expr, values flowvalue.Env) (bool, bool) {
-	arena, id := flowir.CompactExpression(x)
-	if id == 0 {
-		return false, false
-	}
-	return DivisionRiskID(arena, id, values)
-}
-
 func LoadTimeReductionZeroDivision(arena *flowir.Arena, id model.ExprID, state flowstate.Reader) bool {
 	if arena == nil || !arena.Contains(id) {
 		return false

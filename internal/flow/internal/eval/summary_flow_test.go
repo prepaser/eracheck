@@ -30,7 +30,7 @@ func TestAbstractBooleanConstraintsDetectTautologyAndContradiction(t *testing.T)
 		if !ok {
 			t.Fatal(source)
 		}
-		value := evalAbstract(arena.Expand(id), abstractEnv{})
+		value := EvalAbstractID(&arena, id, abstractEnv{})
 		if !value.IsConstant() || value.Min != expected {
 			t.Fatalf("%s: got %+v, want %d", source, value, expected)
 		}
@@ -46,15 +46,11 @@ func TestAbstractBooleanConstraintComplexityLimit(t *testing.T) {
 	if !ok {
 		t.Fatal("parse")
 	}
-	expression := arena.Expand(id)
-	if abstractConstraintComplexity(expression, 16) <= 16 {
+
+	if abstractConstraintComplexityID(&arena, id, 16) <= 16 {
 		t.Fatal("complexity limit not reached")
 	}
-	binary, ok := expression.(flowir.BinaryExpr)
-	if !ok {
-		t.Fatalf("expression = %#v, want binary", expression)
-	}
-	if value := booleanConstraintValue(binary, nil); value.Tracked() {
+	if value := booleanConstraintValueID(&arena, id, nil); value.Tracked() {
 		t.Fatalf("%+v", value)
 	}
 }

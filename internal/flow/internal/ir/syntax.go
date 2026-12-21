@@ -98,15 +98,6 @@ func IsStaticCall(cmd string) bool {
 	return contracts.ExecutionFor(cmd).Call == contracts.CallStatic
 }
 
-func FirstTargetSource(source string) string {
-	cursor := NewSyntaxCursor(source)
-	first, ok := cursor.Next()
-	if !ok || first.Kind != model.TokenWord {
-		return ""
-	}
-	return first.Text
-}
-
 type expressionCall struct {
 	Target string   `json:"-"`
 	Args   []string `json:"-"`

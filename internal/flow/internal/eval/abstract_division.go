@@ -279,10 +279,6 @@ func divisionRiskXMLCallPrefix(name string, count int, present bool) int {
 	return min(prefix, count)
 }
 
-func divisionRiskResourceCallEvaluatesAll(arena *flowir.Arena, args []model.ExprID, name string, state Context) bool {
-	return divisionRiskResourceArgumentCount(arena, args, name, state) == len(args)
-}
-
 func divisionRiskResourceArgumentCount(arena *flowir.Arena, args []model.ExprID, name string, state Context) int {
 	if len(args) == 0 || !DivisionRiskResourcePresent(arena, args[0], name, state) {
 		return 0
@@ -307,7 +303,7 @@ func divisionRiskResourceArgumentCount(arena *flowir.Arena, args []model.ExprID,
 			}
 		}
 		return 0
-	case "GCREATE", "GSETCOLOR", "GFILLRECTANGLE", "GCLEAR", "CBGSETG":
+	case "GCREATE", "GSETCOLOR", "GFILLRECTANGLE", "CBGSETG":
 		return divisionRiskGraphicsArgumentCount(arena, args, name, state)
 	case "GSAVE", "GSETFONT":
 		return len(args)
@@ -365,7 +361,7 @@ func DivisionRiskEagerArgumentCount(
 	if len(args) == 0 {
 		return count
 	}
-	if name == "ALLSAMES" || name == "ENCODETOUNI" {
+	if name == "ALLSAMES" || name == "ENCODETOUNI" || contracts.HasGraphicsGuards(name) {
 		operands := make([]flowir.OperandIR, len(args))
 		for index, id := range args {
 			operands[index] = flowir.OperandIR{Arena: arena, Expression: id, Parsed: true}
@@ -380,23 +376,11 @@ func DivisionRiskEagerArgumentCount(
 	if resourceCount := divisionRiskResourceArgumentCount(arena, args, name, state); resourceCount > 0 {
 		return min(resourceCount, len(args))
 	}
-	if divisionRiskResourceCallEvaluatesAll(arena, args, name, state) {
-		return len(args)
-	}
 	if name == "SPRITEANIMEADDFRAME" && len(args) > 1 && DivisionRiskResourcePresent(arena, args[0], name, state) && DivisionRiskResourcePresent(arena, args[1], "GSETCOLOR", state) {
 		return divisionRiskGraphicsArgumentCount(arena, args, name, state)
 	}
 	if divisionRiskXMLCall(name) {
 		return divisionRiskXMLCallPrefix(name, len(args), DivisionRiskResourcePresent(arena, args[0], name, state))
-	}
-	first := EvalAbstractStateID(arena, args[0], state)
-	switch name {
-	case "GCLEAR":
-		if first.Known() && first.Min >= 0 && int64(first.Max) <= math.MaxInt32 {
-			return 2
-		}
-	case "CBGSETBUTTONSPRITE":
-		return divisionRiskGraphicsArgumentCount(arena, args, name, state)
 	}
 	return count
 }
@@ -470,14 +454,6 @@ func divisionRiskMutableOperand(arena *flowir.Arena, id model.ExprID) bool {
 func divisionRiskShortCircuit(left flowvalue.Value, op string) bool {
 	_, skip := contracts.BinaryFor(op).ShortCircuit(flowvalue.AbstractTruth(left))
 	return skip
-}
-
-func evalAbstract(x flowir.Expr, values map[string]flowvalue.Value) flowvalue.Value {
-	arena, id := flowir.CompactExpression(x)
-	if id == 0 {
-		return flowvalue.Unknown()
-	}
-	return EvalAbstractID(arena, id, values)
 }
 
 func EvalAbstractID(arena *flowir.Arena, id model.ExprID, values flowvalue.Env) flowvalue.Value {

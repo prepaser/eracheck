@@ -267,9 +267,8 @@ func summaryExpressionMutatesAliasableStorage(expression summaryExprRef, context
 				}
 			}
 		}
-		for index := range summaryCallArgumentDiscoveryCount(
-			expression, node, nil, nil, context.states, context.function.Profile,
-		) {
+		_, possible := summaryCallArgumentLimits(expression, node, context.states, context.function.Profile)
+		for index := range possible {
 			if summaryExpressionMutatesAliasableStorage(expression.arg(index), context) {
 				return true
 			}

@@ -2,14 +2,6 @@ package execution
 
 import "github.com/prepaser/eracheck/internal/proofkernel/expr"
 
-// A failed proof search leaves completion unknown. It cannot establish normal execution.
-func Check(phase Phase, failed bool) Outcome {
-	if failed {
-		return Failure(phase, 0)
-	}
-	return Outcome{Phase: phase}
-}
-
 func FromNumeric(result expr.OrderedOutcome) Outcome {
 	reached := 0
 	if result.Completion == expr.CompletionFailed {

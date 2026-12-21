@@ -104,7 +104,10 @@ func TestSequentialDiagnosticSnapshotsAreIndependent(t *testing.T) {
 
 func TestSequentialDiagnosticRejectsSharedExpressionNodes(t *testing.T) {
 	arena := flowir.NewExprArena()
-	increment := arena.Intern(flowir.UnaryExpr{Op: "++", X: flowir.NameExpr("USER_X")})
+	increment, ok := flowir.ParseExprInto(arena, "++USER_X")
+	if !ok {
+		t.Fatal("parse")
+	}
 	root := arena.Add(model.ExprNode{Kind: model.ExprBinary, Data: uint64(arena.InternSymbol("+")), Left: increment, Right: increment})
 	state := cloneSequentialDiagnosticState(floweval.MapStateView{Values: flowvalue.Env{"USER_X": flowvalue.Constant(0)}})
 	var memo *floweval.AbstractEvaluationMemo
@@ -123,7 +126,7 @@ func TestSequentialDiagnosticRejectsSharedExpressionNodes(t *testing.T) {
 
 func TestSequentialExpressionTreeRejectsMissingOperands(t *testing.T) {
 	arena := flowir.NewExprArena()
-	one := arena.Intern(flowir.IntExpr(1))
+	one := arena.Add(model.ExprNode{Kind: model.ExprInteger, Data: 1})
 	for _, node := range []model.ExprNode{
 		{Kind: model.ExprUnary},
 		{Kind: model.ExprBinary, Left: one},
@@ -135,7 +138,11 @@ func TestSequentialExpressionTreeRejectsMissingOperands(t *testing.T) {
 			t.Fatalf("incomplete expression accepted: %+v", node)
 		}
 	}
-	call := arena.AddList(model.ExprCall, "XML_GET", []flowir.Expr{flowir.StringExpr("<r/>"), flowir.StringExpr("/r"), nil, flowir.IntExpr(1)})
+	literal := func(s string) model.ExprID {
+		return arena.Add(model.ExprNode{Kind: model.ExprString, Data: uint64(arena.InternSymbol(s))})
+	}
+	start, n := arena.Store.AddArgs([]model.ExprID{literal("<r/>"), literal("/r"), 0, one})
+	call := arena.Add(model.ExprNode{Kind: model.ExprCall, Data: uint64(arena.InternSymbol("XML_GET")), Left: model.ExprID(start), Count: uint16(n)})
 	if !sequentialExpressionTree(arena, call) {
 		t.Fatal("omitted call argument rejected")
 	}

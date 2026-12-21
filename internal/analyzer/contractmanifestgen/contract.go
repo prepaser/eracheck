@@ -14,6 +14,13 @@ type normalizedManifest struct {
 	Entries       []normalizedContract `json:"entries"`
 }
 
+type graphicsGuard struct {
+	Index   int   `json:"index"`
+	Min     int64 `json:"min,omitempty"`
+	Max     int64 `json:"max"`
+	Nonzero bool  `json:"nonzero,omitempty"`
+}
+
 type normalizedContract struct {
 	Name               string                   `json:"name"`
 	Kind               string                   `json:"kind"`
@@ -45,6 +52,8 @@ type normalizedContract struct {
 	Input              *runtimeAvailability     `json:"input,omitempty"`
 	Overloads          []normalizedOverload     `json:"overloads"`
 	ArgumentPolicy     string                   `json:"argumentPolicy"`
+	GraphicsGuards     []graphicsGuard          `json:"graphicsGuards,omitempty"`
+	BufferFrom         int                      `json:"bufferFrom,omitempty"`
 	ActivationGuarded  bool                     `json:"activationGuarded,omitempty"`
 	CountedTypes       bool                     `json:"countedTypes,omitempty"`
 	MutationTargets    []int                    `json:"mutationTargets,omitempty"`

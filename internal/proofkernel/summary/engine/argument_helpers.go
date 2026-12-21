@@ -1,87 +1,87 @@
 package engine
 
 import (
-	contracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
-	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
-
-	"math"
-
-	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
+	"github.com/prepaser/eracheck/internal/proofkernel/expr"
+	"github.com/prepaser/eracheck/internal/proofkernel/policy"
+	"github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
-type ArgumentEvaluation uint8
+const ArgumentMustEvaluate = expr.ArgumentMustEvaluate
 
-const (
-	ArgumentSkipped ArgumentEvaluation = iota
-	ArgumentMayEvaluate
-	ArgumentMustEvaluate
-)
-
-type ArgumentEvaluationContext struct {
-	Eager   int
-	ValueAt func(int) (value2.Value, bool)
+func summaryArgumentContext(expression summaryExprRef, parameters []string, refs []bool, states map[string]summaryState, profile value.EngineProfile) expr.ArgumentEvaluationContext {
+	return expr.ArgumentEvaluationContext{Profile: profile, ValueAt: func(index int) (value.Value, bool) {
+		result := evalSummaryResult(expression.arg(index), parameters, nil, refs, states, profile)
+		return result.value, result.state == compactConstantKnown
+	}}
 }
 
-func BuiltinArgumentEvaluation(name string, index, count int, context ArgumentEvaluationContext) ArgumentEvaluation {
-	if index < 0 || index >= count {
-		return ArgumentSkipped
-	}
-	if contracts.BuiltinActivationGuarded(name) {
-		return ArgumentMayEvaluate
-	}
-	if name == "REGEXPMATCH" && count == 4 && index == 3 {
-		return ArgumentSkipped
-	}
-	if name == "REPLACE" && count == 4 && index == 2 && context.ValueAt != nil {
-		value, known := context.ValueAt(3)
-		if known && value.Kind == value2.IntegerValue && value.Constant() && value.Min == 1 {
-			return ArgumentSkipped
-		}
-	}
-	if name == "GCLEAR" && count >= 2 && index == 1 && context.ValueAt != nil {
-		value, known := context.ValueAt(0)
-		if known && value.Kind == value2.IntegerValue && value.Known() && value.Min >= 0 && value.Max <= math.MaxInt32 {
-			return ArgumentMustEvaluate
-		}
-	}
-	if name == "CBGSETBUTTONSPRITE" && count >= 6 && index > 0 && index < 6 && context.ValueAt != nil {
-		value, known := context.ValueAt(0)
-		if known && value.Kind == value2.IntegerValue && value.Known() && value.Min >= 0 && value.Max <= 0xffffff {
-			return ArgumentMustEvaluate
-		}
-	}
-	if context.Eager > 0 && index < context.Eager {
-		return ArgumentMustEvaluate
-	}
-	return ArgumentMayEvaluate
-}
-
-func summaryArgumentEvaluation(expression summaryExprRef, node summaryExprNode, index int, parameters []string, refs []bool, states map[string]summaryState, profile value2.EngineProfile) ArgumentEvaluation {
+func summaryArgumentEvaluation(expression summaryExprRef, node summaryExprNode, index int, parameters []string, refs []bool, states map[string]summaryState, profile value.EngineProfile) expr.ArgumentEvaluation {
 	if node.kind == sourceArray {
 		return ArgumentMustEvaluate
 	}
-	name, known := expression.arena.policy.Normalize(policy2.NameFunctions, expression.symbol())
+	name, known := expression.arena.policy.Normalize(policy.NameFunctions, expression.symbol())
 	if !known {
-		return ArgumentMayEvaluate
+		return expr.ArgumentMayEvaluate
 	}
 	if _, user := states[name]; user {
 		return ArgumentMustEvaluate
 	}
+	if expression.arena.shadowed[name] {
+		return expr.ArgumentMayEvaluate
+	}
 	contract, known := verifierContractForCall(name, contracts.VerifierMethodKind, profile, int(node.count))
 	if !known {
-		return ArgumentMayEvaluate
+		return expr.ArgumentMayEvaluate
 	}
 	switch contract.ArgumentPolicy {
 	case "eager":
 		return ArgumentMustEvaluate
 	case "eager-prefix":
-		context := ArgumentEvaluationContext{Eager: 1}
-		context.ValueAt = func(index int) (value2.Value, bool) {
-			result := evalSummaryResult(expression.arg(index), parameters, nil, refs, states, profile)
-			return result.value, result.state == compactConstantKnown
+		if contracts.BuiltinActivationGuarded(name) {
+			return expr.ArgumentMayEvaluate
 		}
-		return BuiltinArgumentEvaluation(name, index, int(node.count), context)
+		if contracts.HasGraphicsGuards(name) {
+			return expr.BuiltinArgumentEvaluation(name, index, int(node.count), summaryArgumentContext(expression, parameters, refs, states, profile))
+		}
+		if name == "REGEXPMATCH" && node.count == 4 && index == 3 {
+			return expr.ArgumentSkipped
+		}
+		if name == "REPLACE" && node.count == 4 && index == 2 {
+			r := evalSummaryResult(expression.arg(3), parameters, nil, refs, states, profile)
+			if r.state == compactConstantKnown && r.value == Constant(1) {
+				return expr.ArgumentSkipped
+			}
+		}
+		if index == 0 {
+			return ArgumentMustEvaluate
+		}
+		return expr.ArgumentMayEvaluate
 	default:
-		return ArgumentSkipped
+		return expr.ArgumentSkipped
 	}
+}
+
+func summaryCallArgumentLimits(
+	expression summaryExprRef,
+	node summaryExprNode,
+	states map[string]summaryState,
+	profile value.EngineProfile,
+) (int, int) {
+	count := int(node.count)
+	if node.kind != sourceCall || count < 2 {
+		return count, count
+	}
+	name, ok := expression.arena.policy.Normalize(policy.NameFunctions, expression.symbol())
+	if !ok || expression.arena.shadowed[name] {
+		return count, count
+	}
+	if _, user := states[name]; user {
+		return count, count
+	}
+	required, possible, guarded := expr.GraphicsArgumentCounts(name, count, summaryArgumentContext(expression, nil, nil, states, profile))
+	if !guarded {
+		return count, count
+	}
+	return required, possible
 }

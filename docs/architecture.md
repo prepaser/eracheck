@@ -176,6 +176,8 @@ Proof outcome JSONL records bind the selected engine and encoding through the re
 
 ### Calls, effects and post-state
 
+Graphics methods can stop evaluating arguments after a range check. Flow and the verifier read the same generated bounds and supply their own evidence for each operand. Discovery includes possible calls and mutations. A non-returning call stops its caller only when it must execute. In the six-argument EM form of `GCLEAR`, the buffer must exist before the four rectangle operands are read. Both forms evaluate the color after a valid buffer ID, even for an absent buffer.
+
 An activation guard allows the runtime to skip an operand. For `GETKEY` and `GETKEYTRIGGERED`, a possible write invalidates dependent facts even when no argument is guaranteed to execute. A fault inside the operand alone cannot prove that the invocation fails. Construction checks remain independent.
 
 The kernel independently discovers calls, assignments, mutation targets, returns and implicit returns from the function source. Analyzer call/effect claims are comparison inputs, not authority. Unknown calls, aliases, dynamic resource keys, partial writes, unsupported built-ins and conflicted contracts widen the affected category and never fabricate a post-state. Independently certified post-state is applied only after pre-call dependencies are checked and overlapping effects are invalidated.

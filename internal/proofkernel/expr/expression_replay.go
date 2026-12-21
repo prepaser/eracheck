@@ -65,6 +65,9 @@ func evaluatedCallArguments(c ExprCertificate, node ExprNode, args []uint32) []u
 		"XML_REMOVEATTRIBUTE", "XML_REMOVEATTRIBUTE_BYNAME", "XML_ADDATTRIBUTE", "XML_ADDATTRIBUTE_BYNAME":
 		return expressionConditionalArguments(c, node, args, false)
 	}
+	if node.Symbol == "GCLEAR" || node.Symbol == "CBGSETBUTTONSPRITE" {
+		return expressionConditionalArguments(c, node, args, false)
+	}
 	if known, present := resourceCallState(c, node, args); known {
 		switch node.Symbol {
 		case "XML_SET", "XML_SET_BYNAME":
@@ -136,22 +139,8 @@ func evaluatedCallArguments(c ExprCertificate, node ExprNode, args []uint32) []u
 	if contract, ok := expressionCallContract(c, node); ok && contract.ArgumentPolicy == "eager-prefix" {
 		count = 1
 	}
-	switch node.Symbol {
-	case "MAP_GETKEYS":
+	if node.Symbol == "MAP_GETKEYS" {
 		count = 1
-	case "GCLEAR":
-		count = 1
-		first, ok := verifyRoot(c, args[0])
-		if ok && first.Known() && first.Min >= 0 && int64(first.Max) <= math.MaxInt32 {
-			count = 2
-		}
-	case "CBGSETBUTTONSPRITE":
-		count = GraphicsArgumentPrefix(node.Symbol, len(args), func(index int) (Value, bool) {
-			if index < 0 || index >= len(args) {
-				return Unknown(), false
-			}
-			return verifyRoot(c, args[index])
-		})
 	}
 	return orderedCallArguments(node.Symbol, args[:min(count, len(args))])
 }

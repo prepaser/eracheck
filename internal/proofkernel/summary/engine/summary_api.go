@@ -131,13 +131,6 @@ type CharacterCountPost struct {
 	value value2.Value
 }
 
-func NewCharacterCountPost(value value2.Value) CharacterCountPost {
-	if !value.Constant() || value.Min < 0 {
-		return CharacterCountPost{}
-	}
-	return CharacterCountPost{value: value}
-}
-
 func (p CharacterCountPost) Value() (value2.Value, bool) {
 	return p.value, p.value.Constant() && p.value.Min >= 0
 }

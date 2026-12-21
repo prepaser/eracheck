@@ -181,7 +181,7 @@ func TestLegacyConstantEvaluatorCompatibility(t *testing.T) {
 		if !ok {
 			t.Fatalf("parse %q", source)
 		}
-		got, ok := arena.Expand(id).Eval(map[string]int{"X": 3})
+		got, ok := flowir.EvalConstID(&arena, id, map[string]int{"X": 3})
 		if !ok || got != want {
 			t.Errorf("%s = %d, %v; want %d", source, got, ok, want)
 		}
@@ -191,7 +191,7 @@ func TestLegacyConstantEvaluatorCompatibility(t *testing.T) {
 		if !ok {
 			t.Fatalf("parse %q", source)
 		}
-		if got, ok := arena.Expand(id).Eval(nil); ok {
+		if got, ok := flowir.EvalConstID(&arena, id, nil); ok {
 			t.Errorf("%s = %d, want unknown", source, got)
 		}
 	}

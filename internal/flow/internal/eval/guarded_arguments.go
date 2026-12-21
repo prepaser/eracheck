@@ -55,7 +55,7 @@ func DeferredColumnNamesSelectorTarget(ir flowir.Statement, state flowstate.Read
 }
 
 func GuardedArgumentPlan(name string) bool {
-	if contracts.BuiltinActivationGuarded(name) {
+	if contracts.BuiltinActivationGuarded(name) || contracts.HasGraphicsGuards(name) {
 		return true
 	}
 	switch name {
@@ -144,7 +144,7 @@ func evaluateMutableGuardedOperands(name string, operands []flowir.OperandIR, st
 	values := make([]evaluatedExpressionValue, 0, len(operands))
 	for _, index := range guardedArgumentOrder(name, len(operands), state) {
 		argument := operands[index]
-		switch invocationArgumentEvaluationAt(name, index, operands, state, call) {
+		switch evaluateInvocationArgument(name, index, operands, state, call, values) {
 		case pkexpr.ArgumentMustEvaluate:
 			value := flowvalue.Unknown()
 			if index == 0 && guardedArraySearch(name) {

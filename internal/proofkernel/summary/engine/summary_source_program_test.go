@@ -125,9 +125,9 @@ func compareSummarySourceProgramForTest(
 		source := compileSummarySourceOperation(function.CFG.Nodes[at], expressions)
 		typed := source.summaryOperationForTest()
 		typedEffects, typedUnknown, typedWrites := summaryOperationEffects(typed)
-		calls, unknownCall := summaryOperationCalls(
-			typed, source.expressionOperandsForTest(), states, globals, locals,
-		)
+		visitor := summaryCallVisitor{states: states, globals: globals, locals: locals, profile: value2.EngineCommon}
+		visitor.operation(typed, source.expressionOperandsForTest())
+		calls, unknownCall := visitor.calls, visitor.unknown
 		if unknownCall {
 			typedUnknown |= summaryUnknownEffects
 			typedWrites |= summaryUnknownAllWrites

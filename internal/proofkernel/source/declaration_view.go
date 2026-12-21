@@ -129,14 +129,6 @@ func FileHeaderDigest(lines []Line, names policy.NamePolicy) string {
 	return digest
 }
 
-func HeaderDefinition(line Line, index int, names policy.NamePolicy) (Header, bool) {
-	definition, ok := sourceHeaderDefinition(line, index, names)
-	if !ok {
-		return Header{}, false
-	}
-	return Header{Index: index, ID: definition.id, Line: line.Line, EndLine: line.EndLine, Text: definition.text, Name: definition.name, Possible: append([]string(nil), definition.possible...), Ambiguous: definition.ambiguous}, true
-}
-
 // FileView reads one catalog file without exposing its retained line storage.
 type FileView struct {
 	catalog  *DeclarationCatalog

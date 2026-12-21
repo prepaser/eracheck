@@ -18,7 +18,7 @@ func parseLegacyExpr(source string) (Expr, bool) {
 }
 
 func legacyComparableExpression(source string) bool {
-	if len(source) > 4096 {
+	if len(source) > 4096 || model.HasAdjacentUnaryOperators(source, model.DefaultSyntaxPolicy()) {
 		return false
 	}
 	cursor := model.NewExpressionTokenCursor(source)

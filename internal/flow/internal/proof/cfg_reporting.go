@@ -49,11 +49,6 @@ type gateDisabledCandidate struct {
 	target                string
 }
 
-type parameterizedGateDisabledCandidate struct {
-	condition, start, end int
-	target                string
-}
-
 type parameterizedGateConditionCandidate struct {
 	condition int
 	target    string
@@ -90,9 +85,9 @@ type parameterizedGateReports struct {
 }
 
 type parameterizedGatePreflight struct {
-	outer            []parameterizedGateDisabledCandidate
+	outer            []gateDisabledCandidate
 	direct           []parameterizedGateConditionCandidate
-	nestedRegions    []parameterizedGateDisabledCandidate
+	nestedRegions    []gateDisabledCandidate
 	nestedConditions []parameterizedGateConditionCandidate
 }
 
@@ -246,7 +241,7 @@ func collectParameterizedGatePreflight(nodes []flowcfg.Node, reachable []bool, g
 
 func (p *parameterizedGatePreflight) Add(nodes []flowcfg.Node, condition, start, end int, target string, reachable bool) {
 	if start < end {
-		candidate := parameterizedGateDisabledCandidate{condition: condition, start: start, end: end, target: target}
+		candidate := gateDisabledCandidate{condition: condition, start: start, end: end, target: target}
 		p.nestedRegions = append(p.nestedRegions, candidate)
 		if reachable {
 			p.outer = append(p.outer, candidate)
@@ -556,27 +551,7 @@ func verifyGateDisabledRegions(kernelProof graph.CFGCertificate, gates map[strin
 	return verified, suppressed
 }
 
-func parameterizedGateDisabledConditions(candidates []parameterizedGateDisabledCandidate, region unreachableRegion) ([]int, string) {
-	covered := make(map[int]bool, len(region.indexes))
-	var conditions []int
-	target := ""
-	for _, candidate := range candidates {
-		if target != "" && candidate.target != target {
-			continue
-		}
-		if !coverUnreachableRegion(region, covered, candidate.start, candidate.end) {
-			continue
-		}
-		target = candidate.target
-		conditions = append(conditions, candidate.condition)
-	}
-	if len(covered) != len(region.indexes) {
-		return nil, ""
-	}
-	return conditions, target
-}
-
-func verifyParameterizedGateDisabledRegions(kernelProof graph.CFGCertificate, gates map[string]gate2.ParameterizedReturnGate, candidates []parameterizedGateDisabledCandidate, regions []unreachableRegion) ([]gateDisabledVerification, map[int]bool) {
+func verifyParameterizedGateDisabledRegions(kernelProof graph.CFGCertificate, gates map[string]gate2.ParameterizedReturnGate, candidates []gateDisabledCandidate, regions []unreachableRegion) ([]gateDisabledVerification, map[int]bool) {
 	verified := make([]gateDisabledVerification, len(regions))
 	suppressed := map[int]bool{}
 	if len(gates) == 0 || len(candidates) == 0 {
@@ -584,7 +559,7 @@ func verifyParameterizedGateDisabledRegions(kernelProof graph.CFGCertificate, ga
 	}
 	verifier := pksummary.CompileGateDisabledVerifier(kernelProof)
 	for i, region := range regions {
-		conditions, target := parameterizedGateDisabledConditions(candidates, region)
+		conditions, target := gateDisabledConditions(candidates, region)
 		gate, ok := gates[target]
 		witness := graph.GateDisabledRegion{Conditions: conditions, Nodes: region.indexes}
 		if len(conditions) == 0 || !ok || !verifier.CertifiesParameterized(gate, witness) {
@@ -598,7 +573,7 @@ func verifyParameterizedGateDisabledRegions(kernelProof graph.CFGCertificate, ga
 	return verified, suppressed
 }
 
-func verifyNestedParameterizedGateRegions(nodes []flowcfg.Node, candidates []parameterizedGateDisabledCandidate, regions []unreachableRegion, verified []gateDisabledVerification) ([]nestedParameterizedGateVerification, map[int]bool) {
+func verifyNestedParameterizedGateRegions(nodes []flowcfg.Node, candidates []gateDisabledCandidate, regions []unreachableRegion, verified []gateDisabledVerification) ([]nestedParameterizedGateVerification, map[int]bool) {
 	var nested []nestedParameterizedGateVerification
 	suppressed := map[int]bool{}
 	for i, parentRegion := range regions {
@@ -662,7 +637,7 @@ func verifyNestedParameterizedGateConditions(candidates []parameterizedGateCondi
 	return nested, suppressed
 }
 
-func nestedParameterizedGateCandidate(nodes []flowcfg.Node, parentRegion unreachableRegion, parent gateDisabledVerification, candidate parameterizedGateDisabledCandidate) (nestedParameterizedGateVerification, bool) {
+func nestedParameterizedGateCandidate(nodes []flowcfg.Node, parentRegion unreachableRegion, parent gateDisabledVerification, candidate gateDisabledCandidate) (nestedParameterizedGateVerification, bool) {
 	if parent.parameterizedGate.Name() == "" || parent.verifier == nil || !containsUnreachableIndex(parentRegion, candidate.condition) ||
 		containsInt(parent.conditions, candidate.condition) || candidate.target != parent.parameterizedGate.Name() {
 		return nestedParameterizedGateVerification{}, false

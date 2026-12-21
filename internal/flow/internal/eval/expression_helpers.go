@@ -3,8 +3,6 @@ package eval
 import (
 	contracts "github.com/prepaser/eracheck/internal/contracts"
 
-	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-
 	"strings"
 	"unicode/utf8"
 
@@ -152,16 +150,6 @@ func expressionStringTypeIDContext(arena *flowir.Arena, id model.ExprID, funcs m
 		return false, false
 	}
 	return false, false
-}
-
-func ExprRefConstant(ref flowcall.ExprRef, i int) (int, bool) {
-	if i < 0 || i >= len(ref.Args) {
-		return 0, false
-	}
-	if i < len(ref.Arguments) && ref.Arguments[i].IntegerKnown {
-		return ref.Arguments[i].Integer, true
-	}
-	return flowir.EvalConstExpr(ref.Args[i], nil)
 }
 
 func stripStrings(s string) string {

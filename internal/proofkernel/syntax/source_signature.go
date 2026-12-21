@@ -108,14 +108,6 @@ func SignatureTargets(source string, names policy.NamePolicy) []string {
 	return targets
 }
 
-func SignatureParameters(source string, names policy.NamePolicy) []string {
-	targets := SignatureTargets(source, names)
-	for index, target := range targets {
-		targets[index], _, _ = strings.Cut(target, ":")
-	}
-	return targets
-}
-
 func SignatureParameterContracts(source string, names policy.NamePolicy) ([]string, []bool) {
 	if strings.TrimSpace(source) == "" {
 		return nil, nil

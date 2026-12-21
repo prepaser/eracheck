@@ -122,7 +122,7 @@ func TestGraphicsArgumentPrefixStopsAtRuntimeValidation(t *testing.T) {
 			}
 			factID := uint32(len(nodes) - 1)
 			nodes[factID] = ExprNode{Kind: ExprFact, Provenance: MutableFactProvenance, Symbol: "$STATE:GRAPHICS:0", Value: Constant(1), Auth: "state", Present: true}
-			certificate := ExprCertificate{Nodes: nodes, Facts: factMap{"$STATE:GRAPHICS:0": {Value: Constant(1), Auth: "state"}}}
+			certificate := ExprCertificate{Profile: EngineEmueraEM, Nodes: nodes, Facts: factMap{"$STATE:GRAPHICS:0": {Value: Constant(1), Auth: "state"}}}
 			call := ExprNode{Kind: ExprCall, Provenance: BuiltinProvenance, Symbol: test.symbol, Count: uint32(len(args))}
 			if got, want := evaluatedCallArguments(certificate, call, args), args[:test.want]; !reflect.DeepEqual(got, want) {
 				t.Fatalf("evaluated arguments = %v, want %v", got, want)

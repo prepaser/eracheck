@@ -8,7 +8,8 @@ import (
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 
-	"math"
+	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 	"strconv"
 	"strings"
 
@@ -664,33 +665,17 @@ func summaryEvaluatedArgumentCount(
 	if len(userFunctions) > 0 && userFunctions[0][name] {
 		return count
 	}
-	spec, ok := flowir.BuiltinSpecForPolicy(policy, expression.Arena.SymbolValue(node.Symbol()))
-	if !ok || !spec.HasEagerPrefix {
+	if !contracts.HasGraphicsGuards(name) {
 		return count
 	}
-	if name != "GCLEAR" && name != "CBGSETBUTTONSPRITE" {
+	arena := expression.Arena
+	if arena.ConstantBindings != nil && arena.ConstantBindings.ShadowsBuiltin(name) {
 		return count
 	}
-	first := expression.Arena.ArgumentAt(int(node.Left))
-	if !literalExpressionID(expression.Arena, first) {
-		return count
-	}
-	value, known := EvalConstConditionID(expression.Arena, first, nil)
-	if !known {
-		return count
-	}
-	count = spec.EagerArguments
-	switch name {
-	case "GCLEAR":
-		if value >= 0 && int64(value) <= math.MaxInt32 {
-			count = 2
-		}
-	case "CBGSETBUTTONSPRITE":
-		if value <= 0xffffff {
-			count = 6
-		}
-	}
-	return min(count, int(node.Count))
+	_, possible, _ := pkexpr.GraphicsArgumentCounts(name, count, pkexpr.ArgumentEvaluationContext{Profile: graphicsProfile(arena, nil), ValueAt: func(i int) (pkvalue.Value, bool) {
+		return staticGraphicsValue(arena, arena.ArgumentAt(int(node.Left)+i))
+	}})
+	return possible
 }
 
 func summaryMetadataSelectorIgnored(expression flowir.OperandIR, node model.ExprNode, userFunctions ...map[string]bool) bool {

@@ -135,29 +135,6 @@ func lookupNameTableValue(table model.NameTable, aliases map[string]int, value s
 	return 0, false
 }
 
-func ResolveStringIndexValue(
-	csv, erd model.NameTables,
-	variable string,
-	dimension int,
-	value string,
-	character, declarationKnown bool,
-) (int, bool) {
-	return ResolveStringIndexValueWithDeclaration(csv, erd, variable, dimension, value,
-		model.ValueDeclaration{Character: character}, declarationKnown, nil)
-}
-
-func ResolveStringIndexValueWithAliases(
-	csv, erd model.NameTables,
-	variable string,
-	dimension int,
-	value string,
-	character, declarationKnown bool,
-	aliases map[string]map[string]int,
-) (int, bool) {
-	return ResolveStringIndexValueWithDeclaration(csv, erd, variable, dimension, value,
-		model.ValueDeclaration{Character: character}, declarationKnown, aliases)
-}
-
 func ResolveStringIndexValueWithDeclaration(
 	csv, erd model.NameTables,
 	variable string,

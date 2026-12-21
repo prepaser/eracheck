@@ -100,7 +100,7 @@ func runtimeMutationNamedSourceVerification(
 	target string,
 	policy pkpolicy.NamePolicy,
 ) (RuntimeMutationVerification, bool) {
-	name, arguments, ok := runtimeMutationCall(claim.Source)
+	name, arguments, ok := Call(claim.Source)
 	if !ok || name != runtimeMutationCommand(claim.Kind) || !runtimeMutationContractMatches(name, arguments) {
 		return RuntimeMutationVerification{}, false
 	}
@@ -181,7 +181,7 @@ func runtimeMutationTargetMatchesWithPolicy(source, target string, policy pkpoli
 	return ok && actual == target
 }
 
-func runtimeMutationCall(source string) (string, []string, bool) {
+func Call(source string) (string, []string, bool) {
 	source = strings.TrimSpace(source)
 	if _, right, _, assignment := assignmentParts(source); assignment {
 		source = right
@@ -610,9 +610,6 @@ func withSourceExpression(source string, use func(pksyntax.Ref) bool) bool {
 	return withSourceExpressionNamePolicy(source, pkpolicy.DefaultNamePolicy(), pkpolicy.DefaultSyntaxPolicy(), use)
 }
 
-func CallExpression(source string) (string, []string, bool) {
-	return runtimeMutationCallExpression(source)
-}
 func ExactInteger(expression pksyntax.Ref) (int, bool) {
 	return runtimeMutationExactInteger(expression)
 }

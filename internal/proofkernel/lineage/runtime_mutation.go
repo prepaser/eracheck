@@ -68,26 +68,6 @@ func runtimeMutationCommand(kind RuntimeMutationKind) string {
 	return "SETVAR"
 }
 
-func runtimeMutationCall(source string) (string, []string, bool) {
-	source = strings.TrimSpace(source)
-	if _, right, _, assignment := summarySourceAssignmentParts(source); assignment {
-		source = right
-	}
-	if name, arguments, ok := runtimeMutationCallExpression(source); ok {
-		return name, arguments, true
-	}
-	name, arguments := sourceCommand(source)
-	if name == "" || strings.TrimSpace(arguments) == "" {
-		return "", nil, false
-	}
-	values, ok := runtimeMutationArguments(arguments)
-	return name, values, ok
-}
-
-func runtimeMutationCallExpression(source string) (string, []string, bool) {
-	return mutation.CallExpression(source)
-}
-
 func runtimeMutationClosingParen(source string, open int) (int, bool) {
 	return mutation.ClosingParen(source, open)
 }

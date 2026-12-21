@@ -495,7 +495,6 @@ func certificateContainsIncrement(c ExprCertificate, id uint32, active []bool) b
 }
 
 func ValidLiteralXMLDocument(value string) bool { return xmlproof.ValidLiteralXMLDocument(value) }
-func InvalidXMLXPath(value string) bool         { return xmlproof.InvalidXMLXPath(value) }
 func XMLXPathCanSelectNodes(value string) bool  { return xmlproof.XMLXPathCanSelectNodes(value) }
 
 func htmlStringLinesConsumesMarkup(source string) bool {

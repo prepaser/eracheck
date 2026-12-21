@@ -198,6 +198,7 @@ func evalSummaryCallIn(expression summaryExprRef, node summaryExprNode, params [
 			}
 			return evalSummaryResult(state.expression, targets, actuals, state.refParameters, states, profiles...)
 		}
+		return compactUnknown()
 	}
 	if value, ok := builtinResultForProfile(summaryEvaluationProfile(profiles), name, actuals); ok {
 		return compactResult(value, true)

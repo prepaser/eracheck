@@ -122,15 +122,6 @@ func CommandWithPolicy(source string, options policy.SyntaxPolicy) (string, stri
 	return commandWithPolicy(source, options)
 }
 
-func ForRangeEmpty(source string, names policy.NamePolicy, syntaxPolicy policy.SyntaxPolicy) (bool, bool) {
-	return forRangeEmpty(source, names, syntaxPolicy)
-}
-
-func RepeatInitiallyEmpty(source string, names policy.NamePolicy, syntaxPolicy policy.SyntaxPolicy) bool {
-	end, count, ok := RepeatCountState(source, names, syntaxPolicy)
-	return ok && end <= count
-}
-
 func RepeatCountState(source string, names policy.NamePolicy, syntaxPolicy policy.SyntaxPolicy) (int, int, bool) {
 	expression, ok := syntax.ParseExecution(syntax.NewArena(), source, names, syntaxPolicy)
 	if !ok {

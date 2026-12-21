@@ -272,27 +272,15 @@ func BuiltinArgumentEvaluation(name string, index, count int, c ArgumentEvaluati
 			return ArgumentSkipped
 		}
 		return ArgumentMustEvaluate
-	case "GCLEAR":
+	case "GCLEAR", "CBGSETBUTTONSPRITE":
 		if index == 0 {
 			return ArgumentMustEvaluate
 		}
-		value, known := valueAt(0)
-		if !known || !value.Constant() {
-			return ArgumentMayEvaluate
-		}
-		if value.Kind != IntegerValue || value.Min < 0 || int64(value.Max) > math.MaxInt32 {
-			return ArgumentSkipped
-		}
-		if index == 1 {
+		required, possible, _ := GraphicsArgumentCounts(name, count, c)
+		if index < required {
 			return ArgumentMustEvaluate
 		}
-		return ArgumentMayEvaluate
-	case "CBGSETBUTTONSPRITE":
-		prefix := GraphicsArgumentPrefix(name, count, valueAt)
-		if index < prefix {
-			return ArgumentMustEvaluate
-		}
-		if cbgButtonPrefixFailureKnownInvalid(prefix, valueAt) {
+		if index >= possible {
 			return ArgumentSkipped
 		}
 		return ArgumentMayEvaluate
@@ -487,31 +475,6 @@ func BuiltinArgumentEvaluation(name string, index, count int, c ArgumentEvaluati
 		return ArgumentMustEvaluate
 	}
 	return ArgumentMayEvaluate
-}
-
-func cbgButtonPrefixFailureKnownInvalid(prefix int, valueAt func(int) (Value, bool)) bool {
-	index, minimum, maximum := -1, int64(math.MinInt32), int64(math.MaxInt32)
-	nonzero := false
-	switch prefix {
-	case 1:
-		index, minimum, maximum = 0, 0, 0xffffff
-	case 4:
-		index = 3
-	case 5:
-		index = 4
-	case 6:
-		index, nonzero = 5, true
-	default:
-		return false
-	}
-	value, known := valueAt(index)
-	if !known || value.Kind != IntegerValue {
-		return false
-	}
-	if int64(value.Max) < minimum || int64(value.Min) > maximum {
-		return true
-	}
-	return nonzero && value.Min == 0 && value.Max == 0
 }
 
 func regexDefinitelyInvalid(pattern string) bool {

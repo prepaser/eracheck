@@ -25,26 +25,8 @@ func VerifyResourceStateResult(witness ResourceStateResultWitness) bool {
 	if !ok || len(arguments) == 0 {
 		return false
 	}
-	contract, ok := resourceVerifierContractForPolicy(command, kind, witness.Engine, arguments, witness.NamePolicy, witness.SyntaxPolicy, witness.Authority)
+	contract, ok := resource.StateContract(command, kind, witness.Engine, arguments, witness.NamePolicy, witness.SyntaxPolicy, witness.Authority.FunctionAvailability())
 	if !ok {
-		return false
-	}
-	return verifyResourceStateResultContract(witness, arguments, contract)
-}
-
-func verifyResourceStateResult(witness ResourceStateResultWitness, contracts map[string]Contract) bool {
-	command, arguments, _, ok := resource.ParseStateCall(witness.Source, witness.SyntaxPolicy)
-	if !ok || len(arguments) == 0 {
-		return false
-	}
-	canonical, ok := resourceBuiltinName(command, witness.NamePolicy, witness.Authority)
-	if !ok {
-		return false
-	}
-	contract, ok := contracts[canonical]
-	if !ok || contract.Disposition != "modeled" || contract.ResourceFamily != witness.Family ||
-		!validArity(contract.MinArity, contract.MaxArity, len(arguments)) ||
-		!stateResultProfileSupported(contract.StateResults.Profiles, witness.Engine) {
 		return false
 	}
 	return verifyResourceStateResultContract(witness, arguments, contract)

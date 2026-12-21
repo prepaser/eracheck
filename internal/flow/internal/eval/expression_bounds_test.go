@@ -250,7 +250,7 @@ func assertPrivateAbstractBinaryInterval(t *testing.T, ops []string, leftMin, le
 		}
 		for left := leftMin; left <= leftMax; left++ {
 			for right := rightMin; right <= rightMax; right++ {
-				actual, ok := (flowir.BinaryExpr{Op: op, Left: flowir.IntExpr(left), Right: flowir.IntExpr(right)}).Eval(nil)
+				actual, ok := flowir.EvalIntBinary(op, left, right)
 				if ok && (actual < abstract.Min || actual > abstract.Max) {
 					t.Fatalf("%d..%d %s %d..%d produced %d outside %+v", leftMin, leftMax, op, rightMin, rightMax, actual, abstract)
 				}

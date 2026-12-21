@@ -309,6 +309,10 @@ func InvocationArgumentEvaluation(name string, index int, args []flowir.OperandI
 }
 
 func invocationArgumentEvaluationAt(name string, index int, args []flowir.OperandIR, evaluation Context, call model.ExprID) pkexpr.ArgumentEvaluation {
+	return evaluateInvocationArgument(name, index, args, evaluation, call, nil)
+}
+
+func evaluateInvocationArgument(name string, index int, args []flowir.OperandIR, evaluation Context, call model.ExprID, previous []evaluatedExpressionValue) pkexpr.ArgumentEvaluation {
 	state := evaluation.Reader
 	policy := flowstate.ReaderIdentifierPolicy(state)
 	if state == nil && len(args) != 0 && args[0].Arena != nil {
@@ -316,6 +320,9 @@ func invocationArgumentEvaluationAt(name string, index int, args []flowir.Operan
 	}
 	spec, known := flowir.BuiltinSpecForPolicy(policy, name)
 	if !known || flowcertificate.AbstractBuiltinShadowed(state, name) {
+		return pkexpr.ArgumentMustEvaluate
+	}
+	if len(args) > 0 && args[0].Arena != nil && args[0].Arena.ConstantBindings != nil && args[0].Arena.ConstantBindings.ShadowsBuiltin(spec.Name) {
 		return pkexpr.ArgumentMustEvaluate
 	}
 	if index == 1 && guardedArraySearch(spec.Name) {
@@ -336,6 +343,9 @@ func invocationArgumentEvaluationAt(name string, index int, args []flowir.Operan
 	valueAt := func(index int) (pkvalue.Value, bool) {
 		if index < 0 || index >= len(args) || !args[index].Parsed {
 			return pkvalue.Unknown(), false
+		}
+		if contracts.HasGraphicsGuards(spec.Name) {
+			return graphicsOperandValue(args, index, state, previous)
 		}
 		value := flowvalue.Unknown()
 		if nativeFrontierArgumentPlan(spec.Name) && !literalExpressionID(args[index].Arena, args[index].Expression) {
@@ -377,6 +387,9 @@ func invocationArgumentEvaluationAt(name string, index int, args []flowir.Operan
 		return pkvalue.Unknown(), false
 	}
 	c := pkexpr.ArgumentEvaluationContext{Profile: flowcertificate.KernelProofProfile(state), Eager: spec.EagerArguments, ValueAt: valueAt}
+	if len(args) > 0 && contracts.HasGraphicsGuards(spec.Name) {
+		c.Profile = graphicsProfile(args[0].Arena, state)
+	}
 	if c.Profile == pkvalue.EngineCommon && (spec.Name == "SAVETEXT" || spec.Name == "LOADTEXT") {
 		file := 0
 		if spec.Name == "SAVETEXT" {

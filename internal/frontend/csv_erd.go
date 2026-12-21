@@ -13,12 +13,6 @@ func LoadERDNameTables(root string, enabled bool, add func(string, int, string, 
 	return LoadERDNameTablesWithSearchAndExcludes(root, enabled, false, nil, add, engines...)
 }
 
-// LoadERDNameTablesWithSearch mirrors runtime ERD discovery. ERB .ERD files
-// are recursive; SearchSubdirectory does not affect this runtime path.
-func LoadERDNameTablesWithSearch(root string, enabled, searchSubdirectories bool, add func(string, int, string, string), engines ...string) model.NameTables {
-	return LoadERDNameTablesWithSearchAndExcludes(root, enabled, searchSubdirectories, nil, add, engines...)
-}
-
 // LoadERDNameTablesWithSearchAndExcludes mirrors runtime ERD discovery while
 // applying project-relative exclusion patterns to the files it loads.
 func LoadERDNameTablesWithSearchAndExcludes(root string, enabled, searchSubdirectories bool, excludes []string, add func(string, int, string, string), engines ...string) model.NameTables {
@@ -196,13 +190,6 @@ func mergeNameTable(set *model.NameTables, table model.NameTable, add func(strin
 	}
 	old.Sources = append(old.Sources, table.Sources...)
 	set.Tables[key] = old
-}
-
-// LoadERDCSVNameTables loads custom user-array tables from top-level CSV.
-// Built-in CSV tables remain in LoadCSVNameTables; this function uses ERD
-// dimensions 1..3.
-func LoadERDCSVNameTables(root string, enabled, searchSubdirectories bool, add func(string, int, string, string), engines ...string) model.NameTables {
-	return LoadERDCSVNameTablesWithExcludes(root, enabled, searchSubdirectories, nil, add, engines...)
 }
 
 // LoadERDCSVNameTablesWithExcludes loads ERD-shaped user-array tables while

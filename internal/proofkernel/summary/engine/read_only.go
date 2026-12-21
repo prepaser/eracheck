@@ -13,10 +13,6 @@ func PureBuiltinWithPolicy(name string, policy policy2.NamePolicy) bool {
 	return summaryPureBuiltinWithPolicy(name, policy)
 }
 
-func SourceIsAssignment(source string) bool {
-	return sourceIsAssignment(source)
-}
-
 const (
 	SummaryEffectEngine    = summaryEffectEngine
 	SummaryEffectCharacter = summaryEffectCharacter
@@ -51,9 +47,6 @@ func summaryPreservationEffectOverlap(effects uint64, fact string) bool {
 
 func SummaryEngineVariable(name string) bool { return summaryEngineVariable(name) }
 func SummaryEffectMask(effect string) uint64 { return summaryEffectMask(effect) }
-func SummaryResourceEffectMatches(name string, effects uint64) bool {
-	return summaryResourceEffectMatches(name, effects)
-}
 
 // CapabilityState is the immutable projection of summary facts consumed by
 // downstream proof packages. Slices are copied so callers cannot mutate the

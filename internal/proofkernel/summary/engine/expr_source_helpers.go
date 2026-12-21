@@ -262,11 +262,6 @@ func certificateAffineCounterOffset(c expr.ExprCertificate, counter string) (int
 	}
 	return 0, false
 }
-func sourceIsAssignment(source string) bool {
-	_, _, _, ok := pksyntax.AssignmentParts(source, defaultSyntaxPolicy())
-	return ok
-}
-
 func nodeArgs(c expr.ExprCertificate, node expr.ExprNode) ([]uint32, bool) {
 	if uint64(node.First)+uint64(node.Count) > uint64(len(c.Args)) {
 		return nil, false

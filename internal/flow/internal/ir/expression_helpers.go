@@ -1,10 +1,9 @@
 package ir
 
 import (
-	contracts "github.com/prepaser/eracheck/internal/contracts"
-
-	"math"
 	"strings"
+
+	"github.com/prepaser/eracheck/internal/contracts"
 
 	"github.com/prepaser/eracheck/internal/model"
 )
@@ -76,27 +75,32 @@ func (c *topLevelCursor) Next() (string, bool) {
 }
 
 func EagerArgumentCount(st SyntaxStatement, spec contracts.BuiltinSpec) int {
-	if st.Command != "GCLEAR" && st.Command != "CBGSETBUTTONSPRITE" {
+	if !contracts.HasGraphicsGuards(st.Command) {
 		return spec.EagerArguments
 	}
-	cursor := NewTopLevelCursor(st.Operands)
-	first, _ := cursor.Next()
-	value, known := EvalConstExpr(first, nil)
-	if !known || value < 0 {
+	args := SplitArguments(st.Operands)
+	guards, bufferFrom := contracts.GraphicsGuards(st.Command, len(args), true)
+	if len(guards) == 0 {
 		return spec.EagerArguments
 	}
-	if st.Command == "GCLEAR" && int64(value) <= math.MaxInt32 {
-		return 2
+	for _, g := range guards {
+		if g.Index+1 >= len(args) {
+			break
+		}
+		v, ok := EvalConstExpr(args[g.Index], nil)
+		if !ok || int64(v) < g.Min || int64(v) > g.Max || g.Nonzero && v == 0 {
+			return g.Index + 1
+		}
 	}
-	if st.Command == "CBGSETBUTTONSPRITE" && value <= 0xffffff {
-		return 6
+	if bufferFrom != 0 {
+		return min(len(args), bufferFrom)
 	}
-	return spec.EagerArguments
+	return len(args)
 }
 
 func WalkEvaluatedPrefix(st SyntaxStatement, count int, visit func(string) bool) {
 	cursor := NewTopLevelCursor(st.Operands)
-	for i := 0; i < count; i++ {
+	for range count {
 		arg, ok := cursor.Next()
 		if !ok || !visit(arg) {
 			return

@@ -3,30 +3,6 @@ package claims
 import "testing"
 
 func TestVerifyResourceStateResult(t *testing.T) {
-	contracts := map[string]Contract{
-		"DT_CLEAR": {
-			Disposition: "modeled", ResourceFamily: "datatable", MinArity: 1, MaxArity: 1,
-			StateResults: StateResults{
-				Absent:   StateResult{Kind: StateResultInteger, Integer: -1},
-				Present:  StateResult{Kind: StateResultInteger, Integer: 1},
-				Profiles: StateResultProfiles{EmueraEM: true},
-			},
-		},
-		"DT_TOXML": {
-			Disposition: "modeled", ResourceFamily: "datatable", MinArity: 1, MaxArity: 1,
-			StateResults: StateResults{
-				Absent:   StateResult{Kind: StateResultString, String: ""},
-				Profiles: StateResultProfiles{EmueraEM: true},
-			},
-		},
-		"SPRITEWIDTH": {
-			Disposition: "modeled", ResourceFamily: "sprite", MinArity: 1, MaxArity: 1,
-			StateResults: StateResults{
-				Absent:   StateResult{Kind: StateResultInteger, Integer: 0},
-				Profiles: StateResultProfiles{EmueraEM: true, Emuera1824: true},
-			},
-		},
-	}
 	for _, test := range []struct {
 		name string
 		w    ResourceStateResultWitness
@@ -47,8 +23,8 @@ func TestVerifyResourceStateResult(t *testing.T) {
 		{"wrong result", ResourceStateResultWitness{Source: `DT_CLEAR("table")`, Engine: EngineEmueraEM, Family: "datatable", Key: "table", Value: Constant(1)}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := verifyResourceStateResult(test.w, contracts); got != test.want {
-				t.Fatalf("verifyResourceStateResult(%#v) = %v, want %v", test.w, got, test.want)
+			if got := VerifyResourceStateResult(test.w); got != test.want {
+				t.Fatalf("VerifyResourceStateResult(%#v) = %v, want %v", test.w, got, test.want)
 			}
 		})
 	}
@@ -68,7 +44,7 @@ func TestVerifyResourceStateResultRejectsContractMutation(t *testing.T) {
 			},
 		},
 	}
-	if !verifyResourceStateResult(witness, contracts) {
+	if !verifyResourceStateResultContract(witness, []string{`"table"`}, contracts["DT_CLEAR"]) {
 		t.Fatal("valid contract was rejected")
 	}
 	for _, mutate := range []func(*Contract){
@@ -83,7 +59,7 @@ func TestVerifyResourceStateResultRejectsContractMutation(t *testing.T) {
 	} {
 		mutated := contracts["DT_CLEAR"]
 		mutate(&mutated)
-		if verifyResourceStateResult(witness, map[string]Contract{"DT_CLEAR": mutated}) {
+		if verifyResourceStateResultContract(witness, []string{`"table"`}, mutated) {
 			t.Fatal("mutated contract certified result")
 		}
 	}
@@ -101,6 +77,32 @@ func TestVerifyResourceStateResultUsesGeneratedContract(t *testing.T) {
 	} {
 		if !VerifyResourceStateResult(witness) {
 			t.Fatalf("generated contract did not certify %#v", witness)
+		}
+	}
+}
+
+func TestResourceStateResultRespectsWhitespacePolicy(t *testing.T) {
+	for _, test := range []struct {
+		space  string
+		policy SyntaxPolicy
+		want   bool
+	}{
+		{" ", SyntaxPolicy{Configured: true}, true},
+		{"\t", SyntaxPolicy{Configured: true}, true},
+		{"　", SyntaxPolicy{}, true},
+		{"　", SyntaxPolicy{Configured: true}, false},
+		{"\u00a0", SyntaxPolicy{}, false},
+		{"\u2003", SyntaxPolicy{}, false},
+		{"\v", SyntaxPolicy{}, false},
+	} {
+		witness := ResourceStateResultWitness{
+			Source:       "DT_NOCASE(\"table\"," + test.space + "1)",
+			SyntaxPolicy: test.policy,
+			Engine:       EngineEmueraEM,
+			Family:       "datatable", Key: "table", Value: Constant(-1),
+		}
+		if got := VerifyResourceStateResult(witness); got != test.want {
+			t.Errorf("space %q, policy %+v: got %t, want %t", test.space, test.policy, got, test.want)
 		}
 	}
 }

@@ -239,16 +239,6 @@ func authenticateCharacterAliases(sources []CharacterAliasSource, known, complet
 	return aliases, true
 }
 
-// CharacterCFLAGKey verifies the CFLAG keyword table from its source files.
-func CharacterCFLAGKey(catalog CharacterCatalog, key string) (int, bool, bool) {
-	table, ok := CharacterCFLAGKeys(catalog)
-	if !ok {
-		return 0, false, false
-	}
-	index, exists := table.Lookup(key)
-	return index, exists, true
-}
-
 type CharacterKeys struct {
 	aliases map[string]int
 }
@@ -553,24 +543,6 @@ type CharacterCatalogRecord struct {
 
 func parseCharacterCatalogSource(source string) ([]characterCatalogRecord, characterCatalogRecord, bool) {
 	return parseCharacterCatalogSourceWithPolicies(source, CharacterCaseInsensitive, CharacterFullSpaceEnabled)
-}
-
-func ParseCharacterCatalogSource(source string) ([]CharacterCatalogRecord, CharacterCatalogRecord, bool) {
-	records, runtime, ok := parseCharacterCatalogSource(source)
-	converted := make([]CharacterCatalogRecord, len(records))
-	for index, record := range records {
-		converted[index] = CharacterCatalogRecord{ID: record.id, Kind: uint8(record.kind)}
-	}
-	return converted, CharacterCatalogRecord{ID: runtime.id, Kind: uint8(runtime.kind)}, ok
-}
-
-func ParseCharacterCatalogSourceWithPoliciesAndMarkers(source string, caseMode CharacterCaseMode, fullSpace CharacterFullSpaceMode, markers pkpolicy.SourceMarkerMode, debug bool) ([]CharacterCatalogRecord, CharacterCatalogRecord, bool) {
-	records, runtime, ok := parseCharacterCatalogSourceWithPoliciesAndMarkers(source, caseMode, fullSpace, markers, debug)
-	converted := make([]CharacterCatalogRecord, len(records))
-	for index, record := range records {
-		converted[index] = CharacterCatalogRecord{ID: record.id, Kind: uint8(record.kind)}
-	}
-	return converted, CharacterCatalogRecord{ID: runtime.id, Kind: uint8(runtime.kind)}, ok
 }
 
 func parseCharacterCatalogSourceWithPolicies(source string, policy CharacterCaseMode, fullSpace CharacterFullSpaceMode) ([]characterCatalogRecord, characterCatalogRecord, bool) {
