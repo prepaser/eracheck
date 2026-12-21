@@ -22,12 +22,12 @@ func VerifyConditionalProjection(original, project model.Project, choice map[str
 	if len(project.SourceView()) != len(sources) {
 		return false
 	}
-	raws := make([]string, 0, len(sources))
+	raws := make([]source.ConditionalFile, 0, len(sources))
 	for i, file := range project.SourceView() {
 		if file.Path != sources[i].Path || file.Text != sources[i].Text || file.ID != sources[i].ID {
 			return false
 		}
-		raws = append(raws, rename.Apply(file.Text))
+		raws = append(raws, source.NewConditionalFile(rename.Apply(file.Text), project.LoaderFacts().Runtime.FullWidthSpaceEnabled()))
 	}
 	reader := certificate.ProjectSourceReader{Sources: project.SourceView(), Runtime: project.LoaderFacts().Runtime}
 	runtime := original.LoaderFacts().Runtime
@@ -150,9 +150,9 @@ func VerifyConditionalCoverage(project model.Project, choices []map[string]bool,
 			return false
 		}
 	}
-	var raws []string
+	var raws []source.ConditionalFile
 	for _, file := range project.SourceView() {
-		raws = append(raws, rename.Apply(file.Text))
+		raws = append(raws, source.NewConditionalFile(rename.Apply(file.Text), project.LoaderFacts().Runtime.FullWidthSpaceEnabled()))
 	}
 	return source.VerifyConditionalUnitChoices(raws, choices, debug)
 }

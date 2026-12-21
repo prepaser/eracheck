@@ -6,6 +6,7 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type GuardedLine struct {
@@ -26,9 +27,10 @@ const (
 )
 
 type GuardRegion struct {
-	First uint32
-	Debug bool
-	Rows  []GuardedLine
+	FullWidth bool
+	First     uint32
+	Debug     bool
+	Rows      []GuardedLine
 }
 
 type guardedRegionReader interface {
@@ -122,7 +124,7 @@ func validateGuardRegions(reader Reader, file int, lines []Line) bool {
 }
 
 func ProjectConditionalRegion(raw string, region GuardRegion) (map[uint32]GuardRole, bool) {
-	if !validConditionalRegion(raw, region.First, region.Rows, region.Debug) {
+	if !validConditionalRegion(raw, region.First, region.Rows, region.Debug, region.FullWidth) {
 		return nil, false
 	}
 	type frame struct {
@@ -139,19 +141,19 @@ func ProjectConditionalRegion(raw string, region GuardRegion) (map[uint32]GuardR
 		}
 		text := strings.TrimSpace(row.Text)
 		if strings.HasPrefix(text, "[") && strings.HasSuffix(text, "]") {
-			key := text[1 : len(text)-1]
+			kind, _ := parseGuard(text[1:len(text)-1], region.FullWidth)
 			roles[row.Line] = GuardOmit
 			switch {
-			case guardCondition(key, "IF"):
-				known := key == "IF_DEBUG" || key == "IF_NDEBUG"
+			case kind.Opens():
+				known := kind == runtimelex.DirectiveIfDebug || kind == runtimelex.DirectiveIfNDebug
 				for i := range stack {
 					stack[i].nested = true
 				}
-				stack = append(stack, frame{known: known, enabled: region.Debug == (key == "IF_DEBUG"), unknown: !known, eligible: true, arms: [][]GuardedLine{{}}})
+				stack = append(stack, frame{known: known, enabled: region.Debug == (kind == runtimelex.DirectiveIfDebug), unknown: !known, eligible: true, arms: [][]GuardedLine{{}}})
 				if row.Line == region.First {
 					roles[row.Line] = GuardAnchor
 				}
-			case key == "ENDIF":
+			case kind == runtimelex.DirectiveEndIf:
 				top := stack[len(stack)-1]
 				if top.unknown && top.elseSeen && top.eligible && !top.nestedControl && len(top.arms) > 1 {
 					returns := !top.hasPrint && !top.nested
@@ -221,12 +223,12 @@ func ProjectConditionalRegion(raw string, region GuardRegion) (map[uint32]GuardR
 					}
 				}
 				stack = stack[:len(stack)-1]
-			case key == "ELSE":
+			case kind == runtimelex.DirectiveElse:
 				top := &stack[len(stack)-1]
 				top.enabled = !top.enabled
 				top.elseSeen = true
 				top.arms = append(top.arms, nil)
-			case guardCondition(key, "ELSEIF"):
+			case kind == runtimelex.DirectiveElseIf:
 				top := &stack[len(stack)-1]
 				top.known = false
 				top.arms = append(top.arms, nil)
@@ -296,7 +298,7 @@ func guardConstantAssignment(row GuardedLine) (string, int, bool) {
 	return left, value.Min, state == syntax.ConstantKnown && value.Constant()
 }
 
-func validConditionalRegion(raw string, first uint32, rows []GuardedLine, debug bool) bool {
+func validConditionalRegion(raw string, first uint32, rows []GuardedLine, debug, fullWidth bool) bool {
 	if len(rows) == 0 || first == 0 || rows[0].Line >= first || !strings.HasPrefix(rows[0].Text, "@") {
 		return false
 	}
@@ -310,7 +312,8 @@ func validConditionalRegion(raw string, first uint32, rows []GuardedLine, debug 
 	header := rows[0].Line
 	locals := make(map[string]bool)
 	var n uint32
-	for text := range strings.Lines(raw) {
+	cursor := runtimelex.NewLineCursor(raw)
+	for text, _, more := cursor.Next(); more; text, _, more = cursor.Next() {
 		n++
 		if n < header {
 			continue
@@ -335,15 +338,15 @@ func validConditionalRegion(raw string, first uint32, rows []GuardedLine, debug 
 				return false
 			}
 			if strings.HasPrefix(text, "[") && strings.HasSuffix(text, "]") {
-				key := text[1 : len(text)-1]
+				kind, _ := parseGuard(text[1:len(text)-1], fullWidth)
 				switch {
-				case guardCondition(key, "IF"):
+				case kind.Opens():
 					prior = append(prior, false)
-				case key == "ENDIF" && len(prior) != 0:
+				case kind == runtimelex.DirectiveEndIf && len(prior) != 0:
 					prior = prior[:len(prior)-1]
-				case key == "ELSE" && len(prior) != 0 && !prior[len(prior)-1]:
+				case kind == runtimelex.DirectiveElse && len(prior) != 0 && !prior[len(prior)-1]:
 					prior[len(prior)-1] = true
-				case guardCondition(key, "ELSEIF") && len(prior) != 0 && !prior[len(prior)-1]:
+				case kind == runtimelex.DirectiveElseIf && len(prior) != 0 && !prior[len(prior)-1]:
 				default:
 					return false
 				}
@@ -358,22 +361,22 @@ func validConditionalRegion(raw string, first uint32, rows []GuardedLine, debug 
 			return false
 		}
 		if strings.HasPrefix(text, "[") && strings.HasSuffix(text, "]") {
-			key := text[1 : len(text)-1]
+			kind, _ := parseGuard(text[1:len(text)-1], fullWidth)
 			switch {
-			case guardCondition(key, "IF"):
-				known := key == "IF_DEBUG" || key == "IF_NDEBUG"
-				stack = append(stack, frame{open: n, known: known, enabled: debug == (key == "IF_DEBUG")})
+			case kind.Opens():
+				known := kind == runtimelex.DirectiveIfDebug || kind == runtimelex.DirectiveIfNDebug
+				stack = append(stack, frame{open: n, known: known, enabled: debug == (kind == runtimelex.DirectiveIfDebug)})
 			case len(stack) == 0:
 				return false
-			case key == "ENDIF":
+			case kind == runtimelex.DirectiveEndIf:
 				stack = stack[:len(stack)-1]
-			case key == "ELSE" || guardCondition(key, "ELSEIF"):
+			case kind == runtimelex.DirectiveElse || kind == runtimelex.DirectiveElseIf:
 				top := &stack[len(stack)-1]
 				if top.last {
 					return false
 				}
 				top.arm++
-				top.last = key == "ELSE"
+				top.last = kind == runtimelex.DirectiveElse
 				top.known = top.known && top.last
 				top.enabled = !top.enabled
 			default:
@@ -407,12 +410,16 @@ func validConditionalRegion(raw string, first uint32, rows []GuardedLine, debug 
 	return false
 }
 
-func guardCondition(text, prefix string) bool {
-	suffix, ok := strings.CutPrefix(text, prefix)
-	if !ok || len(suffix) < 2 || (suffix[0] != '_' && suffix[0] != ' ') {
-		return false
+func parseGuard(text string, fullWidth bool) (runtimelex.DirectiveKind, string) {
+	d, ok := runtimelex.ParseDirective(text, fullWidth)
+	if !ok {
+		return 0, ""
 	}
-	return guardIdentifier(suffix[1:])
+	name := text[d.ArgStart:d.ArgEnd]
+	if name != "" && !guardIdentifier(name) {
+		return 0, ""
+	}
+	return d.Kind, name
 }
 
 func guardIdentifier(text string) bool {

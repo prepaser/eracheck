@@ -25,7 +25,8 @@ func transferTestCall(source string, in flowvalue.Env, effects map[string]flowca
 	node := cfgPrivateProofNode(source)
 	arena := flowir.NewExprArena()
 	invocation := flowcall.SummaryInvocation{Target: target, Args: []string{argument}, Actuals: floweval.TypedActualsIn(arena, []string{argument}), DefinitelyPresent: true}
-	out, _ := floweval.TransferPrepared(node.Plan(), flowcfg.CfgNodeIR(node), in, effects, []flowcall.SummaryInvocation{invocation}, true, []string{target}, true, nil, flowcfg.CfgNodeIR(node).NamePolicy())
+	transfer := floweval.StateTransfer{Plan: node.Plan(), Statement: flowcfg.CfgNodeIR(node), Effects: effects, Invocations: []flowcall.SummaryInvocation{invocation}, HadInvocations: true, CallNames: []string{target}, Cached: true, InvocationsPrepared: true}
+	out, _ := transfer.ApplyMap(in, false, flowcfg.CfgNodeIR(node).NamePolicy(), nil)
 	return out
 }
 

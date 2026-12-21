@@ -11,6 +11,54 @@ import (
 
 const maxLoaderMutationVisits = 256
 
+type loaderArithmetic struct {
+	faulted       *bool
+	reason        *string
+	invalidate    func(model.ExprID)
+	possibleAbort func()
+}
+
+func (a loaderArithmetic) fault(reason string) expr.Result {
+	*a.faulted, *a.reason = true, reason
+	return expr.Result{Fault: reason}
+}
+
+func (a loaderArithmetic) divide(op string, left, right model.ExprID, eval func(model.ExprID) expr.Result) expr.Result {
+	divisor := eval(right)
+	if *a.faulted {
+		return divisor
+	}
+	if divisor.Fault != "" {
+		return a.fault(divisor.Fault)
+	}
+	if !divisor.Known {
+		a.invalidate(left)
+		a.possibleAbort()
+		return expr.Result{}
+	}
+	if divisor.Value == 0 {
+		return a.fault("division or remainder by zero")
+	}
+	numerator := eval(left)
+	if *a.faulted {
+		return numerator
+	}
+	if numerator.Fault != "" {
+		return a.fault(numerator.Fault)
+	}
+	if !numerator.Known {
+		if divisor.Value == -1 {
+			a.possibleAbort()
+		}
+		return numerator
+	}
+	if divisor.Value == -1 && numerator.Value == expr.MinInteger() {
+		return a.fault("integer division or remainder overflow")
+	}
+	value, known := expr.Binary(op, numerator.Value, divisor.Value)
+	return expr.Result{Value: value, Known: known}
+}
+
 func (e *Engine) invalidateAllLoaderMutations(functionName string, constants map[string]int) {
 	scope, hasScope := e.host.Scope(functionName)
 	for name, fact := range e.facts.globalValues {
@@ -137,6 +185,10 @@ func (e *Engine) applyLoaderMutationIDStatus(functionName string, store *model.E
 		syncMutationConstants()
 		loaderFaulted = true
 		loaderPossibleFault = true
+	}
+	arithmetic := loaderArithmetic{
+		faulted: &loaderFaulted, reason: &e.loaderFaultReason,
+		invalidate: invalidate, possibleAbort: possibleAbort,
 	}
 	mutationAllowed := func(target model.ExprID) bool {
 		node, ok := store.Node(target)
@@ -278,32 +330,7 @@ func (e *Engine) applyLoaderMutationIDStatus(functionName string, store *model.E
 		case model.ExprBinary:
 			op := store.Symbol(node.Symbol())
 			if contracts.BinaryFor(op).DivisorFirst {
-				right := replayValue(node.Right)
-				if loaderFaulted {
-					return
-				}
-				if right.Fault != "" || (right.Known && right.Value == 0) {
-					loaderFaulted = true
-					e.loaderFaultReason = right.Fault
-					if e.loaderFaultReason == "" {
-						e.loaderFaultReason = "division or remainder by zero"
-					}
-					return
-				}
-				if !right.Known {
-					invalidate(node.Left)
-					possibleAbort()
-					return
-				}
-				left := replayValue(node.Left)
-				if !loaderFaulted && right.Value == -1 {
-					if left.Known && left.Value == expr.MinInteger() {
-						loaderFaulted = true
-						e.loaderFaultReason = "integer division or remainder overflow"
-					} else if !left.Known {
-						possibleAbort()
-					}
-				}
+				arithmetic.divide(op, node.Left, node.Right, replayValue)
 				return
 			}
 			if contracts.BinaryFor(op).Lazy {
@@ -604,34 +631,7 @@ func (e *Engine) applyLoaderMutationIDStatus(functionName string, store *model.E
 				return expr.Result{Value: value, Known: known, Fault: right.Fault}
 			}
 			if contracts.BinaryFor(op).DivisorFirst {
-				right := eval(node.Right)
-				if right.Fault != "" || (right.Known && right.Value == 0) {
-					loaderFaulted = true
-					e.loaderFaultReason = right.Fault
-					if e.loaderFaultReason == "" {
-						e.loaderFaultReason = "division or remainder by zero"
-					}
-					return right
-				}
-				if !right.Known {
-					invalidate(node.Left)
-					possibleAbort()
-					return right
-				}
-				left := eval(node.Left)
-				if !left.Known {
-					if right.Value == -1 && !loaderFaulted {
-						possibleAbort()
-					}
-					return left
-				}
-				if right.Value == -1 && left.Value == expr.MinInteger() {
-					loaderFaulted = true
-					e.loaderFaultReason = "integer division or remainder overflow"
-					return expr.Result{Fault: "integer division or remainder overflow"}
-				}
-				value, known := expr.Binary(op, left.Value, right.Value)
-				return expr.Result{Value: value, Known: known, Fault: left.Fault}
+				return arithmetic.divide(op, node.Left, node.Right, eval)
 			}
 			left := eval(node.Left)
 			if left.Fault != "" {

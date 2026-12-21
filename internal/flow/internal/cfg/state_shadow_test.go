@@ -26,6 +26,20 @@ func TestAbstractStateShadowParity(t *testing.T) {
 	}
 }
 
+func TestRepeatStateBackendParity(t *testing.T) {
+	for _, bound := range []string{"-1", "0", "1"} {
+		t.Run(bound, func(t *testing.T) {
+			nodes, edges, skip := shadowCompile([]string{"USER_N = " + bound, "USER_V = 0", "REPEAT USER_N", "USER_V = 1", "REND", "PRINTV USER_V"})
+			ApplySIFEdges(nodes, edges, skip)
+			ApplyLoopTransfers(nodes, edges)
+			liveness := BuildAbstractLiveness(nodes, edges, nil)
+			if err := shadowAbstractCFG(nodes, edges, nil, liveness); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestAbstractStateShadowCallResourceAndBuiltinParity(t *testing.T) {
 	raw := []Node{
 		testCFGNode(`MAP_CREATE "A"`),

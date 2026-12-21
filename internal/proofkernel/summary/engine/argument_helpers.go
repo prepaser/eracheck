@@ -26,6 +26,9 @@ func BuiltinArgumentEvaluation(name string, index, count int, context ArgumentEv
 	if index < 0 || index >= count {
 		return ArgumentSkipped
 	}
+	if contracts.BuiltinActivationGuarded(name) {
+		return ArgumentMayEvaluate
+	}
 	if name == "REGEXPMATCH" && count == 4 && index == 3 {
 		return ArgumentSkipped
 	}

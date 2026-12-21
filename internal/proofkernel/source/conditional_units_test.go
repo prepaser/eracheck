@@ -3,10 +3,13 @@ package source
 import "testing"
 
 func TestConditionalUnitGroupsRetainPriorFileRanges(t *testing.T) {
-	raws := []string{
-		"@USER_A\n[IF A]\nPRINTL a\n[ENDIF]\nRETURN\n",
-		"@USER_B\n[IF B]\nPRINTL b\n[ENDIF]\nRETURN\n",
-		"@USER_C\n[IF A]\nPRINTL c\n[ENDIF]\nRETURN\n",
+	raws := []ConditionalFile{
+
+		NewConditionalFile("@USER_A\n[IF A]\nPRINTL a\n[ENDIF]\nRETURN\n", false),
+
+		NewConditionalFile("@USER_B\n[IF B]\nPRINTL b\n[ENDIF]\nRETURN\n", false),
+
+		NewConditionalFile("@USER_C\n[IF A]\nPRINTL c\n[ENDIF]\nRETURN\n", false),
 	}
 	groups, ok := ConditionalUnitGroups(raws)
 	if !ok || len(groups) != 2 {

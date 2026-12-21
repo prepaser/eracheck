@@ -10,7 +10,7 @@ import (
 // IndependentConditionalUnits recognizes straight-line functions where guard
 // groups write disjoint scalar locals and only one group feeds the final expression.
 // Other programs retain the full-configuration analysis.
-func IndependentConditionalUnits(raws []string, groups []ConditionalUnitGroup) bool {
+func IndependentConditionalUnits(raws []ConditionalFile, groups []ConditionalUnitGroup) bool {
 	if slices.ContainsFunc(raws, hasMacroMutation) {
 		return false
 	}
@@ -34,7 +34,7 @@ func IndependentConditionalUnits(raws []string, groups []ConditionalUnitGroup) b
 		if scope.file < 0 || scope.file >= len(raws) {
 			return false
 		}
-		lines := strings.Split(strings.TrimSuffix(raws[scope.file], "\n"), "\n")
+		lines := raws[scope.file].lines
 		if scope.first == 0 || scope.last > uint32(len(lines)) {
 			return false
 		}
@@ -161,7 +161,7 @@ func IndependentConditionalUnits(raws []string, groups []ConditionalUnitGroup) b
 
 // Independent outputs each depend on at most one group. One replay can
 // therefore cover a representative of every group at the same time.
-func IndependentChoices(raws []string, groups []ConditionalUnitGroup, debug bool, limit int) ([]map[string]bool, bool) {
+func IndependentChoices(raws []ConditionalFile, groups []ConditionalUnitGroup, debug bool, limit int) ([]map[string]bool, bool) {
 	if !IndependentConditionalUnits(raws, groups) {
 		return nil, false
 	}

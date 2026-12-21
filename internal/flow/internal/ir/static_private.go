@@ -5,7 +5,6 @@ import (
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -19,8 +18,8 @@ func StaticPrivateNames(ir Statement) ([]string, bool) {
 		return nil, false
 	}
 	id := model.StatementID(ir.Index())
-	position := sort.Search(len(source.Functions), func(i int) bool { return source.Functions[i].Statements.End > id })
-	if position >= len(source.Functions) || id < source.Functions[position].Statements.Start {
+	position := source.FunctionIndex(id)
+	if position < 0 {
 		return nil, false
 	}
 	header := source.Functions[position].Header

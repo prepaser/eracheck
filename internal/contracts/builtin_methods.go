@@ -7,36 +7,7 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-// CountMethodContractTypes contains only overloads whose checked-in runtime
-// contract specifies argument types separately from the accepted arity table.
-// An omitted TypeKnown entry means that the manifest leaves that argument
-// unconstrained (for example, `any` or `variable`).
-var countMethodContractTypes = map[string]map[int]MethodContract{
-	"MAP_GETKEYS": {
-		1: {Min: 1, Max: 1, Strings: []bool{true}, TypeKnown: []bool{true}},
-		2: {Min: 2, Max: 2, Strings: []bool{true, false}, TypeKnown: []bool{true, true}},
-		3: {Min: 3, Max: 3, Strings: []bool{true, true, false}, TypeKnown: []bool{true, false, true}},
-	},
-	"DT_ROW_REMOVE": {
-		2: {Min: 2, Max: 2, Strings: []bool{true, false}, TypeKnown: []bool{true, true}},
-		3: {Min: 3, Max: 3, Strings: []bool{true, false, false}, TypeKnown: []bool{true, false, true}},
-	},
-	"GCLEAR": {
-		2: {Min: 2, Max: 2, Strings: []bool{false, false}, TypeKnown: []bool{true, true}},
-		6: {Min: 6, Max: 6, Strings: []bool{false, false, false, false, false, false}, TypeKnown: []bool{true, true, true, true, true, true}},
-	},
-	"GDRAWSPRITE": {
-		2: {Min: 2, Max: 2, Strings: []bool{false, true}, TypeKnown: []bool{true, true}},
-		4: {Min: 4, Max: 4, Strings: []bool{false, true, false, false}, TypeKnown: []bool{true, true, true, true}},
-		6: {Min: 6, Max: 6, Strings: []bool{false, true, false, false, false, false}, TypeKnown: []bool{true, true, true, true, true, true}},
-		7: {Min: 7, Max: 7, Strings: []bool{false, true, false, false, false, false, false}, TypeKnown: []bool{true, true, true, true, true, true, false}},
-	},
-	"SPRITECREATE": {
-		2: {Min: 2, Max: 2, Strings: []bool{true, false}, TypeKnown: []bool{true, true}},
-		6: {Min: 6, Max: 6, Strings: []bool{true, false, false, false, false, false}, TypeKnown: []bool{true, true, true, true, true, true}},
-	},
-}
-
+// CountMethodContract borrows the generated parameter slices for read-only use.
 func CountMethodContract(name string, count int) (MethodContract, bool) {
 	contracts := countMethodContractTypes[strings.ToUpper(model.TrimSyntaxSpace(name, model.DefaultSyntaxPolicy()))]
 	contract, ok := contracts[count]

@@ -517,17 +517,20 @@ func executeFunctionSemanticFlow(plan functionSemanticPlan, context summaryConte
 	if trackReturnState {
 		initial = execution.returnEnv
 	}
-	flowResult := executeSummaryNodeFlow(
-		plan.flow, plan.source, execution.effects, execution.invocations,
-		execution.nonReturning,
-		summaryPostValueTargets{
+	run := summaryFlowExecution{
+		functionSemanticPlan: plan,
+		effects:              execution.effects, invocations: execution.invocations,
+		nonReturning: execution.nonReturning, function: context.function,
+		targets: summaryPostValueTargets{
 			refs: refs, refElements: refElements, globals: globalKeys, resources: resources,
 			character: trackCharacter,
 		},
-		plan, context.function, execution.returnState,
-		execution.globals, execution.pure, execution.costTiming, trackFacts, returnValues,
-		initial, trackReturnState,
-	)
+		returnState: execution.returnState, globals: execution.globals,
+		pure: execution.pure, costTiming: execution.costTiming,
+		trackState: trackFacts || trackReturnState, initial: initial,
+		result: summaryFlowResult{returnValues: returnValues},
+	}
+	flowResult := run.Run()
 	result.returns = flowResult.returns
 	result.returnValues = flowResult.returnValues
 	if trackFacts {
@@ -698,43 +701,12 @@ type summaryReturnValues struct {
 	flowValid  bool
 }
 
-func executeSummaryNodeFlow(
-	flow flowcall.SummaryControlFlow,
-	source flowir.Source,
-	effects map[string]flowcall.Summary,
-	invocations map[flowir.Location][]flowcall.SummaryInvocation,
-	nonReturning func(string) bool,
-	targets summaryPostValueTargets,
-	semanticPlan functionSemanticPlan,
-	function flowir.Function,
-	returnState semanticReturnState,
-	globals map[string]flowir.GlobalDecl,
-	pure func(bool, string) bool,
-	costTiming *flowreport.SummaryCostTiming,
-	trackState bool,
-	returnValues summaryReturnValues,
-	initial flowvalue.Env,
-	trackReturnState bool,
-) summaryFlowResult {
-	execution := summaryFlowExecution{
-		flow: flow, source: source, effects: effects, invocations: invocations,
-		nonReturning: nonReturning, targets: targets,
-		semanticPlan: semanticPlan, function: function,
-		returnState: returnState, globals: globals, pure: pure, costTiming: costTiming,
-		trackState: trackState || trackReturnState, initial: initial,
-		result: summaryFlowResult{returnValues: returnValues},
-	}
-	return execution.Run()
-}
-
 type summaryFlowExecution struct {
-	flow         flowcall.SummaryControlFlow
-	source       flowir.Source
+	functionSemanticPlan
 	effects      map[string]flowcall.Summary
 	invocations  map[flowir.Location][]flowcall.SummaryInvocation
 	nonReturning func(string) bool
 	targets      summaryPostValueTargets
-	semanticPlan functionSemanticPlan
 	function     flowir.Function
 	returnState  semanticReturnState
 	globals      map[string]flowir.GlobalDecl
@@ -761,7 +733,7 @@ func (e *summaryFlowExecution) CollectFunctionReturnTransfer() {
 		started = time.Now()
 	}
 	e.result.returns = collectFunctionReturnTransfer(
-		e.semanticPlan, e.function, e.globals,
+		e.functionSemanticPlan, e.function, e.globals,
 		e.returnState, e.pure, e.result.returnValues,
 	)
 	if !started.IsZero() {
@@ -771,7 +743,7 @@ func (e *summaryFlowExecution) CollectFunctionReturnTransfer() {
 
 func (e *summaryFlowExecution) RunControlOnly() summaryFlowResult {
 	e.result.returns = collectFunctionReturnTransfer(
-		e.semanticPlan, e.function, e.globals,
+		e.functionSemanticPlan, e.function, e.globals,
 		e.returnState, e.pure, e.result.returnValues,
 	)
 	e.reached = make([]bool, len(e.flow.Nodes))
@@ -1080,15 +1052,15 @@ func (e *summaryFlowExecution) SourceCompletion(at int, node flowcall.SummaryCon
 }
 
 func (e *summaryFlowExecution) NodeInvocations(at int, node flowcall.SummaryControlFlowNode) []flowcall.SummaryInvocation {
-	if at >= 0 && e.semanticPlan.invocationViews != nil {
-		return e.semanticPlan.invocationViews[at].node
+	if at >= 0 && e.invocationViews != nil {
+		return e.invocationViews[at].node
 	}
 	return floweval.SummaryNodeInvocations(node, e.source, e.invocations)
 }
 
 func (e *summaryFlowExecution) InvocationView(at int, node flowcall.SummaryControlFlowNode) summaryInvocationViews {
-	if at >= 0 && e.semanticPlan.invocationViews != nil {
-		return e.semanticPlan.invocationViews[at]
+	if at >= 0 && e.invocationViews != nil {
+		return e.invocationViews[at]
 	}
 	all := e.NodeInvocations(at, node)
 	view := summaryInvocationViews{node: all, evaluated: all, hadInvocations: len(all) != 0}
@@ -1129,32 +1101,6 @@ func summaryFlowCompletion(
 		}
 	}
 	return outcome
-}
-
-func refineSummaryEdge(
-	flow flowcall.SummaryControlFlow,
-	source flowir.Source,
-	at, next int,
-	in flowvalue.Env,
-) (flowvalue.Env, bool) {
-	if at+1 >= len(flow.Nodes) {
-		return in, true
-	}
-	node := flow.Nodes[at]
-	if node.Source < 0 || int(node.Source) >= source.LineCount() {
-		return in, true
-	}
-	ir := source.Line(int(node.Source))
-	switch execution.Compile(ir).Operation {
-	case contracts.OpFor:
-		return floweval.RefineForEdgeIR(in, ir, next == at+1)
-	case contracts.OpCondition, contracts.OpWhile, contracts.OpRepeat:
-		operand := ir.CachedExpression()
-		if operand.Parsed {
-			return floweval.RefineConditionID(in, operand.Arena, operand.Expression, next == at+1)
-		}
-	}
-	return in, true
 }
 
 func postValueTargets(

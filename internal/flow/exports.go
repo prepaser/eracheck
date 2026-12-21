@@ -1,18 +1,13 @@
 package flow
 
 import (
-	"github.com/prepaser/eracheck/internal/contracts"
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 )
 
 func AnalysisMetrics(result Result) []AnalysisMetric {
 	return flowreport.AnalysisMetrics(result)
-}
-func BuiltinSpecs() []contracts.BuiltinSpec {
-	return flowir.BuiltinSpecs()
 }
 
 type FactID = flowstate.FactID

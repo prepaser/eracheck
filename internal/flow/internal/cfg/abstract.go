@@ -402,9 +402,11 @@ func transferAbstractCFGMapNodeLease(
 		transferRawStringAssignment(node, floweval.MapTransferAccess(out.State(), context.namePolicy, context.authority),
 			&floweval.FormattedCallContext{Statement: CfgNodeIR(node), Effects: context.effects, Invocations: invocations, Runtime: context.runtimeProof})
 	} else {
-		floweval.TransferAbstractIRWithRuntime(
-			node.Plan(), CfgNodeIR(node), out.State(), context.effects, invocations, node.Calls(), true, true, context.authority, context.runtimeProof, context.namePolicy, CfgNodeSyntaxPolicy(node),
-		)
+		transfer := floweval.StateTransfer{
+			Plan: node.Plan(), Statement: CfgNodeIR(node), Effects: context.effects, Invocations: invocations,
+			CallNames: node.Calls(), Cached: true, Runtime: context.runtimeProof, Syntax: CfgNodeSyntaxPolicy(node),
+		}
+		transfer.TransferMap(out.State(), context.namePolicy, context.authority)
 	}
 	if mode == joinSkippedOutput {
 		joined := flowvalue.JoinEnv(in, out.State())

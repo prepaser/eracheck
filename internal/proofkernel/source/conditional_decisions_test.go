@@ -15,12 +15,12 @@ func concreteGuardRows(raw string, choice map[string]bool) string {
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			key := line[1 : len(line)-1]
 			switch {
-			case guardCondition(key, "IF"):
-				v := choice[key[3:]]
+			case strings.Fields(key)[0] == "IF":
+				v := choice[strings.Fields(key)[1]]
 				stack = append(stack, frame{v, v})
-			case guardCondition(key, "ELSEIF"):
+			case strings.Fields(key)[0] == "ELSEIF":
 				top := &stack[len(stack)-1]
-				v := choice[key[7:]]
+				v := choice[strings.Fields(key)[1]]
 				top.current = !top.taken && v
 				top.taken = top.taken || v
 			case key == "ELSE":
@@ -40,15 +40,16 @@ func concreteGuardRows(raw string, choice map[string]bool) string {
 
 func TestConditionalUnitChoicesCoverActiveRows(t *testing.T) {
 	for _, raw := range []string{
+		"@MAIN\n[IF  A]\nPRINTL a\n[ELSEIF\tB]\nPRINTL b\n[ELSE]\nPRINTL c\n[ENDIF]\n",
 		"@MAIN\n[IF A]\nPRINTL a\n[ELSEIF B]\nPRINTL b\n[ELSE]\nPRINTL c\n[ENDIF]\n",
 		"@MAIN\n[IF A]\nPRINTL a\n[IF B]\nPRINTL b\n[ELSE]\nPRINTL c\n[ENDIF]\nPRINTL d\n[ELSE]\nPRINTL e\n[ENDIF]\n",
 		"@MAIN\n[IF A]\n[IF B]\nPRINTL b\n[ENDIF]\n[ENDIF]\n[IF A]\nPRINTL c\n[ENDIF]\n",
 	} {
-		groups, ok := ConditionalUnitGroups([]string{raw})
+		groups, ok := ConditionalUnitGroups([]ConditionalFile{NewConditionalFile(raw, false)})
 		if !ok || len(groups) != 1 {
 			t.Fatalf("groups %+v %t", groups, ok)
 		}
-		choices, ok := ConditionalUnitChoices([]string{raw}, groups[0], false, 8)
+		choices, ok := ConditionalUnitChoices([]ConditionalFile{NewConditionalFile(raw, false)}, groups[0], false, 8)
 		if !ok {
 			t.Fatalf("no choices for %q", raw)
 		}
@@ -71,14 +72,14 @@ func TestConditionalUnitChoicesCoverActiveRows(t *testing.T) {
 
 func TestConditionalUnitChoicesLimitsCombinations(t *testing.T) {
 	raw := "@MAIN\n[IF A]\nPRINTL a\n[ELSEIF B]\nPRINTL b\n[ELSE]\nPRINTL c\n[ENDIF]\n"
-	groups, ok := ConditionalUnitGroups([]string{raw})
+	groups, ok := ConditionalUnitGroups([]ConditionalFile{NewConditionalFile(raw, false)})
 	if !ok {
 		t.Fatal("groups")
 	}
-	if _, ok := ConditionalUnitChoices([]string{raw}, groups[0], false, 2); ok {
+	if _, ok := ConditionalUnitChoices([]ConditionalFile{NewConditionalFile(raw, false)}, groups[0], false, 2); ok {
 		t.Fatal("accepted three reachable patterns under limit two")
 	}
-	choices, ok := ConditionalUnitChoices([]string{raw}, groups[0], false, 3)
+	choices, ok := ConditionalUnitChoices([]ConditionalFile{NewConditionalFile(raw, false)}, groups[0], false, 3)
 	if !ok || len(choices) != 3 {
 		t.Fatalf("choices=%v valid=%t", choices, ok)
 	}
@@ -86,24 +87,24 @@ func TestConditionalUnitChoicesLimitsCombinations(t *testing.T) {
 
 func TestConditionalUnitCoverageRejectsForgedChoices(t *testing.T) {
 	raw := "@MAIN\n[IF A]\nPRINTL a\n[ELSEIF B]\nPRINTL b\n[ELSE]\nPRINTL c\n[ENDIF]\n"
-	groups, ok := ConditionalUnitGroups([]string{raw})
+	groups, ok := ConditionalUnitGroups([]ConditionalFile{NewConditionalFile(raw, false)})
 	if !ok {
 		t.Fatal("groups")
 	}
-	choices, ok := ConditionalUnitChoices([]string{raw}, groups[0], false, 4)
-	if !ok || !VerifyConditionalUnitChoices([]string{raw}, choices, false) {
+	choices, ok := ConditionalUnitChoices([]ConditionalFile{NewConditionalFile(raw, false)}, groups[0], false, 4)
+	if !ok || !VerifyConditionalUnitChoices([]ConditionalFile{NewConditionalFile(raw, false)}, choices, false) {
 		t.Fatal("valid choices rejected")
 	}
-	if VerifyConditionalUnitChoices([]string{raw}, choices[:len(choices)-1], false) {
+	if VerifyConditionalUnitChoices([]ConditionalFile{NewConditionalFile(raw, false)}, choices[:len(choices)-1], false) {
 		t.Fatal("accepted incomplete coverage")
 	}
 	forged := append([]map[string]bool(nil), choices...)
 	forged[1] = forged[0]
-	if VerifyConditionalUnitChoices([]string{raw}, forged, false) {
+	if VerifyConditionalUnitChoices([]ConditionalFile{NewConditionalFile(raw, false)}, forged, false) {
 		t.Fatal("accepted duplicate choices")
 	}
 	changed := strings.Replace(raw, "PRINTL b", "[IF C]\nPRINTL b\n[ENDIF]", 1)
-	if VerifyConditionalUnitChoices([]string{changed}, choices, false) {
+	if VerifyConditionalUnitChoices([]ConditionalFile{NewConditionalFile(changed, false)}, choices, false) {
 		t.Fatal("accepted changed guard")
 	}
 }

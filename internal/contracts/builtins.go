@@ -314,7 +314,13 @@ func InputCommandAvailable(name, engine string) bool {
 var builtinSpecIndex = func() map[string]int {
 	index := make(map[string]int, len(builtinSpecs))
 	for i := range builtinSpecs {
-		index[builtinSpecs[i].Name] = i
+		spec := &builtinSpecs[i]
+		spec.BoundedResultVariants = builtinResultVariants[spec.Name]
+		if BuiltinActivationGuarded(spec.Name) {
+			spec.ArgumentPolicy = BuiltinArgumentsEagerPrefix
+			spec.HasEagerPrefix = true
+		}
+		index[spec.Name] = i
 	}
 	return index
 }()
@@ -335,6 +341,15 @@ func BuiltinView(name string) (BuiltinSpec, bool) {
 		return BuiltinSpec{}, false
 	}
 	return builtinSpecs[i], true
+}
+
+// BuiltinViews iterates the same read-only records as BuiltinView.
+func BuiltinViews(yield func(BuiltinSpec) bool) {
+	for _, spec := range builtinSpecs {
+		if !yield(spec) {
+			return
+		}
+	}
 }
 
 func BuiltinSpecs() []BuiltinSpec {
@@ -361,6 +376,7 @@ func portableBuiltinSpec(spec BuiltinSpec) BuiltinSpec {
 	spec.CountContracts = maps.Clone(spec.CountContracts)
 	spec.EmueraEMCountContracts = maps.Clone(spec.EmueraEMCountContracts)
 	spec.Emuera1824CountContracts = maps.Clone(spec.Emuera1824CountContracts)
+	spec.BoundedResultVariants = append([]BuiltinResultContract(nil), spec.BoundedResultVariants...)
 	spec.GraphicsIDs = cloneInts(spec.GraphicsIDs)
 	spec.GraphicsColors = cloneInts(spec.GraphicsColors)
 	return spec

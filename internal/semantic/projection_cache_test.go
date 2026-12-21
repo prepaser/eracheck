@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/contracts"
+	"github.com/prepaser/eracheck/internal/flow"
 	"github.com/prepaser/eracheck/internal/frontend"
 	"github.com/prepaser/eracheck/internal/model"
 )
@@ -16,7 +17,7 @@ func TestProjectionCacheMatchesWholeProject(t *testing.T) {
 	for name, body := range map[string]string{
 		"a.erb": "@USER_A\n#DIM USER_X\nUSER_X=1\n[IF FLAG]\nUSER_X=0\n[ENDIF]\nSKIPDISP 0\nPRINTV 1/USER_X\nRETURN\n",
 		"b.erb": "@USER_B\n#DIM USER_Y\nUSER_Y=1\n[IF OTHER]\nUSER_Y=0\n[ENDIF]\nSKIPDISP 0\nPRINTV 1/USER_Y\nRETURN\n",
-		"c.erb": "@USER_C\n#DIM USER_Z\nUSER_Z=3\nRETURN\n",
+		"c.erb": "@USER_C\n#DIM USER_Z\nUSER_Z=0\nUSER_Z=USER_Z && XML_REPLACE(\"missing\", \"[\")\nRETURN\n",
 	} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0600); err != nil {
 			t.Fatal(err)
@@ -38,7 +39,10 @@ func TestProjectionCacheMatchesWholeProject(t *testing.T) {
 	if cache == nil {
 		t.Fatal("independent files not cached")
 	}
-	for _, value := range []bool{true, false} {
+	if _, err := flow.AnalyzeProject(root, loaded.Project, &baseline, config); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []bool{true, false, true} {
 		projected, ok := frontend.Reproject(loaded, map[string]bool{"FLAG": value})
 		if !ok {
 			t.Fatal("projection failed")
@@ -50,6 +54,9 @@ func TestProjectionCacheMatchesWholeProject(t *testing.T) {
 		want := Analyze(projected.Project, config)
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("value=%t cached=%#v full=%#v", value, got, want)
+		}
+		if _, err := flow.AnalyzeProject(root, projected.Project, &got, config); err != nil {
+			t.Fatal(err)
 		}
 	}
 	facts.RepeatedSources["unrelated.erb"] = 2

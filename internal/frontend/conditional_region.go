@@ -47,7 +47,7 @@ func (p *sourcePreprocessor) resolveConditionalRegion() bool {
 		guard := p.regionGuards[line.Line]
 		rows = append(rows, proofsource.GuardedLine{Line: line.Line, OpenLine: guard.OpenLine, Arm: guard.Arm, Text: reader.Text(record.Text), Active: line.Analyze})
 	}
-	region := proofsource.GuardRegion{First: p.barrierOpen, Debug: p.request.Debug, Rows: rows}
+	region := proofsource.GuardRegion{FullWidth: p.request.Runtime.FullWidthSpaceEnabled(), First: p.barrierOpen, Debug: p.request.Debug, Rows: rows}
 	roles, ok := proofsource.ProjectConditionalRegion(p.source.Text, region)
 	if !ok {
 		return false

@@ -13,7 +13,7 @@ type projectionContext struct {
 	candidateStart, candidateEnd int
 }
 
-func projectionRaws(loaded Result) ([]string, bool) {
+func projectionRaws(loaded Result) ([]proofsource.ConditionalFile, bool) {
 	if loaded.projection == nil || loaded.projection.request.continuationReplacementAmbiguous || loaded.projection.request.Defines != nil || loaded.projection.request.renameAmbiguous || !loaded.Project.SourcesComplete() || loaded.Project.SourceSetAmbiguous() {
 		return nil, false
 	}
@@ -22,12 +22,17 @@ func projectionRaws(loaded Result) ([]string, bool) {
 			return nil, false
 		}
 	}
-	var raws []string
+	sources := loaded.Project.SourceView()
+	request := loaded.projection.request
+	if len(request.Rename.Entries) == 0 && !slices.ContainsFunc(sources, func(file model.SourceFile) bool { return strings.Contains(file.Text, "[IF") }) {
+		return nil, false
+	}
+	raws := make([]proofsource.ConditionalFile, 0, len(sources))
 	for _, source := range loaded.Project.SourceView() {
 		if source.DecodingAmbiguous || source.SourceSetAmbiguous || source.LoaderEffectsOpaque || len(source.DecodingUncertainLines) != 0 {
 			return nil, false
 		}
-		raws = append(raws, loaded.projection.request.Rename.Apply(source.Text))
+		raws = append(raws, proofsource.NewConditionalFile(request.Rename.Apply(source.Text), request.Runtime.FullWidthSpaceEnabled()))
 	}
 	return raws, true
 }
@@ -90,7 +95,7 @@ func reprojectFiles(loaded Result, assumptions map[string]bool) (Result, bool) {
 	}
 	selected := make(map[string]bool)
 	paths := make(map[string]bool, len(sources))
-	raws := make([]string, 0, len(sources))
+	raws := make([]proofsource.ConditionalFile, 0, len(sources))
 	for i, source := range sources {
 		if source.ID != model.FileID(i+1) || source.IR != sources[0].IR {
 			return Result{}, false
@@ -102,9 +107,9 @@ func reprojectFiles(loaded Result, assumptions map[string]bool) (Result, bool) {
 		if strings.Contains(upper, "#DEFINE") || strings.Contains(upper, "#UNDEF") {
 			return Result{}, false
 		}
-		raws = append(raws, source.Text)
+		raws = append(raws, proofsource.NewConditionalFile(source.Text, request.Runtime.FullWidthSpaceEnabled()))
 		paths[source.Path] = true
-		if names, ok := proofsource.ConditionalNames([]string{source.Text}); ok {
+		if names, ok := proofsource.ConditionalNames(raws[i : i+1]); ok {
 			for _, name := range names {
 				if _, exists := assumptions[name]; exists {
 					selected[source.Path] = true

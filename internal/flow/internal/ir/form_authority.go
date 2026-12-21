@@ -2,46 +2,41 @@ package ir
 
 import (
 	"fmt"
-	"sort"
 
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-func StatementFunctionIdentity(ir Statement) string {
+func statementFunction(ir Statement) (model.FunctionRange, bool) {
 	if ir.Model == nil {
-		return ""
+		return model.FunctionRange{}, false
 	}
 	source, ok := ir.Model.SourceFile(ir.Location().File)
 	if !ok {
+		return model.FunctionRange{}, false
+	}
+	index := source.FunctionIndex(model.StatementID(ir.Index()))
+	if index < 0 {
+		return model.FunctionRange{}, false
+	}
+	return source.Functions[index], true
+}
+
+func StatementFunctionIdentity(ir Statement) string {
+	function, ok := statementFunction(ir)
+	if !ok {
 		return ""
 	}
-	index := sort.Search(len(source.Functions), func(index int) bool {
-		return source.Functions[index].Statements.End > model.StatementID(ir.Index())
-	})
-	if index == len(source.Functions) || model.StatementID(ir.Index()) < source.Functions[index].Statements.Start {
-		return ""
-	}
-	header := ir.Model.Reader.StatementRef(source.Functions[index].Header)
+	header := ir.Model.Reader.StatementRef(function.Header)
 	if header == nil {
 		return ""
 	}
-	return fmt.Sprintf("%s:%d:%s", source.Path, header.Location.Line, ir.Model.Reader.Text(header.Text))
+	return fmt.Sprintf("%s:%d:%s", ir.Location().File, header.Location.Line, ir.Model.Reader.Text(header.Text))
 }
 
 func StatementFunctionOwner(ir Statement) string {
-	if ir.Model == nil {
-		return ""
-	}
-	source, ok := ir.Model.SourceFile(ir.Location().File)
+	function, ok := statementFunction(ir)
 	if !ok {
 		return ""
 	}
-	id := model.StatementID(ir.Index())
-	index := sort.Search(len(source.Functions), func(index int) bool {
-		return source.Functions[index].Statements.End > id
-	})
-	if index == len(source.Functions) || id < source.Functions[index].Statements.Start {
-		return ""
-	}
-	return ir.Model.Reader.Symbol(source.Functions[index].Name)
+	return ir.Model.Reader.Symbol(function.Name)
 }

@@ -24,6 +24,8 @@ type Options = model.Config
 type AnalysisAudit = flowreport.AnalysisAudit
 type AuditSelection = flowreport.AuditSelection
 
+// AnalyzeProject and the audit variants consume the semantic result.
+// Runtime checks must be private to this analysis.
 func AnalyzeProject(
 	root string,
 	project model.Project,

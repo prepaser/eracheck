@@ -14,7 +14,7 @@ func BenchmarkSummaryInertTransfer(b *testing.B) {
 	source := summaryTestSource("test.erb", []string{"ELSE"})
 	ir := source.Line(0)
 	node := flowcall.SummaryControlFlowNode{Source: 0}
-	execution := summaryMapExecution{summaryFlowExecution: &summaryFlowExecution{source: source, flow: flowcall.SummaryControlFlow{Nodes: []flowcall.SummaryControlFlowNode{node}}}}
+	execution := summaryMapExecution{summaryFlowExecution: &summaryFlowExecution{functionSemanticPlan: functionSemanticPlan{source: source, flow: flowcall.SummaryControlFlow{Nodes: []flowcall.SummaryControlFlowNode{node}}}}}
 	input := make(flowvalue.Env, 16)
 	for i := 0; i < 16; i++ {
 		input[string(rune('A'+i))] = flowvalue.Constant(i)

@@ -2,6 +2,16 @@
 
 package contracts
 
+func BuiltinActivationGuarded(name string) bool {
+	switch name {
+	case "GETKEY":
+		return true
+	case "GETKEYTRIGGERED":
+		return true
+	}
+	return false
+}
+
 type Operation uint8
 
 const (

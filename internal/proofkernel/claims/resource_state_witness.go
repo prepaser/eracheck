@@ -1,32 +1,6 @@
 package claims
 
-import (
-	"strconv"
-	"strings"
-
-	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
-	proofpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
-	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
-)
-
-func resourceStateCallWithPolicy(source string, policy NamePolicy, syntax SyntaxPolicy) (string, []string, VerifierContractKind, bool) {
-	source = strings.TrimSpace(source)
-	if _, right, _, assignment := summarySourceAssignmentParts(source); assignment {
-		source = right
-	}
-	if command, arguments, ok := runtimeMutationCallExpression(source); ok {
-		if open := strings.IndexByte(source, '('); open > 0 {
-			return strings.TrimSpace(source[:open]), arguments, VerifierMethodKind, true
-		}
-		return command, arguments, VerifierMethodKind, true
-	}
-	command, arguments := sourceCommandWithPolicy(strings.TrimSpace(source), syntax)
-	if command == "" || strings.TrimSpace(arguments) == "" {
-		return "", nil, VerifierCommandKind, false
-	}
-	parsed, ok := mutation.Arguments(arguments)
-	return command, parsed, VerifierCommandKind, ok
-}
+import "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 
 func resourceVerifierContractForPolicy(name string, kind VerifierContractKind, profile EngineProfile, arguments []string, policy NamePolicy, syntax SyntaxPolicy, authority *CFGAuthority) (Contract, bool) {
 	canonical, ok := resourceBuiltinName(name, policy, authority)
@@ -71,36 +45,6 @@ func resourceArgumentTypesWithPolicy(arguments []string, policy NamePolicy, synt
 	return types, true
 }
 
-func resourceWitnessKeyWithPolicy(family, source string, policy NamePolicy, syntaxPolicy SyntaxPolicy, profiles ...EngineProfile) (string, bool) {
-	profile := EngineCommon
-	if len(profiles) != 0 {
-		profile = profiles[0]
-	}
-	resourceKey := ""
-	ok := withSourceExpressionNamePolicy(source, policy, syntaxPolicy, func(expression syntax.Ref) bool {
-		switch family {
-		case "map", "datatable":
-			resourceKey = expression.Symbol()
-			return expression.Kind() == syntax.String
-		case "sprite":
-			var exact bool
-			resourceKey, exact = proofpolicy.SpriteResourceKey(expression.Symbol(), profile)
-			return expression.Kind() == syntax.String && exact
-		case "xml":
-			var exact bool
-			resourceKey, exact = resourceXMLWitnessKey(expression)
-			return exact
-		case "graphics":
-			var exact bool
-			resourceKey, exact = resourceIntegerWitnessKey(expression)
-			return exact
-		default:
-			return false
-		}
-	})
-	return resourceKey, ok
-}
-
 func resourceBuiltinName(name string, policy NamePolicy, authority *CFGAuthority) (string, bool) {
 	canonical, ok := policy.Normalize(NameFunctions, name)
 	if !ok || !builtinNameAvailable(canonical, name, policy, authority) {
@@ -137,19 +81,4 @@ func builtinNameAvailable(canonical, source string, policy NamePolicy, authority
 	}
 	available, known := authority.Resolve(NameFunctions, source)
 	return known && !available
-}
-
-func resourceXMLWitnessKey(expression syntax.Ref) (string, bool) {
-	if expression.Kind() == syntax.String {
-		return expression.Symbol(), true
-	}
-	return resourceIntegerWitnessKey(expression)
-}
-
-func resourceIntegerWitnessKey(expression syntax.Ref) (string, bool) {
-	value, exact := runtimeMutationExactInteger(expression)
-	if !exact {
-		return "", false
-	}
-	return strconv.Itoa(value), true
 }

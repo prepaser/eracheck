@@ -11,7 +11,7 @@ type Transition struct {
 }
 
 func Transitions(input string, profile EngineProfile, names NamePolicy, syntax SyntaxPolicy, authority *source.FunctionAvailability) ([]Transition, bool) {
-	command, args, kind, ok := resourceStateCallWithPolicy(input, names, syntax)
+	command, args, kind, ok := ParseStateCall(input, syntax)
 	if !ok || len(args) == 0 {
 		return nil, false
 	}
@@ -23,7 +23,7 @@ func Transitions(input string, profile EngineProfile, names NamePolicy, syntax S
 	if !ok || operation != "resource-create" && operation != "resource-release" {
 		return nil, false
 	}
-	resourceKey, ok := resourceWitnessKeyWithPolicy(family, args[0], names, syntax, profile)
+	resourceKey, ok := WitnessKey(family, args[0], names, syntax, profile)
 	if !ok {
 		return nil, false
 	}

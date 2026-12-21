@@ -1,13 +1,10 @@
 package ir
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/contracts"
 )
-
-var BuiltinRegistry = contracts.BuiltinSpecMap()
 
 func NameSet(names string) map[string]bool {
 	result := make(map[string]bool)
@@ -30,8 +27,7 @@ func CommandArgumentPolicy(name string) contracts.BuiltinArgumentPolicy {
 }
 
 func LookupBuiltinSpec(name string) (contracts.BuiltinSpec, bool) {
-	spec, ok := BuiltinRegistry[Key(name)]
-	return spec, ok
+	return contracts.BuiltinView(Key(name))
 }
 
 func BuiltinSemanticsAvailable(spec contracts.BuiltinSpec, engine string) bool {
@@ -67,13 +63,4 @@ func runtimeAvailability(emueraEM, emuera1824 bool, engine string) bool {
 	default:
 		return false
 	}
-}
-
-func BuiltinSpecs() []contracts.BuiltinSpec {
-	specs := make([]contracts.BuiltinSpec, 0, len(BuiltinRegistry))
-	for _, spec := range BuiltinRegistry {
-		specs = append(specs, spec)
-	}
-	sort.Slice(specs, func(i, j int) bool { return specs[i].Name < specs[j].Name })
-	return specs
 }

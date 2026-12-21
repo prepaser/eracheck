@@ -198,20 +198,12 @@ func runtimeMutationCall(source string) (string, []string, bool) {
 }
 
 func runtimeMutationCallExpression(source string) (string, []string, bool) {
-	open := strings.IndexByte(source, '(')
-	if open <= 0 || !strings.HasSuffix(strings.TrimSpace(source), ")") {
+	name, body, ok := pksyntax.WholeCall(source, pkpolicy.DefaultSyntaxPolicy())
+	if !ok {
 		return "", nil, false
 	}
-	name := key(strings.TrimSpace(source[:open]))
-	if name == "" {
-		return "", nil, false
-	}
-	close, ok := ClosingParen(source, open)
-	if !ok || strings.TrimSpace(source[close+1:]) != "" {
-		return "", nil, false
-	}
-	arguments, ok := Arguments(source[open+1 : close])
-	return name, arguments, ok
+	arguments, ok := Arguments(body)
+	return key(name), arguments, ok
 }
 
 func ClosingParen(source string, open int) (int, bool) {

@@ -10,7 +10,7 @@ import (
 
 var commandNames = func() []string {
 	var names []string
-	for _, spec := range contracts.BuiltinSpecs() {
+	for spec := range contracts.BuiltinViews {
 		if contracts.BuiltinCommandAvailable(spec, "common") {
 			names = append(names, spec.Name)
 		}

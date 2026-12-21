@@ -115,7 +115,8 @@ func (e *summaryMapExecution) ExecuteAt(at int, node flowcall.SummaryControlFlow
 			selected = &value
 		}
 	}
-	out, outcome := floweval.TransferPrepared(execution.Compile(ir), ir, in, e.effects, view.evaluated, view.hadInvocations, ir.MetadataEvaluatedCallNames(), true, selected, e.semanticPlan.source.NamePolicy)
+	transfer := floweval.StateTransfer{Plan: execution.Compile(ir), Statement: ir, Effects: e.effects, Invocations: view.evaluated, HadInvocations: view.hadInvocations, CallNames: ir.MetadataEvaluatedCallNames(), CaseSelection: selected, Cached: true, InvocationsPrepared: true}
+	out, outcome := transfer.ApplyMap(in, false, e.source.NamePolicy, nil)
 	outcome.Control = control.Control
 	if outcome.Completion == pkexpr.CompletionNormal && control.Completion == pkexpr.CompletionNoReturn {
 		outcome.Completion = control.Completion
@@ -126,7 +127,7 @@ func (e *summaryMapExecution) ExecuteAt(at int, node flowcall.SummaryControlFlow
 func (e *summaryMapExecution) Propagate(at int, out flowvalue.Env) {
 	for edge := 0; edge < e.flow.Edges[at].Len(); edge++ {
 		next := e.flow.Edges[at].At(edge)
-		candidate, feasible := refineSummaryEdge(e.flow, e.source, at, next, out)
+		candidate, feasible := e.refinementAt(at).apply(out, next == at+1)
 		if !feasible {
 			continue
 		}

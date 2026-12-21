@@ -323,8 +323,12 @@ func checkManifestArgumentPolicy(t *testing.T, entry builtinManifestEntry, spec 
 		if spec.Kind&contracts.BuiltinCommand != 0 && spec.CommandArguments != contracts.BuiltinArgumentsRaw {
 			t.Errorf("%s raw policy=%v", name, spec.CommandArguments)
 		}
+	case "eager":
+		if spec.Kind&contracts.BuiltinMethod != 0 && spec.HasEagerPrefix {
+			t.Errorf("%s has unexpected prefix filtering", name)
+		}
 	case "eager-prefix":
-		if spec.Kind&contracts.BuiltinMethod != 0 && !spec.HasEagerPrefix {
+		if spec.Kind&contracts.BuiltinMethod != 0 && (!spec.HasEagerPrefix || spec.ArgumentPolicy != contracts.BuiltinArgumentsEagerPrefix) {
 			t.Errorf("%s lost eager-prefix evaluation", name)
 		}
 	}

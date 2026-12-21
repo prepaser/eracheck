@@ -23,56 +23,42 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 )
 
-func transferAbstractIR(ir flowir.Statement, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, callNames []string, cached bool) flowvalue.Env {
-	return transferAbstractIRWithOwnership(ir, in, effects, invocations, callNames, cached, false)
-}
-
-func transferAbstractIRWithOwnership(ir flowir.Statement, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, callNames []string, cached, owned bool, policies ...pkpolicy.NamePolicy) flowvalue.Env {
-	return TransferAbstractIRWithAuthority(ir, in, effects, invocations, callNames, cached, owned, nil, policies...)
-}
-
 func TransferAbstractIRWithAuthority(ir flowir.Statement, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, callNames []string, cached, owned bool, authority *flowcall.Lookup, policies ...pkpolicy.NamePolicy) flowvalue.Env {
-	out, _ := transferAbstractIRWithAuthorityMode(flowexecution.Compile(ir), ir, in, effects, invocations, callNames, cached, owned, authority, nil, pkpolicy.SyntaxPolicy{}, false, false, nil, policies...)
-	return out
-}
-
-func TransferAbstractIRWithRuntime(plan flowexecution.Plan, ir flowir.Statement, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, callNames []string, cached, owned bool, authority *flowcall.Lookup, runtime *flowcertificate.SourceAuthorities, policy pkpolicy.NamePolicy, syntax pkpolicy.SyntaxPolicy) flowvalue.Env {
-	if modes, ok := ReplaceConstructionMutations(ir, MapTransferAccess(in, policy, authority), runtime); ok && runtime.Runtime.ReduceArgumentOnLoad != model.ArgumentReduction("YES") {
-		constructed := flowvalue.CloneEnv(in)
-		for _, mode := range modes {
-			evalAbstractMutableIDWithRuntime(mode.Arena, mode.Expression, MapTransferAccess(constructed, policy, authority), runtime, model.StatementID(ir.Index()))
-		}
-		first, _ := transferAbstractIRWithAuthorityMode(plan, ir, constructed, effects, invocations, callNames, cached, true, authority, runtime, syntax, false, false, nil, policy)
-		repeated, _ := transferAbstractIRWithAuthorityMode(plan, ir, in, effects, invocations, callNames, cached, false, authority, runtime, syntax, false, false, nil, policy)
-		joined := flowvalue.JoinEnv(first, repeated)
-		if owned {
-			clear(in)
-			maps.Copy(in, joined)
-			return in
-		}
-		return joined
-	}
-	out, _ := transferAbstractIRWithAuthorityMode(plan, ir, in, effects, invocations, callNames, cached, owned, authority, runtime, syntax, false, false, nil, policy)
-	return out
-}
-
-func TransferPrepared(plan flowexecution.Plan, ir flowir.Statement, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, hadInvocations bool, callNames []string, cached bool, selected *int, policy pkpolicy.NamePolicy) (flowvalue.Env, flowexecution.Outcome) {
-	return transferAbstractIRWithAuthorityMode(plan, ir, in, effects, invocations, callNames, cached, false, nil, nil, pkpolicy.SyntaxPolicy{}, true, hadInvocations, selected, policy)
-}
-
-func transferAbstractIRWithAuthorityMode(plan flowexecution.Plan, ir flowir.Statement, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, callNames []string, cached, owned bool, authority *flowcall.Lookup, runtime *flowcertificate.SourceAuthorities, syntax pkpolicy.SyntaxPolicy, invocationsPrepared, hadInvocations bool, selected *int, policies ...pkpolicy.NamePolicy) (flowvalue.Env, flowexecution.Outcome) {
 	var policy pkpolicy.NamePolicy
-	if len(policies) > 0 {
+	if len(policies) != 0 {
 		policy = policies[0]
 	}
-	initial := MapTransferAccess(in, policy, authority)
+	transfer := StateTransfer{Plan: flowexecution.Compile(ir), Statement: ir, Effects: effects, Invocations: invocations, CallNames: callNames, Cached: cached}
+	out, _ := transfer.ApplyMap(in, owned, policy, authority)
+	return out
+}
+
+func (t StateTransfer) ApplyMap(in flowvalue.Env, owned bool, policy pkpolicy.NamePolicy, authority *flowcall.Lookup) (flowvalue.Env, flowexecution.Outcome) {
+	t.Initial = MapTransferAccess(in, policy, authority)
 	out := in
 	if !owned {
 		out = flowvalue.CloneEnv(in)
 	}
-	state := MapTransferAccess(out, policy, authority)
-	outcome := ApplyStateEffects(StateTransfer{Plan: plan, Statement: ir, Initial: initial, State: state, Effects: effects, Invocations: invocations, CallNames: callNames, Cached: cached, Runtime: runtime, InvocationsPrepared: invocationsPrepared, HadInvocations: hadInvocations, Syntax: syntax, CaseSelection: selected})
-	return out, outcome
+	t.State = MapTransferAccess(out, policy, authority)
+	return out, ApplyStateEffects(t)
+}
+
+// TransferMap applies the statement in place, joining first and repeated executions when construction can mutate state.
+func (t StateTransfer) TransferMap(in flowvalue.Env, policy pkpolicy.NamePolicy, authority *flowcall.Lookup) {
+	modes, ok := ReplaceConstructionMutations(t.Statement, MapTransferAccess(in, policy, authority), t.Runtime)
+	if !ok || t.Runtime.Runtime.ReduceArgumentOnLoad == model.ArgumentReduction("YES") {
+		t.ApplyMap(in, true, policy, authority)
+		return
+	}
+	first := flowvalue.CloneEnv(in)
+	for _, mode := range modes {
+		evalAbstractMutableIDWithRuntime(mode.Arena, mode.Expression, MapTransferAccess(first, policy, authority), t.Runtime, model.StatementID(t.Statement.Index()))
+	}
+	t.ApplyMap(first, true, policy, authority)
+	repeated, _ := t.ApplyMap(in, false, policy, authority)
+	joined := flowvalue.JoinEnv(first, repeated)
+	clear(in)
+	maps.Copy(in, joined)
 }
 
 // StateTransfer holds borrowed input and writable output for one statement.
@@ -996,7 +982,8 @@ func repeatCountOnly(arena *flowir.Arena, id model.ExprID) bool {
 // disabled fact during project loading.
 var disabledBuiltinKeys = func() map[string]flowstate.FactKey {
 	keys := make(map[string]flowstate.FactKey)
-	for name, spec := range flowir.BuiltinRegistry {
+	for spec := range contracts.BuiltinViews {
+		name := spec.Name
 		if spec.Kind&contracts.BuiltinMethod != 0 && !contracts.BuiltinMethodSemanticsAvailable(spec, "common") {
 			keys[name] = flowstate.NewFactKey(flowvalue.AbstractDisabledPrefix + name)
 		}

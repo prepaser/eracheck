@@ -5,6 +5,7 @@ import (
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	"github.com/prepaser/eracheck/internal/flow/internal/execution"
+	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 	"github.com/prepaser/eracheck/internal/model"
@@ -20,7 +21,7 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 		return e.result
 	}
 	interner := flowstate.NewFactInterner()
-	interner.NamePolicy = e.semanticPlan.source.NamePolicy
+	interner.NamePolicy = e.source.NamePolicy
 	states := make([]flowstate.FactState, n)
 	reached := make([]bool, n)
 	terminal := make(map[int]flowstate.FactState)
@@ -46,8 +47,8 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 			e.result.mayReturn = true
 			continue
 		}
-		refine := summaryEdgeNeedsRefinement(e, at)
-		if refine {
+		refinement := e.refinementAt(at)
+		if refinement.active() {
 			if edgeInput == nil {
 				edgeInput = make(flowvalue.Env)
 			} else {
@@ -58,8 +59,8 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 		for edge := 0; edge < e.flow.Edges[at].Len(); edge++ {
 			next := e.flow.Edges[at].At(edge)
 			candidate := out
-			if refine {
-				refined, feasible := refineSummaryEdge(e.flow, e.source, at, next, edgeInput)
+			if refinement.active() {
+				refined, feasible := refinement.apply(edgeInput, next == at+1)
 				if !feasible {
 					continue
 				}
@@ -77,7 +78,7 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 			e.work = append(e.work, next)
 		}
 	}
-	if e.semanticPlan.returnStateRequired {
+	if e.returnStateRequired {
 		values := &e.result.returnValues
 		values.flow, values.flowFound, values.flowValid = flowvalue.Value{}, false, false
 		for at, state := range states {
@@ -141,29 +142,47 @@ func (e *summaryFlowExecution) executeFactAt(at int, node flowcall.SummaryContro
 	return out, outcome
 }
 
-func summaryEdgeNeedsRefinement(e *summaryFlowExecution, at int) bool {
-	if at+1 >= len(e.flow.Nodes) {
-		return false
+type summaryRefinement struct {
+	operation contracts.Operation
+	loop      flowir.Statement
+	condition flowir.OperandIR
+}
+
+func (p *functionSemanticPlan) refinementAt(at int) summaryRefinement {
+	if at+1 >= len(p.flow.Nodes) {
+		return summaryRefinement{}
 	}
-	node := e.flow.Nodes[at]
-	if node.Source < 0 || int(node.Source) >= e.source.LineCount() {
-		return false
+	node := p.flow.Nodes[at]
+	if node.Source < 0 || int(node.Source) >= p.source.LineCount() {
+		return summaryRefinement{}
 	}
-	ir := e.source.Line(int(node.Source))
-	switch execution.Compile(ir).Operation {
+	ir := p.source.Line(int(node.Source))
+	switch op := execution.Compile(ir).Operation; op {
 	case contracts.OpFor:
-		return true
+		return summaryRefinement{operation: op, loop: ir}
 	case contracts.OpCondition, contracts.OpWhile, contracts.OpRepeat:
 		operand := ir.CachedExpression()
-		if !operand.Parsed || operand.Arena == nil || !operand.Arena.Contains(operand.Expression) {
-			return false
-		}
-		switch operand.Arena.NodeAt(operand.Expression).Kind {
-		case model.ExprName, model.ExprUnary, model.ExprBinary:
-			return true
+		if operand.Parsed && operand.Arena != nil && operand.Arena.Contains(operand.Expression) {
+			switch operand.Arena.NodeAt(operand.Expression).Kind {
+			case model.ExprName, model.ExprUnary, model.ExprBinary:
+				return summaryRefinement{operation: op, condition: operand}
+			}
 		}
 	}
-	return false
+	return summaryRefinement{}
+}
+
+func (r summaryRefinement) active() bool { return r.operation != contracts.OpUnknown }
+
+func (r summaryRefinement) apply(in flowvalue.Env, body bool) (flowvalue.Env, bool) {
+	switch r.operation {
+	case contracts.OpUnknown:
+		return in, true
+	case contracts.OpFor:
+		return floweval.RefineForEdgeIR(in, r.loop, body)
+	default:
+		return floweval.RefineConditionID(in, r.condition.Arena, r.condition.Expression, body)
+	}
 }
 
 func (e *summaryFlowExecution) joinSummaryFacts(interner *flowstate.FactInterner, node int, left, right flowstate.FactState) (flowstate.FactState, bool) {

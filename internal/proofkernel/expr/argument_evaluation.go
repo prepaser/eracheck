@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/value"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/xmlproof"
@@ -75,6 +76,9 @@ func BuiltinStaticIdentifierOnlyArgument(name string, count int) int {
 func BuiltinArgumentEvaluation(name string, index, count int, c ArgumentEvaluationContext) ArgumentEvaluation {
 	if index < 0 || index >= count {
 		return ArgumentSkipped
+	}
+	if contracts.BuiltinActivationGuarded(name) {
+		return ArgumentMayEvaluate
 	}
 	if BuiltinArgumentIdentifierOnly(name, index, count, c) {
 		return ArgumentSkipped

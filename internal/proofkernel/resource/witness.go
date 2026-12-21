@@ -29,7 +29,7 @@ func VerifyResourceState(witness ResourceStateWitness) bool {
 	if witness.Authority != nil && !witness.Authority.SyntaxMatches(witness.SyntaxPolicy) {
 		return false
 	}
-	command, arguments, kind, ok := resourceStateCallWithPolicy(witness.Source, witness.NamePolicy, witness.SyntaxPolicy)
+	command, arguments, kind, ok := ParseStateCall(witness.Source, witness.SyntaxPolicy)
 	if !ok || len(arguments) == 0 {
 		return false
 	}
@@ -45,7 +45,7 @@ func VerifyResourceState(witness ResourceStateWitness) bool {
 	if !ok || family != witness.Family {
 		return false
 	}
-	resourceKey, ok := resourceWitnessKeyWithPolicy(family, arguments[0], witness.NamePolicy, witness.SyntaxPolicy, witness.Engine)
+	resourceKey, ok := WitnessKey(family, arguments[0], witness.NamePolicy, witness.SyntaxPolicy, witness.Engine)
 	if !ok || resourceKey != witness.Key || !resourceStateValue(witness.Value) {
 		return false
 	}
@@ -84,23 +84,39 @@ func VerifyResourceState(witness ResourceStateWitness) bool {
 	}
 }
 
-func resourceStateCallWithPolicy(input string, policy NamePolicy, syntaxPolicy SyntaxPolicy) (string, []string, VerifierContractKind, bool) {
-	source := strings.TrimSpace(input)
-	if _, right, _, assignment := syntax.AssignmentParts(source, proofpolicy.DefaultSyntaxPolicy()); assignment {
-		source = right
+// ParseStateCall keeps the source spelling for the later name and authority checks.
+func ParseStateCall(input string, policy SyntaxPolicy) (string, []string, VerifierContractKind, bool) {
+	input = syntax.TrimSpace(input, policy)
+	_, right, _, assignment := syntax.AssignmentParts(input, policy)
+	if assignment {
+		input = right
 	}
-	if command, arguments, ok := runtimeMutationCallExpression(source); ok {
-		if open := strings.IndexByte(source, '('); open > 0 {
-			return strings.TrimSpace(source[:open]), arguments, VerifierMethodKind, true
+	name, body, method := syntax.WholeCall(input, policy)
+	kind := VerifierMethodKind
+	if !method {
+		if assignment {
+			return "", nil, kind, false
 		}
-		return command, arguments, VerifierMethodKind, true
+		kind = VerifierCommandKind
+		name, body = sourceCommandWithPolicy(input, policy)
+		if name == "" || syntax.TrimSpace(body, policy) == "" {
+			return "", nil, kind, false
+		}
 	}
-	command, arguments := sourceCommandWithPolicy(strings.TrimSpace(source), syntaxPolicy)
-	if command == "" || strings.TrimSpace(arguments) == "" {
-		return "", nil, VerifierCommandKind, false
+	if syntax.TrimSpace(body, policy) == "" {
+		return name, nil, kind, true
 	}
-	parsed, ok := runtimeMutationArguments(arguments)
-	return command, parsed, VerifierCommandKind, ok
+	args, ok := syntax.SplitTopLevel(body)
+	if !ok {
+		return "", nil, kind, false
+	}
+	for i := range args {
+		args[i] = syntax.TrimSpace(args[i], policy)
+		if args[i] == "" {
+			return "", nil, kind, false
+		}
+	}
+	return name, args, kind, true
 }
 
 func resourceVerifierContractForPolicy(name string, kind VerifierContractKind, profile EngineProfile, arguments []string, policy NamePolicy, syntax SyntaxPolicy, authority *source.FunctionAvailability) (Contract, bool) {
@@ -160,7 +176,7 @@ func resourceStateContract(contract Contract) (family, operation string, ok bool
 	}
 }
 
-func resourceWitnessKeyWithPolicy(family, source string, policy NamePolicy, syntaxPolicy SyntaxPolicy, profiles ...EngineProfile) (string, bool) {
+func WitnessKey(family, source string, policy NamePolicy, syntaxPolicy SyntaxPolicy, profiles ...EngineProfile) (string, bool) {
 	profile := EngineCommon
 	if len(profiles) != 0 {
 		profile = profiles[0]
@@ -235,8 +251,27 @@ func resourceXMLWitnessKey(expression syntax.Ref) (string, bool) {
 	return resourceIntegerWitnessKey(expression)
 }
 
+func exactInteger(ref syntax.Ref) (int, bool) {
+	n := ref.Node()
+	if n.Kind == syntax.Integer {
+		return n.Value, true
+	}
+	op := ref.Symbol()
+	if n.Kind != syntax.Unary || op != "-" && op != "+" {
+		return 0, false
+	}
+	v, ok := exactInteger(ref.Child(n.Left))
+	if !ok || op != "-" {
+		return v, ok
+	}
+	if v == -v && v != 0 {
+		return 0, false
+	}
+	return -v, true
+}
+
 func resourceIntegerWitnessKey(expression syntax.Ref) (string, bool) {
-	value, exact := runtimeMutationExactInteger(expression)
+	value, exact := exactInteger(expression)
 	if !exact {
 		return "", false
 	}

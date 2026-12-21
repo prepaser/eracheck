@@ -222,22 +222,9 @@ func splitLines(source string) []string {
 	if source == "" {
 		return nil
 	}
-	lines := make([]string, 0, strings.Count(source, "\n")+1)
-	for len(source) > 0 {
-		at := strings.IndexAny(source, "\r\n")
-		if at < 0 {
-			lines = append(lines, source)
-			break
-		}
-		lines = append(lines, source[:at])
-		if source[at] == '\r' && at+1 < len(source) && source[at+1] == '\n' {
-			source = source[at+2:]
-		} else {
-			source = source[at+1:]
-		}
-		if source == "" {
-			lines = append(lines, "")
-		}
+	lines := PhysicalLines(source)
+	if strings.HasSuffix(source, "\r") || strings.HasSuffix(source, "\n") {
+		lines = append(lines, "")
 	}
 	return lines
 }

@@ -120,7 +120,7 @@ func TestFactNativeCompatibilityUsesCompactOperands(t *testing.T) {
 }
 
 func TestModeledBuiltinsDoNotForceFactFallback(t *testing.T) {
-	for _, spec := range flowir.BuiltinSpecs() {
+	for spec := range contracts.BuiltinViews {
 		if spec.CommandSupport == contracts.BuiltinModeled {
 			nodes := []Node{stateBackendNode(spec.Name)}
 			if got := factNativeFallbacks(nodes); got != flowreport.FactFallbackNone {

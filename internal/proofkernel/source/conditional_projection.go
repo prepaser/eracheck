@@ -5,10 +5,22 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
+// ConditionalFile keeps physical rows separate from the projected IR.
+type ConditionalFile struct {
+	lines     []string
+	fullWidth bool
+}
+
+func NewConditionalFile(text string, fullWidth bool) ConditionalFile {
+	return ConditionalFile{lines: runtimelex.PhysicalLines(text), fullWidth: fullWidth}
+}
+
 // ConditionalNames returns distinct unresolved conditional names in source order.
-func ConditionalNames(raws []string) ([]string, bool) {
+func ConditionalNames(raws []ConditionalFile) ([]string, bool) {
 	known, ok := simpleMacroDefinitions(raws)
 	if !ok {
 		return nil, false
@@ -17,12 +29,12 @@ func ConditionalNames(raws []string) ([]string, bool) {
 	return names, ok && len(names) != 0
 }
 
-func conditionalNames(raws []string, known map[string]bool) ([]string, bool) {
+func conditionalNames(raws []ConditionalFile, known map[string]bool) ([]string, bool) {
 	var names []string
 	keys := map[string]bool{}
 	for _, raw := range raws {
 		var seenElse []bool
-		for text := range strings.Lines(raw) {
+		for _, text := range raw.lines {
 			text = strings.TrimSpace(text)
 			if text == "" || strings.HasPrefix(text, ";") {
 				continue
@@ -30,25 +42,20 @@ func conditionalNames(raws []string, known map[string]bool) ([]string, bool) {
 			if !strings.HasPrefix(text, "[") || !strings.HasSuffix(text, "]") {
 				continue
 			}
-			key := text[1 : len(text)-1]
-			var name string
+			kind, name := parseGuard(text[1:len(text)-1], raw.fullWidth)
 			switch {
-			case guardCondition(key, "IF"):
+			case kind.Opens():
 				seenElse = append(seenElse, false)
-				if key != "IF_DEBUG" && key != "IF_NDEBUG" {
-					name = key[3:]
-				}
-			case guardCondition(key, "ELSEIF"):
+			case kind == runtimelex.DirectiveElseIf:
 				if len(seenElse) == 0 || seenElse[len(seenElse)-1] {
 					return nil, false
 				}
-				name = key[7:]
-			case key == "ELSE":
+			case kind == runtimelex.DirectiveElse:
 				if len(seenElse) == 0 || seenElse[len(seenElse)-1] {
 					return nil, false
 				}
 				seenElse[len(seenElse)-1] = true
-			case key == "ENDIF":
+			case kind == runtimelex.DirectiveEndIf:
 				if len(seenElse) == 0 {
 					return nil, false
 				}
@@ -68,7 +75,7 @@ func conditionalNames(raws []string, known map[string]bool) ([]string, bool) {
 	return names, true
 }
 
-func ConditionalGroups(raws []string) ([][]string, bool) {
+func ConditionalGroups(raws []ConditionalFile) ([][]string, bool) {
 	known, ok := simpleMacroDefinitions(raws)
 	if !ok {
 		return nil, false
@@ -84,7 +91,7 @@ func ConditionalGroups(raws []string) ([][]string, bool) {
 	}
 	var ordered []string
 	for _, raw := range raws {
-		names, valid := conditionalNames([]string{raw}, known)
+		names, valid := conditionalNames([]ConditionalFile{raw}, known)
 		if !valid {
 			return nil, false
 		}
@@ -124,7 +131,7 @@ func ConditionalGroups(raws []string) ([][]string, bool) {
 }
 
 // ConditionalProjectionFiles identifies the files affected by one complete group.
-func ConditionalProjectionFiles(raws []string, choice map[string]bool) ([]bool, bool) {
+func ConditionalProjectionFiles(raws []ConditionalFile, choice map[string]bool) ([]bool, bool) {
 	groups, ok := ConditionalGroups(raws)
 	if !ok || len(choice) == 0 {
 		return nil, false
@@ -151,7 +158,7 @@ func ConditionalProjectionFiles(raws []string, choice map[string]bool) ([]bool, 
 	known, _ := simpleMacroDefinitions(raws)
 	files := make([]bool, len(raws))
 	for i, raw := range raws {
-		names, valid := conditionalNames([]string{raw}, known)
+		names, valid := conditionalNames([]ConditionalFile{raw}, known)
 		if !valid {
 			return nil, false
 		}
@@ -165,7 +172,7 @@ func ConditionalProjectionFiles(raws []string, choice map[string]bool) ([]bool, 
 	return files, true
 }
 
-func ConditionalAssumptions(raws []string, limit int) ([]map[string]bool, bool) {
+func ConditionalAssumptions(raws []ConditionalFile, limit int) ([]map[string]bool, bool) {
 	names, ok := ConditionalNames(raws)
 	if !ok || limit < 1 || len(names) >= bits.UintSize-1 || 1<<uint(len(names)) > limit {
 		return nil, false
@@ -181,7 +188,7 @@ func ConditionalAssumptions(raws []string, limit int) ([]map[string]bool, bool) 
 }
 
 // VerifyConditionalProjections authenticates complete choices and each physical selection.
-func VerifyConditionalProjections(raws []string, choices []map[string]bool, readers []Reader, debug bool) bool {
+func VerifyConditionalProjections(raws []ConditionalFile, choices []map[string]bool, readers []Reader, debug bool) bool {
 	expected, ok := ConditionalAssumptions(raws, len(choices))
 	if !ok || len(choices) != len(expected) || len(readers) != len(expected) {
 		return false
@@ -203,11 +210,11 @@ func VerifyConditionalProjections(raws []string, choices []map[string]bool, read
 }
 
 // VerifyConditionalProjection authenticates one complete conditional selection.
-func VerifyConditionalProjection(raws []string, choice map[string]bool, reader Reader, debug bool) bool {
+func VerifyConditionalProjection(raws []ConditionalFile, choice map[string]bool, reader Reader, debug bool) bool {
 	return VerifyConditionalProjectionWithReplacement(raws, choice, reader, debug, " ")
 }
 
-func VerifyConditionalProjectionWithReplacement(raws []string, choice map[string]bool, reader Reader, debug bool, replacement string) bool {
+func VerifyConditionalProjectionWithReplacement(raws []ConditionalFile, choice map[string]bool, reader Reader, debug bool, replacement string) bool {
 	names, ok := ConditionalNames(raws)
 	if !ok || len(choice) != len(names) || reader == nil || reader.FileCount() != len(raws) {
 		return false
@@ -237,7 +244,7 @@ func VerifyConditionalProjectionWithReplacement(raws []string, choice map[string
 }
 
 // VerifyConditionalGroup checks a complete group and preserves all other files.
-func VerifyConditionalGroup(raws []string, choice map[string]bool, original, reader Reader, debug bool, replacement string) bool {
+func VerifyConditionalGroup(raws []ConditionalFile, choice map[string]bool, original, reader Reader, debug bool, replacement string) bool {
 	files, ok := ConditionalProjectionFiles(raws, choice)
 	if !ok || original == nil || reader == nil || original.FileCount() != len(raws) || reader.FileCount() != len(raws) {
 		return false
@@ -269,8 +276,8 @@ func VerifyConditionalGroup(raws []string, choice map[string]bool, original, rea
 	return true
 }
 
-func hasMacroMutation(raw string) bool {
-	for line := range strings.Lines(raw) {
+func hasMacroMutation(raw ConditionalFile) bool {
+	for _, line := range raw.lines {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, ";") {
 			continue
@@ -315,7 +322,7 @@ func equalConditionalFile(original, reader Reader, file int) bool {
 	return true
 }
 
-func verifyConditionalSelection(raw string, reader Reader, file int, choice, known map[string]bool, values map[string]string, debug bool, replacement string) bool {
+func verifyConditionalSelection(raw ConditionalFile, reader Reader, file int, choice, known map[string]bool, values map[string]string, debug bool, replacement string) bool {
 	type frame struct{ current, taken bool }
 	var stack []frame
 	if reader.FileLineCount(file) < 0 {
@@ -332,10 +339,7 @@ func verifyConditionalSelection(raw string, reader Reader, file int, choice, kno
 		}
 		lines[line.Line] = line
 	}
-	var physical []string
-	for text := range strings.Lines(raw) {
-		physical = append(physical, text)
-	}
+	physical := raw.lines
 	for index := 0; index < len(physical); index++ {
 		number := uint32(index + 1)
 		end := number
@@ -353,7 +357,7 @@ func verifyConditionalSelection(raw string, reader Reader, file int, choice, kno
 				if strings.HasPrefix(part, "{") || strings.HasPrefix(part, "}") || strings.HasPrefix(part, "[") {
 					return false
 				}
-				joined.WriteString(strings.TrimSuffix(physical[index], "\n"))
+				joined.WriteString(physical[index])
 				joined.WriteString(replacement)
 			}
 			if !closed {
@@ -382,30 +386,30 @@ func verifyConditionalSelection(raw string, reader Reader, file int, choice, kno
 			if !found || line.Text != text || line.Active || line.Ambiguous || line.ConditionalDepth != 0 || line.GuardRole != GuardNone {
 				return false
 			}
-			key := text[1 : len(text)-1]
+			kind, name := parseGuard(text[1:len(text)-1], raw.fullWidth)
 			switch {
-			case guardCondition(key, "IF"):
-				condition := choice[key[3:]] || known[key[3:]]
-				if key == "IF_DEBUG" {
+			case kind.Opens():
+				condition := choice[name] || known[name]
+				if kind == runtimelex.DirectiveIfDebug {
 					condition = debug
-				} else if key == "IF_NDEBUG" {
+				} else if kind == runtimelex.DirectiveIfNDebug {
 					condition = !debug
 				}
 				stack = append(stack, frame{condition, condition})
-			case guardCondition(key, "ELSEIF"):
+			case kind == runtimelex.DirectiveElseIf:
 				if len(stack) == 0 {
 					return false
 				}
 				top := &stack[len(stack)-1]
-				condition := choice[key[7:]] || known[key[7:]]
+				condition := choice[name] || known[name]
 				top.current, top.taken = !top.taken && condition, top.taken || condition
-			case key == "ELSE":
+			case kind == runtimelex.DirectiveElse:
 				if len(stack) == 0 {
 					return false
 				}
 				top := &stack[len(stack)-1]
 				top.current, top.taken = !top.taken, true
-			case key == "ENDIF":
+			case kind == runtimelex.DirectiveEndIf:
 				if len(stack) == 0 {
 					return false
 				}
@@ -429,10 +433,10 @@ func verifyConditionalSelection(raw string, reader Reader, file int, choice, kno
 	return len(stack) == 0 && len(lines) == 0
 }
 
-func simpleMacroDefinitions(raws []string) (map[string]bool, bool) {
+func simpleMacroDefinitions(raws []ConditionalFile) (map[string]bool, bool) {
 	known := make(map[string]bool)
 	for _, raw := range raws {
-		for text := range strings.Lines(raw) {
+		for _, text := range raw.lines {
 			text = strings.TrimSpace(text)
 			if !strings.HasPrefix(text, "#") {
 				continue
@@ -454,13 +458,13 @@ func simpleMacroDefinitions(raws []string) (map[string]bool, bool) {
 	return known, true
 }
 
-func simpleMacroHeader(raw string, reader Reader, file int) bool {
+func simpleMacroHeader(raw ConditionalFile, reader Reader, file int) bool {
 	// DEFINE directives update the macro environment and are absent from
 	// executable IR. DIM declarations retain their physical text and identity.
 	rows := reader.FileLineCount(file)
 	next := 0
 	var number uint32
-	for text := range strings.Lines(raw) {
+	for _, text := range raw.lines {
 		number++
 		text = strings.TrimSpace(text)
 		if text == "" || strings.HasPrefix(text, ";") {
@@ -501,10 +505,10 @@ func simpleMacroExpression(value string) bool {
 	return depth == 0
 }
 
-func simpleMacroValues(raws []string) map[string]string {
+func simpleMacroValues(raws []ConditionalFile) map[string]string {
 	values := make(map[string]string)
 	for _, raw := range raws {
-		for text := range strings.Lines(raw) {
+		for _, text := range raw.lines {
 			if rest, ok := strings.CutPrefix(strings.TrimSpace(text), "#DEFINE"); ok {
 				rest = strings.TrimSpace(rest)
 				if end := strings.IndexAny(rest, " \t"); end > 0 {

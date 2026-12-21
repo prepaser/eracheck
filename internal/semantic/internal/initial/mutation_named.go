@@ -189,6 +189,10 @@ func (e *Engine) replayNamedTargetSelector(functionName string, reader expr.Read
 		clear(scopeConstants)
 		loaderFaulted, loaderPossibleFault = true, true
 	}
+	arithmetic := loaderArithmetic{
+		faulted: &loaderFaulted, reason: &e.loaderFaultReason,
+		invalidate: invalidate, possibleAbort: uncertainAbort,
+	}
 	mutationAllowed := func(target model.ExprID) bool {
 		node, ok := reader.Expr(target)
 		if !ok {
@@ -274,19 +278,7 @@ func (e *Engine) replayNamedTargetSelector(functionName string, reader expr.Read
 		case model.ExprBinary:
 			op := reader.Symbol(node.Symbol())
 			if contracts.BinaryFor(op).DivisorFirst {
-				right := replayValue(node.Right)
-				if loaderFaulted {
-					return
-				}
-				if right.Fault != "" || (right.Known && right.Value == 0) {
-					loaderFaulted = true
-					return
-				}
-				if !right.Known {
-					invalidate(node.Left)
-					return
-				}
-				visit(node.Left)
+				arithmetic.divide(op, node.Left, node.Right, replayValue)
 				return
 			}
 			if contracts.BinaryFor(op).Lazy {
@@ -535,22 +527,7 @@ func (e *Engine) replayNamedTargetSelector(functionName string, reader expr.Read
 				return expr.Result{Value: value, Known: known}
 			}
 			if contracts.BinaryFor(op).DivisorFirst {
-				right := eval(node.Right)
-				if !right.Known || right.Fault != "" || right.Value == 0 {
-					if right.Fault != "" || (right.Known && right.Value == 0) {
-						loaderFaulted = true
-					}
-					if !right.Known {
-						invalidate(node.Left)
-					}
-					return right
-				}
-				left := eval(node.Left)
-				if !left.Known {
-					return left
-				}
-				value, known := expr.Binary(op, left.Value, right.Value)
-				return expr.Result{Value: value, Known: known}
+				return arithmetic.divide(op, node.Left, node.Right, eval)
 			}
 			left := eval(node.Left)
 			if left.Fault != "" {

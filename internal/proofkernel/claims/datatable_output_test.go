@@ -111,23 +111,6 @@ func TestDataTableSchemaTrieJoin(t *testing.T) {
 	}
 }
 
-func TestResourceCallHead(t *testing.T) {
-	for _, test := range []struct {
-		head string
-		want bool
-	}{
-		{"DT_COLUMN_ADD", true},
-		{"変数", true},
-		{"1/", false},
-		{"first.second", false},
-		{`DT_COLUMN_ADD "d",0,`, false},
-	} {
-		if got := runtimeMutationValidCallHead(test.head); got != test.want {
-			t.Errorf("head %q valid = %v, want %v", test.head, got, test.want)
-		}
-	}
-}
-
 func TestDataTableOutputVerifierRejectsChangedLiveSource(t *testing.T) {
 	texts := []string{"@MAIN", "#DIMS USER_OUT,1", `DT_RELEASE "d"`, `DT_CREATE "d"`, `DT_COLUMN_ADD "d","label",1`, `DT_COLUMN_NAMES "d",USER_OUT`, "RETURN"}
 	lines := make([]proofsource.Line, len(texts))

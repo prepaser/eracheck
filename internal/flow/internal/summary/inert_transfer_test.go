@@ -18,7 +18,7 @@ func TestInertSummaryPropagationKeepsIncomingStatesImmutable(t *testing.T) {
 	}
 	incoming := flowvalue.Env{"X": flowvalue.Constant(3)}
 	incomingBefore := flowvalue.CloneEnv(incoming)
-	e := summaryMapExecution{summaryFlowExecution: &summaryFlowExecution{flow: flow, source: source}, states: []flowvalue.Env{incoming, nil}}
+	e := summaryMapExecution{summaryFlowExecution: &summaryFlowExecution{functionSemanticPlan: functionSemanticPlan{flow: flow, source: source}}, states: []flowvalue.Env{incoming, nil}}
 	out := e.Transfer(flow.Nodes[0], incoming)
 	e.Propagate(0, out)
 	if !flowvalue.EqualEnv(incoming, incomingBefore) || !flowvalue.EqualEnv(e.states[1], incomingBefore) {
@@ -59,7 +59,7 @@ func TestInertSummaryPropagationKeepsIncomingStatesImmutable(t *testing.T) {
 
 func TestSummaryTransferKeepsNilInputMaterialization(t *testing.T) {
 	source := summaryTestSource("test.erb", []string{"ELSE"})
-	e := summaryMapExecution{summaryFlowExecution: &summaryFlowExecution{source: source, flow: flowcall.SummaryControlFlow{Nodes: []flowcall.SummaryControlFlowNode{{Source: 0}}}}}
+	e := summaryMapExecution{summaryFlowExecution: &summaryFlowExecution{functionSemanticPlan: functionSemanticPlan{source: source, flow: flowcall.SummaryControlFlow{Nodes: []flowcall.SummaryControlFlowNode{{Source: 0}}}}}}
 	if got := e.Transfer(e.flow.Nodes[0], nil); got == nil {
 		t.Fatal("summary transfer changed nil-input materialization")
 	}
@@ -73,7 +73,8 @@ func TestSummaryRefinementKeepsIncomingStateImmutable(t *testing.T) {
 	}
 	incoming := flowvalue.Env{"X": flowvalue.Interval(-2, 2)}
 	before := flowvalue.CloneEnv(incoming)
-	refined, feasible := refineSummaryEdge(flow, source, 0, 1, incoming)
+	plan := functionSemanticPlan{flow: flow, source: source}
+	refined, feasible := plan.refinementAt(0).apply(incoming, true)
 	if !feasible || !flowvalue.EqualEnv(incoming, before) {
 		t.Fatalf("condition refinement mutated or rejected its input: input=%#v", incoming)
 	}

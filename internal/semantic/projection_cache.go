@@ -53,6 +53,8 @@ func NewProjectionCache(project model.Project, config model.Config, baseline mod
 	if !c.index() || len(c.units) == 0 {
 		return nil
 	}
+	// Flow updates suppression and reachability on the checks it consumes.
+	c.baseline.RuntimeChecks = slices.Clone(baseline.RuntimeChecks)
 	return c
 }
 

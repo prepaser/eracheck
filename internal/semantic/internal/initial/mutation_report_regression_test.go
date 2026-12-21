@@ -1,6 +1,7 @@
 package initial
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -732,5 +733,36 @@ func TestReportReplaysInRangeArrayTrailingMutation(t *testing.T) {
 	state.ApplyLoaderExpressionMutation("", "INRANGEARRAY(USER_ARRAY,0,2,++USER_X,2)", map[string]int{})
 	if value, known, exact, _ := state.InitialValue("", "USER_X"); !known || !exact || value != 1 {
 		t.Fatalf("INRANGEARRAY trailing mutation = %d, known=%v exact=%v", value, known, exact)
+	}
+}
+
+func TestNamedSelectorDivisionFaults(t *testing.T) {
+	for _, op := range []string{"/", "%"} {
+		for _, tc := range []struct {
+			name, numerator, denominator, reason string
+			fault, possible                      bool
+		}{
+			{"overflow", "USER_MIN", "-1", "integer division or remainder overflow", true, false},
+			{"zero", "USER_MIN", "0", "division or remainder by zero", true, false},
+			{"safe", "0", "-1", "", false, false},
+			{"unknown divisor", "0", "USER_UNKNOWN", "", false, true},
+			{"unknown numerator", "USER_UNKNOWN", "-1", "", false, true},
+		} {
+			t.Run(op+"/"+tc.name, func(t *testing.T) {
+				host := newTestHost()
+				host.globals["USER_MIN"] = model.GlobalSymbol{Name: "USER_MIN", Known: true, Count: 1, Dimensions: []int{1}}
+				state := NewState(host)
+				state.RecordGlobal(GlobalDeclaration{Name: "USER_MIN", Declaration: model.ParseDeclaration("#DIM USER_MIN = -9223372036854775807-1"), Symbol: host.globals["USER_MIN"]})
+				state.Resolve()
+				store, id, ok := state.cachedExpression(tc.numerator + " " + op + " (" + tc.denominator + ")")
+				if !ok {
+					t.Fatal("expression parse failed")
+				}
+				fault, possible := state.replayNamedTargetSelector("", store, id, map[string]int{"USER_MIN": math.MinInt}, nil)
+				if fault != tc.fault || possible != tc.possible || state.loaderFaultReason != tc.reason {
+					t.Fatalf("fault=%t possible=%t reason=%q", fault, possible, state.loaderFaultReason)
+				}
+			})
+		}
 	}
 }

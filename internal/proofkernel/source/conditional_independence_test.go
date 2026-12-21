@@ -7,8 +7,8 @@ import (
 
 func TestIndependentConditionalUnits(t *testing.T) {
 	raw := "@MAIN\n#DIM USER_X\n#DIM USER_Y\nUSER_X=1\nUSER_Y=1\n[IF A]\nUSER_X=0\n[ENDIF]\n[IF B]\nUSER_Y=0\n[ENDIF]\nSKIPDISP 0\nPRINTV 1/USER_X\nRETURN\n"
-	groups, ok := ConditionalUnitGroups([]string{raw})
-	if !ok || !IndependentConditionalUnits([]string{raw}, groups) {
+	groups, ok := ConditionalUnitGroups([]ConditionalFile{NewConditionalFile(raw, false)})
+	if !ok || !IndependentConditionalUnits([]ConditionalFile{NewConditionalFile(raw, false)}, groups) {
 		t.Fatal("independent scalar writes rejected")
 	}
 	for _, changed := range []string{
@@ -18,8 +18,8 @@ func TestIndependentConditionalUnits(t *testing.T) {
 		strings.Replace(raw, "SKIPDISP 0", "IF USER_X\nRETURN\nENDIF", 1),
 		"#DEFINE USER_X USER_Y\n" + raw,
 	} {
-		g, valid := ConditionalUnitGroups([]string{changed})
-		if valid && IndependentConditionalUnits([]string{changed}, g) {
+		g, valid := ConditionalUnitGroups([]ConditionalFile{NewConditionalFile(changed, false)})
+		if valid && IndependentConditionalUnits([]ConditionalFile{NewConditionalFile(changed, false)}, g) {
 			t.Fatalf("accepted dependent or unsupported source %q", changed)
 		}
 	}

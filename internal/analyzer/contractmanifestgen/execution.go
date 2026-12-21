@@ -186,6 +186,16 @@ func validateExecution(c normalizedContract) {
 func executionBytes(entries []normalizedContract) []byte {
 	var out strings.Builder
 	out.WriteString(generatedHeader + "\n\npackage contracts\n\n")
+	fmt.Fprintln(&out, "func BuiltinActivationGuarded(name string) bool { switch name {")
+	for _, c := range entries {
+		if c.ActivationGuarded {
+			if c.ArgumentPolicy != "eager-prefix" {
+				panic("activation guard requires eager-prefix policy: " + c.Name)
+			}
+			fmt.Fprintf(&out, "case %q: return true\n", c.Name)
+		}
+	}
+	fmt.Fprintln(&out, "}; return false }")
 	out.WriteString("type Operation uint8\nconst (\nOpUnknown Operation = iota\n")
 	names := make(map[string]string)
 	for _, group := range orders {

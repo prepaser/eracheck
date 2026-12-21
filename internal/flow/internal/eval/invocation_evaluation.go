@@ -327,7 +327,10 @@ func invocationArgumentEvaluationAt(name string, index int, args []flowir.Operan
 		}
 		return pkexpr.ArgumentMayEvaluate
 	}
-	if spec.ArgumentPolicy == contracts.BuiltinArgumentsRaw || spec.ArgumentPolicy == contracts.BuiltinArgumentsDebugOnly || name == "GETKEY" || name == "GETKEYTRIGGERED" {
+	if contracts.BuiltinActivationGuarded(spec.Name) {
+		return pkexpr.ArgumentMayEvaluate
+	}
+	if spec.ArgumentPolicy == contracts.BuiltinArgumentsRaw || spec.ArgumentPolicy == contracts.BuiltinArgumentsDebugOnly {
 		return pkexpr.ArgumentSkipped
 	}
 	valueAt := func(index int) (pkvalue.Value, bool) {

@@ -5,6 +5,17 @@ import (
 	"testing"
 )
 
+func TestActivationGuardedReplay(t *testing.T) {
+	for _, name := range []string{"GETKEY", "GETKEYTRIGGERED"} {
+		c := ExprCertificate{UseVerifierContracts: true, Profile: EngineEmueraEM}
+		node := ExprNode{Symbol: name, Count: 1, Provenance: BuiltinProvenance}
+		args := []uint32{1}
+		if len(expressionCallEvaluationArguments(c, node, args)) != 1 || len(evaluatedCallArguments(c, node, args)) != 0 || expressionArgumentEvaluation(c, node, args, 0) != ArgumentMayEvaluate {
+			t.Errorf("%s argument must be possible but not guaranteed", name)
+		}
+	}
+}
+
 func TestRuntimeArgumentFrontiers(t *testing.T) {
 	for _, test := range []struct {
 		name      string

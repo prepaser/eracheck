@@ -3,6 +3,7 @@ package expr
 import (
 	"math"
 
+	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	"github.com/prepaser/eracheck/internal/proofkernel/xmlproof"
 )
@@ -34,6 +35,9 @@ func skippedBinaryRight(symbol string, left Value) bool {
 func evaluatedCallArguments(c ExprCertificate, node ExprNode, args []uint32) []uint32 {
 	if len(args) == 0 || node.Provenance != BuiltinProvenance {
 		return args
+	}
+	if contracts.BuiltinActivationGuarded(node.Symbol) {
+		return nil
 	}
 	args = runtimeEvaluatedBuiltinArguments(node, args)
 	if builtinHasIdentifierOnlyArgument(node.Symbol, len(args)) && node.Symbol != "REGEXPMATCH" && node.Symbol != "ENUMFILES" {

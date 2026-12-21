@@ -29,7 +29,7 @@ func TestSummaryFactFlowMapParity(t *testing.T) {
 			plan := buildSolverFunctionSemanticPlanIn(body, flowcall.StructuredReturnCFG, context, solverFunctionPlanOptions{engine: "common", build: functionPlanBuildOptions{available: map[string]bool{"F": true}}})
 			plan.returnStateRequired = true
 			makeExecution := func() *summaryFlowExecution {
-				return &summaryFlowExecution{flow: plan.flow, source: plan.source, semanticPlan: plan, function: f, targets: summaryPostValueTargets{globals: map[string]bool{"GLOBAL": true}}, effects: map[string]flowcall.Summary{}, nonReturning: func(string) bool { return false }, pure: func(bool, string) bool { return false }, initial: flowvalue.Env{"ARG": flowvalue.Interval(0, 1)}}
+				return &summaryFlowExecution{functionSemanticPlan: plan, function: f, targets: summaryPostValueTargets{globals: map[string]bool{"GLOBAL": true}}, effects: map[string]flowcall.Summary{}, nonReturning: func(string) bool { return false }, pure: func(bool, string) bool { return false }, initial: flowvalue.Env{"ARG": flowvalue.Interval(0, 1)}}
 			}
 			old := &summaryMapExecution{summaryFlowExecution: makeExecution()}
 			old.states = make([]flowvalue.Env, len(plan.flow.Nodes))
@@ -54,7 +54,7 @@ func TestSummaryFactFlowMapParity(t *testing.T) {
 
 func executeSummaryFact(e *summaryFlowExecution, at int, node flowcall.SummaryControlFlowNode, in flowvalue.Env) (flowvalue.Env, execution.Outcome) {
 	interner := flowstate.NewFactInterner()
-	interner.NamePolicy = e.semanticPlan.source.NamePolicy
+	interner.NamePolicy = e.source.NamePolicy
 	state := flowstate.FactStateFromEnv(interner, in, flowstate.FactState{})
 	out, outcome := e.executeFactAt(at, node, state, interner)
 	return out.Materialize(interner), outcome

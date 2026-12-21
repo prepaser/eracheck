@@ -111,18 +111,22 @@ func TestEngineSpecificCountContracts(t *testing.T) {
 	}
 }
 
-func TestCountMethodContractTypesMatchCheckedInManifest(t *testing.T) {
+func TestBuiltinMetadataMatchesManifest(t *testing.T) {
 	type argument struct {
 		Type string `json:"type"`
 	}
 	type overload struct {
+		Kind      string     `json:"kind"`
 		Min       int        `json:"min"`
 		Max       int        `json:"max"`
 		Arguments []argument `json:"arguments"`
 	}
 	type entry struct {
-		Name     string     `json:"name"`
-		Overload []overload `json:"overloads"`
+		Name              string                                       `json:"name"`
+		ActivationGuarded bool                                         `json:"activationGuarded"`
+		CountedTypes      bool                                         `json:"countedTypes"`
+		ResultVariants    []struct{ Min, Max, MinArity, MaxArity int } `json:"resultVariants"`
+		Overload          []overload                                   `json:"overloads"`
 	}
 	var manifest struct {
 		Entries []entry `json:"entries"`
@@ -134,12 +138,34 @@ func TestCountMethodContractTypesMatchCheckedInManifest(t *testing.T) {
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	wanted := map[string]bool{"MAP_GETKEYS": true, "DT_ROW_REMOVE": true, "GCLEAR": true, "GDRAWSPRITE": true, "SPRITECREATE": true}
 	for _, entry := range manifest.Entries {
-		if !wanted[entry.Name] {
+		spec, ok := BuiltinView(entry.Name)
+		if !ok {
+			t.Fatalf("missing builtin %s", entry.Name)
+		}
+		if BuiltinActivationGuarded(entry.Name) != entry.ActivationGuarded || entry.ActivationGuarded && (!spec.HasEagerPrefix || spec.EagerArguments != 0) {
+			t.Errorf("activation guard drift for %s", entry.Name)
+		}
+		if len(spec.BoundedResultVariants) != len(entry.ResultVariants) {
+			t.Fatalf("result variant count drift for %s", entry.Name)
+		}
+		for i, v := range entry.ResultVariants {
+			want := BuiltinResultContract{ValueMin: v.Min, ValueMax: v.Max, MinArgs: v.MinArity, MaxArgs: v.MaxArity, Arity: BuiltinResultRangeArity}
+			if spec.BoundedResultVariants[i] != want {
+				t.Errorf("result variant drift for %s at %d", entry.Name, i)
+			}
+		}
+		counted := len(spec.CountContracts)+len(spec.EmueraEMCountContracts)+len(spec.Emuera1824CountContracts) != 0
+		if counted != entry.CountedTypes {
+			t.Errorf("counted type policy drift for %s", entry.Name)
+		}
+		if !counted {
 			continue
 		}
 		for _, overload := range entry.Overload {
+			if overload.Kind != "method" {
+				continue
+			}
 			max := overload.Max
 			if max < 0 {
 				max = len(overload.Arguments)
@@ -159,10 +185,6 @@ func TestCountMethodContractTypesMatchCheckedInManifest(t *testing.T) {
 				}
 			}
 		}
-		delete(wanted, entry.Name)
-	}
-	if len(wanted) != 0 {
-		t.Fatalf("count contract entries missing from manifest: %v", wanted)
 	}
 	if _, ok := CountMethodContract("MAP_GET", 2); ok {
 		t.Fatal("unlisted count contract unexpectedly has type metadata")
@@ -243,6 +265,16 @@ func TestBuiltinMetadataDoesNotExposeRegistryOwnership(t *testing.T) {
 	counted.CountContracts[2] = 99
 	counted.GraphicsIDs[0] = 99
 	counted.GraphicsColors[0] = 99
+
+	variants, ok := Builtin("DT_ROW_SET")
+	if !ok || len(variants.BoundedResultVariants) == 0 {
+		t.Fatal("DT_ROW_SET variants are missing")
+	}
+	variants.BoundedResultVariants[0].ValueMin = -42
+	check, _ := Builtin("DT_ROW_SET")
+	if check.BoundedResultVariants[0].ValueMin != -2 {
+		t.Fatal("result variants share registry storage")
+	}
 
 	all := BuiltinSpecs()
 	allSpec := findBuiltinSpec(all, "BARSTR")

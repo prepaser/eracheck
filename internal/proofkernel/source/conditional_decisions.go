@@ -1,6 +1,10 @@
 package source
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/prepaser/eracheck/internal/runtimelex"
+)
 
 type decisionNode struct{ variable, low, high int }
 type decisionKey struct{ variable, low, high int }
@@ -79,7 +83,7 @@ func (d *guardDecision) or(a, b int) int { return d.not(d.and(d.not(a), d.not(b)
 // ConditionalUnitChoices supplies one assignment per distinct set of active
 // source lines. The reduced decision graph proves that those assignments cover
 // every combination, including conditions hidden by an earlier ELSEIF.
-func ConditionalUnitChoices(raws []string, group ConditionalUnitGroup, debug bool, limit int) ([]map[string]bool, bool) {
+func ConditionalUnitChoices(raws []ConditionalFile, group ConditionalUnitGroup, debug bool, limit int) ([]map[string]bool, bool) {
 	if len(group.Names) == 0 || limit < 1 {
 		return nil, false
 	}
@@ -107,7 +111,7 @@ func ConditionalUnitChoices(raws []string, group ConditionalUnitGroup, debug boo
 		if unit.File < 0 || unit.File >= len(raws) {
 			return nil, false
 		}
-		lines := strings.Split(strings.TrimSuffix(raws[unit.File], "\n"), "\n")
+		lines := raws[unit.File].lines
 		for _, section := range unit.Sections {
 			if section.First == 0 || section.Last > uint32(len(lines)) {
 				return nil, false
@@ -120,45 +124,45 @@ func ConditionalUnitChoices(raws []string, group ConditionalUnitGroup, debug boo
 					continue
 				}
 				if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-					key := line[1 : len(line)-1]
+					kind, name := parseGuard(line[1:len(line)-1], raws[unit.File].fullWidth)
 					switch {
-					case guardCondition(key, "IF"):
+					case kind.Opens():
 						var c int
-						if key == "IF_DEBUG" {
+						if kind == runtimelex.DirectiveIfDebug {
 							if debug {
 								c = 1
 							}
-						} else if key == "IF_NDEBUG" {
+						} else if kind == runtimelex.DirectiveIfNDebug {
 							if !debug {
 								c = 1
 							}
 						} else {
 							var valid bool
-							c, valid = value(key[3:])
+							c, valid = value(name)
 							if !valid {
 								return nil, false
 							}
 						}
 						stack = append(stack, frame{c, c})
-					case guardCondition(key, "ELSEIF"):
+					case kind == runtimelex.DirectiveElseIf:
 						if len(stack) == 0 {
 							return nil, false
 						}
-						c, valid := value(key[7:])
+						c, valid := value(name)
 						if !valid {
 							return nil, false
 						}
 						top := &stack[len(stack)-1]
 						top.current = d.and(d.not(top.taken), c)
 						top.taken = d.or(top.taken, c)
-					case key == "ELSE":
+					case kind == runtimelex.DirectiveElse:
 						if len(stack) == 0 {
 							return nil, false
 						}
 						top := &stack[len(stack)-1]
 						top.current = d.not(top.taken)
 						top.taken = 1
-					case key == "ENDIF":
+					case kind == runtimelex.DirectiveEndIf:
 						if len(stack) == 0 {
 							return nil, false
 						}
@@ -224,7 +228,7 @@ func ConditionalUnitChoices(raws []string, group ConditionalUnitGroup, debug boo
 
 // VerifyConditionalUnitChoices reconstructs coverage from source instead of
 // trusting the scheduler's assignments.
-func VerifyConditionalUnitChoices(raws []string, choices []map[string]bool, debug bool) bool {
+func VerifyConditionalUnitChoices(raws []ConditionalFile, choices []map[string]bool, debug bool) bool {
 	if len(choices) == 0 {
 		return false
 	}

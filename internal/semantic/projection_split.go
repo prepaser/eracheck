@@ -67,7 +67,7 @@ func (c *ProjectionCache) compare(p *projectionPlan, f int, s model.SourceFile) 
 			continue
 		}
 		if physical == nil {
-			physical = strings.Split(old.Text, "\n")
+			physical = model.SourceLines(old.Text)
 		}
 		owner := c.owners[f][l.Line] - 1
 		if a.Kind == model.StatementFunction {

@@ -55,6 +55,9 @@ func DeferredColumnNamesSelectorTarget(ir flowir.Statement, state flowstate.Read
 }
 
 func GuardedArgumentPlan(name string) bool {
+	if contracts.BuiltinActivationGuarded(name) {
+		return true
+	}
 	switch name {
 	case "SAVETEXT", "LOADTEXT", "REGEXPMATCH", "ENUMFILES", "GETCHARA", "GETSPCHARA", "COLOR_FROMRGB", "CONVERT",
 		"XML_GET", "XML_GET_BYNAME", "XML_REPLACE", "XML_REPLACE_BYNAME", "MAP_GETKEYS",

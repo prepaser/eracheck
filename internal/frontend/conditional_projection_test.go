@@ -7,6 +7,14 @@ import (
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 )
 
+func conditionalFiles(texts ...string) []proofsource.ConditionalFile {
+	files := make([]proofsource.ConditionalFile, len(texts))
+	for i, text := range texts {
+		files[i] = proofsource.NewConditionalFile(text, false)
+	}
+	return files
+}
+
 type projectionReader struct{ files []model.SourceFile }
 
 func (r projectionReader) FileCount() int            { return len(r.files) }
@@ -51,7 +59,7 @@ func TestConditionalProjectionsAuthenticate(t *testing.T) {
 		}
 		readers = append(readers, projectionReader{result.Project.SourceView()})
 	}
-	if !proofsource.VerifyConditionalProjections([]string{raw}, choices, readers, false) {
+	if !proofsource.VerifyConditionalProjections(conditionalFiles(raw), choices, readers, false) {
 		for i, r := range readers {
 			for j := 0; j < r.FileLineCount(0); j++ {
 				t.Logf("%d %+v", i, r.FileLine(0, j))
@@ -59,7 +67,7 @@ func TestConditionalProjectionsAuthenticate(t *testing.T) {
 		}
 		t.Fatal("projection rejected")
 	}
-	if proofsource.VerifyConditionalProjections([]string{raw}, choices[:3], readers[:3], false) {
+	if proofsource.VerifyConditionalProjections(conditionalFiles(raw), choices[:3], readers[:3], false) {
 		t.Fatal("accepted incomplete choices")
 	}
 	changed := readers[0].(projectionReader)
@@ -67,7 +75,7 @@ func TestConditionalProjectionsAuthenticate(t *testing.T) {
 	changed.files[0].Lines = append([]model.SourceLine(nil), changed.files[0].Lines...)
 	changed.files[0].Lines[3].Analyze = !changed.files[0].Lines[3].Analyze
 	readers[0] = changed
-	if proofsource.VerifyConditionalProjections([]string{raw}, choices, readers, false) {
+	if proofsource.VerifyConditionalProjections(conditionalFiles(raw), choices, readers, false) {
 		t.Fatal("accepted altered selection")
 	}
 
@@ -93,7 +101,7 @@ func TestConditionalProjectionWithKnownHeaderMacro(t *testing.T) {
 		}
 		readers = append(readers, projectionReader{result.Project.SourceView()})
 	}
-	if !proofsource.VerifyConditionalProjections([]string{header, raw}, choices, readers, false) {
+	if !proofsource.VerifyConditionalProjections(conditionalFiles(header, raw), choices, readers, false) {
 		t.Fatal("known header rejected")
 	}
 }
@@ -116,7 +124,7 @@ func TestConditionalProjectionExpandedAndContinued(t *testing.T) {
 			t.Fatal("reproject")
 		}
 		r := projectionReader{result.Project.SourceView()}
-		if !proofsource.VerifyConditionalProjection([]string{header, raw}, choice, r, false) {
+		if !proofsource.VerifyConditionalProjection(conditionalFiles(header, raw), choice, r, false) {
 			for i := 0; i < r.FileLineCount(1); i++ {
 				t.Logf("%+v", r.FileLine(1, i))
 			}
@@ -127,7 +135,7 @@ func TestConditionalProjectionExpandedAndContinued(t *testing.T) {
 				line := r.FileLine(1, i)
 				if line.Line == 3 {
 					altered := alteredProjectionReader{projectionReader: r, file: 1, line: i, text: "USER_K=0"}
-					if proofsource.VerifyConditionalProjection([]string{header, raw}, choice, altered, false) {
+					if proofsource.VerifyConditionalProjection(conditionalFiles(header, raw), choice, altered, false) {
 						t.Fatal("accepted altered expansion")
 					}
 				}
@@ -147,7 +155,7 @@ func TestConditionalProjectionRenamedGuard(t *testing.T) {
 		t.Fatalf("names = %v, valid = %v", names, ok)
 	}
 	result, ok := Reproject(loaded, map[string]bool{"FLAG": true})
-	if !ok || !proofsource.VerifyConditionalProjection([]string{request.Rename.Apply(raw)}, map[string]bool{"FLAG": true}, projectionReader{result.Project.SourceView()}, false) {
+	if !ok || !proofsource.VerifyConditionalProjection(conditionalFiles(request.Rename.Apply(raw)), map[string]bool{"FLAG": true}, projectionReader{result.Project.SourceView()}, false) {
 		t.Fatal("renamed projection rejected")
 	}
 }
@@ -177,14 +185,14 @@ func TestConditionalProjectionGroups(t *testing.T) {
 	}
 	original := projectionReader{base.SourceView()}
 	projected := projectionReader{candidate.Project.SourceView()}
-	if !proofsource.VerifyConditionalGroup(texts, choice, original, projected, false, " ") {
+	if !proofsource.VerifyConditionalGroup(conditionalFiles(texts...), choice, original, projected, false, " ") {
 		t.Fatal("valid group rejected")
 	}
 	altered := alteredProjectionReader{projectionReader: projected, file: 1, line: 0, text: "@ALTERED"}
-	if proofsource.VerifyConditionalGroup(texts, choice, original, altered, false, " ") {
+	if proofsource.VerifyConditionalGroup(conditionalFiles(texts...), choice, original, altered, false, " ") {
 		t.Fatal("accepted altered unselected file")
 	}
-	if proofsource.VerifyConditionalGroup(texts, map[string]bool{"B": true}, original, projected, false, " ") {
+	if proofsource.VerifyConditionalGroup(conditionalFiles(texts...), map[string]bool{"B": true}, original, projected, false, " ") {
 		t.Fatal("accepted incomplete group")
 	}
 }
@@ -205,11 +213,11 @@ func TestConditionalProjectionFunctionGroups(t *testing.T) {
 			t.Fatal("reproject")
 		}
 		original, projected := projectionReader{base.SourceView()}, projectionReader{next.Project.SourceView()}
-		if !proofsource.VerifyConditionalUnitGroup([]string{raw}, choice, original, projected, false, " ") {
+		if !proofsource.VerifyConditionalUnitGroup(conditionalFiles(raw), choice, original, projected, false, " ") {
 			t.Fatalf("valid function group rejected for %t", v)
 		}
 		altered := alteredProjectionReader{projectionReader: projected, file: 0, line: 6, text: "@ALTERED"}
-		if proofsource.VerifyConditionalUnitGroup([]string{raw}, choice, original, altered, false, " ") {
+		if proofsource.VerifyConditionalUnitGroup(conditionalFiles(raw), choice, original, altered, false, " ") {
 			t.Fatal("accepted altered unselected function")
 		}
 	}

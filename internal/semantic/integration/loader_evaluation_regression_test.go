@@ -495,3 +495,34 @@ func TestSubnameRejectionPrecedesArgumentReduction(t *testing.T) {
 		}
 	}
 }
+
+func TestLoaderNamedSelectorIntegerOverflow(t *testing.T) {
+	for _, op := range []string{"/", "%"} {
+		for _, tc := range []struct {
+			name, numerator, denominator, reason string
+		}{
+			{"overflow", "USER_MIN", "-1", "integer division or remainder overflow"},
+			{"zero", "USER_MIN", "0", "division or remainder by zero"},
+			{"safe", "0", "-1", ""},
+		} {
+			for _, named := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/named=%t", op, tc.name, named), func(t *testing.T) {
+					expression := fmt.Sprintf("%s%s(%s)", tc.numerator, op, tc.denominator)
+					if named {
+						expression = fmt.Sprintf(`GETVAR("USER_A:(%s)")`, expression)
+					}
+					result := analyzeSemanticFiles(t, "emuera-em", map[string]string{
+						"global.erh": "#DIM USER_A,5\n#DIM USER_MIN=-9223372036854775807-1\n",
+						"main.erb":   loaderFunction("READ", expression) + "@MAIN\nRETURN\n",
+					})
+					if tc.reason != "" && !hasDefaultErrorAt(result, 1, tc.reason) {
+						t.Fatalf("missing %q: %#v", tc.reason, result.Candidates)
+					}
+					if tc.reason == "" && (hasDefaultErrorAt(result, 1, "division or remainder by zero") || hasDefaultErrorAt(result, 1, "integer division or remainder overflow")) {
+						t.Fatalf("unexpected fault: %#v", result.Candidates)
+					}
+				})
+			}
+		}
+	}
+}

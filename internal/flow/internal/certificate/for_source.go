@@ -146,7 +146,7 @@ func (r ProjectSourceReader) FileGuardRegion(file, index int) (string, proofsour
 	for i, row := range region.Rows {
 		rows[i] = proofsource.GuardedLine{Line: row.Line, OpenLine: row.OpenLine, Arm: row.Arm, Text: row.Text, Active: row.Active}
 	}
-	return source.Text, proofsource.GuardRegion{First: region.First, Debug: region.Debug, Rows: rows}
+	return source.Text, proofsource.GuardRegion{FullWidth: r.Runtime.FullWidthSpaceEnabled(), First: region.First, Debug: region.Debug, Rows: rows}
 }
 
 func (v *ForSourceView) Scope(header, access model.StatementID) (proofloop.Scope, bool) {

@@ -6,6 +6,7 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/expr"
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
 	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
+	"github.com/prepaser/eracheck/internal/proofkernel/resource"
 	engine "github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
@@ -206,7 +207,7 @@ func dataTableColumnSourceCallRelaxed(certificate CFGCertificate, source string)
 		}
 		rhs = right
 	}
-	name, arguments, ok := dataTableColumnCallWithOmitted(strings.TrimSpace(rhs))
+	name, arguments, ok := dataTableColumnCallWithOmitted(rhs, certificate.SyntaxPolicy)
 	if !ok {
 		command, raw := sourceCommandWithPolicy(strings.TrimSpace(rhs), certificate.SyntaxPolicy)
 		if command == "" || strings.TrimSpace(raw) == "" {
@@ -394,13 +395,13 @@ func dataTableColumnSourceCall(certificate CFGCertificate, source string) (strin
 			}
 		}
 	}
-	name, arguments, kind, ok := resourceStateCallWithPolicy(source, certificate.NamePolicy, certificate.SyntaxPolicy)
+	name, arguments, kind, ok := resource.ParseStateCall(source, certificate.SyntaxPolicy)
 	if !ok {
 		rhs := source
 		if _, right, _, assignment := summarySourceAssignmentParts(rhs); assignment {
 			rhs = right
 		}
-		name, arguments, ok = dataTableColumnCallWithOmitted(strings.TrimSpace(rhs))
+		name, arguments, ok = dataTableColumnCallWithOmitted(rhs, certificate.SyntaxPolicy)
 		if ok {
 			kind = VerifierMethodKind
 		} else {

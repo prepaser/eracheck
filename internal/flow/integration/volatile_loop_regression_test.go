@@ -101,3 +101,27 @@ func TestRepeatDynamicEntryAndIterationCount(t *testing.T) {
 		})
 	}
 }
+
+func TestRepeatZeroIterationsPreserveState(t *testing.T) {
+	for _, tc := range []struct {
+		bound string
+		want  bool
+	}{
+		{"-1", true},
+		{"0", true},
+		{"1", false},
+	} {
+		t.Run(tc.bound, func(t *testing.T) {
+			root := t.TempDir()
+			source := "@MAIN\n#DIM USER_N\n#DIM USER_V\nUSER_V=0\nUSER_N=" + tc.bound + "\nREPEAT USER_N\nUSER_V=1\nREND\nPRINTV 1/USER_V\nRETURN\n"
+			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
+			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := hasDiagnostic(result, "ERA146", 9); got != tc.want {
+				t.Fatalf("ERA146 = %t, want %t: %+v", got, tc.want, result.Diagnostics)
+			}
+		})
+	}
+}

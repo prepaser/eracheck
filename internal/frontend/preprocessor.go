@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/model"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type ConditionalState struct {
@@ -289,6 +290,12 @@ func NormalizeConditionalDirectiveWithPolicy(statement model.Statement, policy m
 		return statement
 	}
 	name := model.TrimSyntaxSpace(statement.Operands, policy)
+	if strings.HasPrefix(statement.Text, "[") && strings.HasSuffix(statement.Text, "]") {
+		text := statement.Text[1 : len(statement.Text)-1]
+		if directive, ok := runtimelex.ParseDirective(text, policy.AllowFullWidthSpace); ok && (directive.Kind == runtimelex.DirectiveIf || directive.Kind == runtimelex.DirectiveElseIf) {
+			name = text[directive.ArgStart:directive.ArgEnd]
+		}
+	}
 	if !policy.CaseSensitive {
 		name = strings.ToUpper(name)
 	}

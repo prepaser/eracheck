@@ -43,7 +43,7 @@ func TestSummaryNonReturningCallKeepsUnknownEvaluationCompletion(t *testing.T) {
 	node := flowcall.SummaryControlFlowNode{Source: 0}
 	flow := flowcall.SummaryControlFlow{Nodes: []flowcall.SummaryControlFlowNode{node}}
 	invocations := map[flowir.Location][]flowcall.SummaryInvocation{at: {{Target: "STOP"}}}
-	e := summaryFlowExecution{flow: flow, source: source, invocations: invocations, nonReturning: func(string) bool { return true }}
+	e := summaryFlowExecution{functionSemanticPlan: functionSemanticPlan{flow: flow, source: source}, invocations: invocations, nonReturning: func(string) bool { return true }}
 	_, outcome := executeSummaryFact(&e, 0, node, flowvalue.Env{})
 	if outcome.Control != execution.Transfer || outcome.Completion != expr.CompletionUnknown {
 		t.Fatalf("outcome = %+v", outcome)

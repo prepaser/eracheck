@@ -45,6 +45,8 @@ type normalizedContract struct {
 	Input              *runtimeAvailability     `json:"input,omitempty"`
 	Overloads          []normalizedOverload     `json:"overloads"`
 	ArgumentPolicy     string                   `json:"argumentPolicy"`
+	ActivationGuarded  bool                     `json:"activationGuarded,omitempty"`
+	CountedTypes       bool                     `json:"countedTypes,omitempty"`
 	MutationTargets    []int                    `json:"mutationTargets,omitempty"`
 	Result             normalizedResult         `json:"result"`
 	ResultVariants     []normalizedResult       `json:"resultVariants,omitempty"`

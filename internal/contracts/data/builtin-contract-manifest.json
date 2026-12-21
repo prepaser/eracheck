@@ -4432,6 +4432,7 @@
         }
       ],
       "argumentPolicy": "eager-prefix",
+      "countedTypes": true,
       "result": {
         "kind": "bounded",
         "min": -1,
@@ -6744,6 +6745,7 @@
         }
       ],
       "argumentPolicy": "eager-prefix",
+      "countedTypes": true,
       "result": {
         "kind": "bounded",
         "max": 1,
@@ -7239,6 +7241,7 @@
         }
       ],
       "argumentPolicy": "eager-prefix",
+      "countedTypes": true,
       "result": {
         "kind": "bounded",
         "max": 1,
@@ -7737,7 +7740,8 @@
           ]
         }
       ],
-      "argumentPolicy": "eager",
+      "argumentPolicy": "eager-prefix",
+      "activationGuarded": true,
       "result": {
         "kind": "unknown",
         "maxArity": -1
@@ -7769,7 +7773,8 @@
           ]
         }
       ],
-      "argumentPolicy": "eager",
+      "argumentPolicy": "eager-prefix",
+      "activationGuarded": true,
       "result": {
         "kind": "unknown",
         "maxArity": -1
@@ -11000,6 +11005,7 @@
         }
       ],
       "argumentPolicy": "eager-prefix",
+      "countedTypes": true,
       "result": {
         "kind": "unknown",
         "maxArity": -1
@@ -18111,6 +18117,7 @@
         }
       ],
       "argumentPolicy": "eager-prefix",
+      "countedTypes": true,
       "result": {
         "kind": "bounded",
         "max": 1,

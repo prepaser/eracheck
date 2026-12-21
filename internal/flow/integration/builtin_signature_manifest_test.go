@@ -1,14 +1,12 @@
 package integration
 
 import (
-	model "github.com/prepaser/eracheck/internal/model"
-
-	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
-
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/prepaser/eracheck/internal/contracts"
+	"github.com/prepaser/eracheck/internal/model"
 	proofcontracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
@@ -75,7 +73,8 @@ func TestGCLEARSixArgumentOverloadFollowsRuntime(t *testing.T) {
 }
 
 func TestMethodSignatureManifestMatchesRegistry(t *testing.T) {
-	for name, spec := range flowir.BuiltinRegistry {
+	for spec := range contracts.BuiltinViews {
+		name := spec.Name
 		if spec.Contract == nil {
 			continue
 		}
@@ -118,8 +117,9 @@ func TestMethodSignatureManifestMatchesRegistry(t *testing.T) {
 }
 
 func TestCountedMethodOverloadsMatchVerifier(t *testing.T) {
-	for name, spec := range flowir.BuiltinRegistry {
-		if len(spec.CountContracts) == 0 {
+	for spec := range contracts.BuiltinViews {
+		name := spec.Name
+		if len(spec.CountContracts)+len(spec.EmueraEMCountContracts)+len(spec.Emuera1824CountContracts) == 0 {
 			continue
 		}
 		for _, engine := range []struct {

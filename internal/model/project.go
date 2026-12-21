@@ -1,6 +1,9 @@
 package model
 
-import "slices"
+import (
+	"slices"
+	"sort"
+)
 
 // WithAssignments selects the typed assignment view without changing the shared frontend store.
 func (p Project) WithAssignments(bindings *AssignmentBindings) Project {
@@ -43,6 +46,23 @@ type SourceFile struct {
 	IR                  IRReader
 	Targets             map[string]map[string]bool
 	GuardRegions        []GuardRegion
+}
+
+// FunctionIndex searches ordered, non-overlapping statement ranges. Gaps return -1.
+func (f SourceFile) FunctionIndex(id StatementID) int {
+	i := sort.Search(len(f.Functions), func(i int) bool { return f.Functions[i].Statements.End > id })
+	if i == len(f.Functions) || id < f.Functions[i].Statements.Start {
+		return -1
+	}
+	return i
+}
+
+func (f SourceFile) FunctionAtHeader(id StatementID) (FunctionRange, bool) {
+	i := f.FunctionIndex(id)
+	if i < 0 || f.Functions[i].Header != id {
+		return FunctionRange{}, false
+	}
+	return f.Functions[i], true
 }
 
 type GuardRegion struct {

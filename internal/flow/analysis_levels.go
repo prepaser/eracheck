@@ -77,6 +77,7 @@ func analyzeStaticProject(root string, project model.Project, semantics *model.S
 		result.Functions = len(semantics.Functions)
 	}
 	result.RuntimeChecks = semantics.RuntimeChecks
+	*semantics = model.SemanticResult{}
 	available := make(map[string]bool, len(functions))
 	for name, function := range functions {
 		if function.Definite && !function.Ambiguous && !function.Duplicate {

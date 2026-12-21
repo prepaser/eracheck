@@ -74,3 +74,7 @@ func mapLifecycleExactOperationResult(operation contracts.BuiltinResourceOperati
 func newOperandIR(source string) flowir.OperandIR {
 	return flowir.NewOperandIRIn(flowir.NewExprArena(), source)
 }
+
+func transferAbstractIR(ir flowir.Statement, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, callNames []string, cached bool) flowvalue.Env {
+	return TransferAbstractIRWithAuthority(ir, in, effects, invocations, callNames, cached, false, nil)
+}

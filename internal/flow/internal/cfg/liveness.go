@@ -162,6 +162,9 @@ func livenessSeedWithPolicy(nodes []Node, index map[string]int, policy pkpolicy.
 			}
 		})
 		command := nodes[i].Command()
+		if command == "REPEAT" {
+			setLiveBit(live[i], index, "COUNT")
+		}
 		switch command {
 		case "FOR", "REPEAT", "WHILE", "DO":
 			loops = append(loops, i)

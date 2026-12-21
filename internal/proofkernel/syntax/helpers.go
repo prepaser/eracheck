@@ -63,6 +63,54 @@ func IsNext(source string, syntax policy.SyntaxPolicy) bool {
 	return strings.EqualFold(TrimSpace(source, syntax), "NEXT")
 }
 
+// WholeCall returns the original call head and the source between its outer parentheses.
+func WholeCall(source string, syntax policy.SyntaxPolicy) (string, string, bool) {
+	source = TrimSpace(source, syntax)
+	open := strings.IndexByte(source, '(')
+	if open <= 0 {
+		return "", "", false
+	}
+	head := TrimSpace(source[:open], syntax)
+	if !validCallHead(head) {
+		return "", "", false
+	}
+	var state topLevelSplitState
+	var expected []byte
+	for i := open; i < len(source); i++ {
+		start, quoted := i, state.quote.InQuote()
+		_, ok := state.consume(source, &i)
+		if !ok {
+			return "", "", false
+		}
+		if !quoted && i == start {
+			switch source[i] {
+			case '(':
+				expected = append(expected, ')')
+			case '[':
+				expected = append(expected, ']')
+			case '{':
+				expected = append(expected, '}')
+			case ')', ']', '}':
+				if len(expected) == 0 || expected[len(expected)-1] != source[i] {
+					return "", "", false
+				}
+				expected = expected[:len(expected)-1]
+			}
+		}
+		if state.complete() {
+			if i != len(source)-1 {
+				return "", "", false
+			}
+			return head, source[open+1 : i], true
+		}
+	}
+	return "", "", false
+}
+
+func validCallHead(head string) bool {
+	return head != "" && (head[0] < '0' || head[0] > '9') && !strings.ContainsAny(head, "+-*/%=!<>&|^~ \u3000\t\"(){}[],.:\\@$#?;'")
+}
+
 func SplitTopLevel(source string) ([]string, bool) {
 	parts := make([]string, 0, 4)
 	start := 0

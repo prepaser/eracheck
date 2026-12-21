@@ -5,6 +5,7 @@ import (
 
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -41,6 +42,38 @@ ENDIF
 		conditions[7] != "condition is provably false from abstract data flow" ||
 		conditions[11] != "condition is provably true from abstract data flow" {
 		t.Fatalf("resource lifecycle diagnostics = %#v", result.Diagnostics)
+	}
+}
+
+func TestGroupedLastResourceArgument(t *testing.T) {
+	dir := t.TempDir()
+	source := `@MAIN
+GCREATE 0,10,(10)
+IF GCREATED(0)==0
+PRINTL unreachable
+ENDIF
+CALL WORK
+IF XML_EXIST("x")==0
+PRINTL unreachable
+ENDIF
+RETURN
+@WORK
+XML_DOCUMENT "x",("<d/>")
+RETURN
+`
+	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0600)
+	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []int
+	for _, d := range result.Diagnostics {
+		if d.Code == "ERA200" {
+			lines = append(lines, d.Line)
+		}
+	}
+	if !slices.Equal(lines, []int{3, 7}) {
+		t.Fatalf("resource checks: %+v", result.Diagnostics)
 	}
 }
 

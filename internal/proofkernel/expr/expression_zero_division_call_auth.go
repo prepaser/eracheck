@@ -11,19 +11,16 @@ func validZeroDivisionCallNodeAt(c ExprCertificate, id uint32, node ExprNode) bo
 	if node.Provenance != BuiltinProvenance && node.Provenance != SummaryProvenance {
 		return false
 	}
-	builtin := certificateBuiltinMethod(c, node.Symbol)
 	if node.Provenance == BuiltinProvenance {
+		if !certificateBuiltinMethod(c, node.Symbol) || certificateSummaryCapability(c, node.Symbol) {
+			return false
+		}
 		contract, ok := zeroDivisionBuiltinContract(c, node)
-		return builtin && ok && contract.Disposition == "modeled" &&
+		return ok && contract.Disposition == "modeled" &&
 			(contract.ArgumentPolicy == "eager" || contract.ArgumentPolicy == "eager-prefix")
 	}
-	if builtin || c.Summaries == nil {
-		return false
-	}
 	bundle, ok := c.summary(node.Symbol)
-	if !ok || bundle.PolicyRevision != c.NamePolicy.Revision() ||
-		bundle.SyntaxRevision != c.SyntaxPolicy.Revision() ||
-		bundle.Name != keyWithPolicy(node.Symbol, c.NamePolicy, NameFunctions) {
+	if !ok || bundle.Name != keyWithPolicy(node.Symbol, c.NamePolicy, NameFunctions) {
 		return false
 	}
 	args, ok := nodeArgs(c, node)

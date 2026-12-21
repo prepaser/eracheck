@@ -131,7 +131,9 @@ go generate ./internal/analyzer
 scripts/check.sh source
 ```
 
-Generation refreshes contract tables and the diagnostic reference. Review the resulting diff with the input changes.
+The builtin manifest supplies activation guards (`activationGuarded` with a zero eager prefix), arity-specific result ranges and parameter types for counted method overloads (`countedTypes`). Generation emits [analyzer metadata](../internal/contracts/builtin_metadata_gen.go) and separate verifier tables. Check runtime availability and allowed arities before selecting parameter types.
+
+[Analyzer specifications](../internal/contracts/builtin_specs.go) are maintained by hand. Update them for evaluator selection, storage effects, engine-specific count rules and other analyzer behavior. Review the generated diff with the manifest change and check both command and method forms where available.
 
 ## Profiling
 

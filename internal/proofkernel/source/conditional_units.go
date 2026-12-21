@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 // ConditionalUnit identifies a physical function and selected guard sections.
@@ -24,14 +26,14 @@ type ConditionalUnitGroup struct {
 
 // ConditionalUnitGroups connects nested and repeated guards. Independent
 // regions in one function can be checked with the others still unknown.
-func ConditionalUnitGroups(raws []string) ([]ConditionalUnitGroup, bool) {
+func ConditionalUnitGroups(raws []ConditionalFile) ([]ConditionalUnitGroup, bool) {
 	known, ok := simpleMacroDefinitions(raws)
 	if !ok {
 		return nil, false
 	}
 	var units []ConditionalUnit
 	for file, raw := range raws {
-		lines := strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
+		lines := raw.lines
 		if len(lines) == 1 && lines[0] == "" {
 			continue
 		}
@@ -61,9 +63,9 @@ func ConditionalUnitGroups(raws []string) ([]ConditionalUnitGroup, bool) {
 			if !strings.HasPrefix(line, "[") || !strings.HasSuffix(line, "]") {
 				continue
 			}
-			key := line[1 : len(line)-1]
+			kind, _ := parseGuard(line[1:len(line)-1], raw.fullWidth)
 			switch {
-			case guardCondition(key, "IF"):
+			case kind.Opens():
 				if first < 0 {
 					return nil, false
 				}
@@ -71,17 +73,17 @@ func ConditionalUnitGroups(raws []string) ([]ConditionalUnitGroup, bool) {
 					section = i
 				}
 				depth++
-			case guardCondition(key, "ELSEIF"), key == "ELSE":
+			case kind == runtimelex.DirectiveElseIf, kind == runtimelex.DirectiveElse:
 				if depth == 0 {
 					return nil, false
 				}
-			case key == "ENDIF":
+			case kind == runtimelex.DirectiveEndIf:
 				depth--
 				if depth < 0 {
 					return nil, false
 				}
 				if depth == 0 {
-					names, valid := conditionalNames([]string{strings.Join(lines[section:i+1], "\n")}, known)
+					names, valid := conditionalNames([]ConditionalFile{{lines: lines[section : i+1], fullWidth: raw.fullWidth}}, known)
 					if !valid {
 						return nil, false
 					}
@@ -155,7 +157,7 @@ func ConditionalUnitGroups(raws []string) ([]ConditionalUnitGroup, bool) {
 	return groups, true
 }
 
-func ConditionalUnitGroupForChoice(raws []string, choice map[string]bool) (ConditionalUnitGroup, bool) {
+func ConditionalUnitGroupForChoice(raws []ConditionalFile, choice map[string]bool) (ConditionalUnitGroup, bool) {
 	groups, ok := ConditionalUnitGroups(raws)
 	if !ok {
 		return ConditionalUnitGroup{}, false
@@ -189,7 +191,7 @@ func (r unitReader) FileIdentity(int) string   { return r.source.FileIdentity(r.
 func (r unitReader) FileLineCount(int) int     { return len(r.lines) }
 func (r unitReader) FileLine(_, line int) Line { return r.lines[line] }
 
-func VerifyConditionalUnitGroup(raws []string, choice map[string]bool, original, reader Reader, debug bool, replacement string) bool {
+func VerifyConditionalUnitGroup(raws []ConditionalFile, choice map[string]bool, original, reader Reader, debug bool, replacement string) bool {
 	group, ok := ConditionalUnitGroupForChoice(raws, choice)
 	if !ok || original == nil || reader == nil || original.FileCount() != len(raws) || reader.FileCount() != len(raws) {
 		return false
@@ -275,7 +277,7 @@ func VerifyConditionalUnitGroup(raws []string, choice map[string]bool, original,
 				return false
 			}
 		}
-		physical := strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
+		physical := raw.lines
 		for _, u := range group.Units {
 			if u.File != file {
 				continue
@@ -293,7 +295,7 @@ func VerifyConditionalUnitGroup(raws []string, choice map[string]bool, original,
 						rows = append(rows, line)
 					}
 				}
-				fragment := strings.Join(physical[section.First-1:section.Last], "\n")
+				fragment := ConditionalFile{lines: physical[section.First-1 : section.Last], fullWidth: raw.fullWidth}
 				if !verifyConditionalSelection(fragment, unitReader{reader, file, rows}, 0, choice, known, values, debug, replacement) {
 					return false
 				}

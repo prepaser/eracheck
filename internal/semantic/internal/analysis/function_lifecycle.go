@@ -2,7 +2,6 @@ package analysis
 
 import (
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -256,9 +255,8 @@ func functionSymbol(source model.SourceFile, line model.SourceLine, statement mo
 		Definite: !line.Ambiguous && (conditionalKnown || line.ConditionalDepth == 0), Ambiguous: line.Ambiguous,
 	}
 	symbol.Header = header
-	index := sort.Search(len(source.Functions), func(i int) bool { return source.Functions[i].Header >= line.Statement })
-	if index < len(source.Functions) && source.Functions[index].Header == line.Statement {
-		symbol.Range = source.Functions[index].Statements
+	if function, ok := source.FunctionAtHeader(line.Statement); ok {
+		symbol.Range = function.Statements
 	}
 	return symbol
 }

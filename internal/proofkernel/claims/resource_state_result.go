@@ -1,5 +1,7 @@
 package claims
 
+import "github.com/prepaser/eracheck/internal/proofkernel/resource"
+
 // ResourceStateResultWitness binds a state-dependent resource result to the
 // exact source call and generated verifier contract that define it.
 type ResourceStateResultWitness struct {
@@ -19,7 +21,7 @@ func VerifyResourceStateResult(witness ResourceStateResultWitness) bool {
 	if witness.Authority != nil && !witness.Authority.SyntaxMatches(witness.SyntaxPolicy) {
 		return false
 	}
-	command, arguments, kind, ok := resourceStateCallWithPolicy(witness.Source, witness.NamePolicy, witness.SyntaxPolicy)
+	command, arguments, kind, ok := resource.ParseStateCall(witness.Source, witness.SyntaxPolicy)
 	if !ok || len(arguments) == 0 {
 		return false
 	}
@@ -31,7 +33,7 @@ func VerifyResourceStateResult(witness ResourceStateResultWitness) bool {
 }
 
 func verifyResourceStateResult(witness ResourceStateResultWitness, contracts map[string]Contract) bool {
-	command, arguments, _, ok := resourceStateCallWithPolicy(witness.Source, witness.NamePolicy, witness.SyntaxPolicy)
+	command, arguments, _, ok := resource.ParseStateCall(witness.Source, witness.SyntaxPolicy)
 	if !ok || len(arguments) == 0 {
 		return false
 	}
@@ -54,7 +56,7 @@ func verifyResourceStateResultContract(witness ResourceStateResultWitness, argum
 		!stateResultProfileSupported(contract.StateResults.Profiles, witness.Engine) {
 		return false
 	}
-	key, ok := resourceWitnessKeyWithPolicy(witness.Family, arguments[0], witness.NamePolicy, witness.SyntaxPolicy, witness.Engine)
+	key, ok := resource.WitnessKey(witness.Family, arguments[0], witness.NamePolicy, witness.SyntaxPolicy, witness.Engine)
 	if !ok || key != witness.Key {
 		return false
 	}

@@ -141,7 +141,7 @@ func shallowStructureSuppression(source model.SourceFile) ([]bool, statementRang
 		if !ok || record.Block.Role != model.BlockRoleOpen || blockName(record.Block.Kind) != "" {
 			continue
 		}
-		fn := sourceFunction(source, line.Statement)
+		fn := source.FunctionIndex(line.Statement)
 		if fn < 0 || !pairedUnsupportedBlock(source, fn, line.Statement, record.Block, lineIndex, prefixBad, recoveredOpen[fn]) {
 			if fn >= 0 {
 				unsafe[fn] = true
@@ -158,7 +158,7 @@ func shallowStructureSuppression(source model.SourceFile) ([]bool, statementRang
 		if !ok || record.Block.Kind == model.BlockNone || blockName(record.Block.Kind) != "" || ignored.contains(line.Statement) {
 			continue
 		}
-		if fn := sourceFunction(source, line.Statement); fn >= 0 {
+		if fn := source.FunctionIndex(line.Statement); fn >= 0 {
 			unsafe[fn] = true
 		}
 	}
@@ -184,19 +184,11 @@ func statementAffectsStructure(record model.StatementRecord, command string) boo
 	}
 }
 
-func sourceFunction(source model.SourceFile, id model.StatementID) int {
-	i := sort.Search(len(source.Functions), func(i int) bool { return source.Functions[i].Statements.End > id })
-	if i < len(source.Functions) && id >= source.Functions[i].Statements.Start {
-		return i
-	}
-	return -1
-}
-
 func pairedUnsupportedBlock(source model.SourceFile, function int, openID model.StatementID, open model.BlockAnnotation, lineIndex map[model.StatementID]int, prefixBad []int, recoveredOpen model.StatementID) bool {
 	if recoveredOpen != 0 && recoveredOpen < openID {
 		return false
 	}
-	if open.Recovered || open.Pair == 0 || sourceFunction(source, open.Pair) != function {
+	if open.Recovered || open.Pair == 0 || source.FunctionIndex(open.Pair) != function {
 		return false
 	}
 	close, ok := source.IR.Statement(open.Pair)

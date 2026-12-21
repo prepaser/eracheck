@@ -28,12 +28,13 @@ func TestPreparedSummaryInvocationsMatchShortCircuitTransfer(t *testing.T) {
 	prepareSummaryInvocationViews(&plan, invocations)
 
 	execution := summaryFlowExecution{
-		flow: flow, source: source, semanticPlan: plan,
-		invocations: invocations, effects: map[string]flowcall.Summary{},
+		functionSemanticPlan: plan,
+		invocations:          invocations, effects: map[string]flowcall.Summary{},
 	}
 	initial := flowvalue.Env{"RESULTS": flowvalue.StringConstant("old"), "RESULT": flowvalue.Constant(7)}
 	got, _ := executeSummaryFact(&execution, 0, node, initial)
-	direct, _ := floweval.TransferPrepared(flowexecution.Compile(ir), ir, initial, execution.effects, floweval.SummaryNodeInvocations(node, source, invocations), true, ir.CachedCallNames(), true, nil, ir.NamePolicy())
+	transfer := floweval.StateTransfer{Plan: flowexecution.Compile(ir), Statement: ir, Effects: execution.effects, Invocations: floweval.SummaryNodeInvocations(node, source, invocations), HadInvocations: true, CallNames: ir.CachedCallNames(), Cached: true, InvocationsPrepared: true}
+	direct, _ := transfer.ApplyMap(initial, false, ir.NamePolicy(), nil)
 	if !reflect.DeepEqual(got, direct) {
 		t.Fatalf("prepared invocation transfer differs: got %#v, want %#v", got, direct)
 	}
@@ -57,7 +58,7 @@ func TestPreparedSummaryInvocationsKeepUnrecordedLiveCallConservative(t *testing
 	invocations := map[flowir.Location][]flowcall.SummaryInvocation{at: {invocation}}
 	plan := functionSemanticPlan{flow: flow, source: source}
 	prepareSummaryInvocationViews(&plan, invocations)
-	execution := summaryFlowExecution{flow: flow, source: source, semanticPlan: plan, invocations: invocations}
+	execution := summaryFlowExecution{functionSemanticPlan: plan, invocations: invocations}
 	out, _ := executeSummaryFact(&execution, 0, node, flowvalue.Env{"RESULTS": flowvalue.StringConstant("old")})
 	if _, ok := out["RESULTS"]; ok {
 		t.Fatalf("unrecorded live call preserved a stale result: %#v", out)
@@ -68,7 +69,7 @@ func TestSummaryCaseMutationUsesSelectedValue(t *testing.T) {
 	source := summaryTestSource("test.erb", []string{"SELECTCASE 0", "CASE USER_I++, USER_J++"})
 	node := flowcall.SummaryControlFlowNode{Source: 1}
 	plan := functionSemanticPlan{source: source}
-	execution := summaryFlowExecution{source: source, semanticPlan: plan}
+	execution := summaryFlowExecution{functionSemanticPlan: plan}
 	out, outcome := executeSummaryFact(&execution, -1, node, flowvalue.Env{"USER_I": flowvalue.Constant(0), "USER_J": flowvalue.Constant(0)})
 	if outcome.Stops() || !out["USER_I"].IsConstant() || out["USER_I"].Min != 1 || !out["USER_J"].IsConstant() || out["USER_J"].Min != 0 {
 		t.Fatalf("outcome = %+v, state = %#v", outcome, out)

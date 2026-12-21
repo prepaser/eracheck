@@ -1,10 +1,10 @@
 # Execution migration
 
-The original comparison point is `47195fc2`. The execution plan checkpoint is `381f47dd`. At that revision the analyzer already generated operation tables, yet some consumers reconstructed operand order, dropped parameters, or used a token search to decide whether execution mattered. A comparison against an older analyzer can miss a shared error. The decisive check is which statement the runtime actually reaches.
+The original comparison point `47195fc2`, execution plan checkpoint `381f47dd`, R69 baseline `503f5e6f` and its predecessor `7e2a2705` are historical identifiers unavailable in this checkout. At the execution plan checkpoint the analyzer already generated operation tables, yet some consumers reconstructed operand order, dropped parameters, or used a token search to decide whether execution mattered. A comparison against an older analyzer can miss a shared error. The decisive check is which statement the runtime actually reaches.
 
 ## R69 baseline
 
-Commit `503f5e6f` is the direct baseline for the next migrations. Its predecessor `7e2a2705` separates the earlier memory and replay changes from caller and conditional evidence. Preserve the engine, analysis level, world, definitions, source paths, compiler version and build flags across comparisons. Build each revision in a separate source tree. Never use a binary from a changing checkout as a baseline.
+Use `4a0bbd05248a4cca596d7d5d5c63c76206103cb3` to reproduce the pre-refactoring behavior in this history. For a new migration, record the reachable parent revision and run the [comparison harness](../scripts/execution-verification/README.md) against its binary. Preserve the engine, analysis level, world, definitions, source paths, compiler version and build flags across comparisons. Build each revision in a separate source tree. Never use a binary from a changing checkout as a baseline.
 
 The [verification corpus](../scripts/execution-verification/README.md) stores generated source blocks, hashes, expected locations and replay configurations. Compare the same input paths to avoid differences in source identities. Compare diagnostics including their proof and audit records. A changed result requires a minimized source and a runtime or language contract that establishes the expected behavior.
 

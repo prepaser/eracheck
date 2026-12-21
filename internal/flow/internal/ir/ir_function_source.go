@@ -1,8 +1,6 @@
 package ir
 
 import (
-	"sort"
-
 	"github.com/prepaser/eracheck/internal/model"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
@@ -146,8 +144,8 @@ func (ir Statement) HasDistinctLocalStringArray(name string) bool {
 	}
 	source := ir.Model.Sources[index]
 	id := model.StatementID(ir.Index())
-	position := sort.Search(len(source.Functions), func(i int) bool { return source.Functions[i].Statements.End > id })
-	if position >= len(source.Functions) || id < source.Functions[position].Statements.Start {
+	position := source.FunctionIndex(id)
+	if position < 0 {
 		return false
 	}
 	function := source.Functions[position]

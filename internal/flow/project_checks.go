@@ -201,7 +201,7 @@ func analyzeLoadedProjectSelectedWithTiming(
 	p.uncertainBuiltinNames = make(map[string]bool)
 	for _, source := range p.loadedSources {
 		if source.LoaderEffectsOpaque || source.DecodingAmbiguous {
-			for _, spec := range contracts.BuiltinSpecs() {
+			for spec := range contracts.BuiltinViews {
 				p.uncertainBuiltinNames[spec.Name] = true
 			}
 		} else if source.SourceSetAmbiguous {
@@ -594,7 +594,8 @@ func addRuntimeValueFacts(dst, src flowvalue.Env) {
 }
 
 func addDisabledBuiltinFacts(summaries flowvalue.Env, engine string) {
-	for name, spec := range flowir.BuiltinRegistry {
+	for spec := range contracts.BuiltinViews {
+		name := spec.Name
 		if spec.Kind&BuiltinMethod != 0 && !flowir.BuiltinSemanticsAvailableForKind(spec, engine, BuiltinMethod) {
 			summaries[flowvalue.AbstractDisabledPrefix+name] = flowvalue.Constant(1)
 		}

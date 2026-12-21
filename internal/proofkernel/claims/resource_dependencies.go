@@ -7,7 +7,6 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/expr"
 	"github.com/prepaser/eracheck/internal/proofkernel/lineage"
-	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
 	source2 "github.com/prepaser/eracheck/internal/proofkernel/source"
 
 	proofpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
@@ -207,45 +206,4 @@ func runtimeFactStructuralCommand(command string) bool {
 	default:
 		return false
 	}
-}
-
-func runtimeMutationCallExpression(source string) (string, []string, bool) {
-	open := strings.IndexByte(source, '(')
-	if open <= 0 || !strings.HasSuffix(strings.TrimSpace(source), ")") {
-		return "", nil, false
-	}
-	head := strings.TrimSpace(source[:open])
-	if !runtimeMutationValidCallHead(head) {
-		return "", nil, false
-	}
-	name := key(head)
-	close, ok := mutation.ClosingParen(source, open)
-	if !ok || strings.TrimSpace(source[close+1:]) != "" {
-		return "", nil, false
-	}
-	arguments, ok := mutation.Arguments(source[open+1 : close])
-	return name, arguments, ok
-}
-
-func runtimeMutationValidCallHead(head string) bool {
-	return head != "" && (head[0] < '0' || head[0] > '9') && !strings.ContainsAny(head, "+-*/%=!<>&|^~ \u3000\t\"(){}[],.:\\@$#?;'")
-}
-
-func runtimeMutationExactInteger(expression syntax.Ref) (int, bool) {
-	node := expression.Node()
-	if node.Kind == syntax.Integer {
-		return node.Value, true
-	}
-	operator := expression.Symbol()
-	if node.Kind != syntax.Unary || operator != "-" && operator != "+" {
-		return 0, false
-	}
-	value, ok := runtimeMutationExactInteger(expression.Child(node.Left))
-	if !ok || operator != "-" {
-		return value, ok
-	}
-	if value == -value && value != 0 {
-		return 0, false
-	}
-	return -value, true
 }

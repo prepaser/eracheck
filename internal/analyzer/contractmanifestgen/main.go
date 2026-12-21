@@ -33,6 +33,7 @@ func main() {
 func generatedOutputs(root string, contracts []normalizedContract, variables []normalizedVariableContract) map[string][]byte {
 	execution := executionBytes(contracts)
 	return map[string][]byte{
+		filepath.Join(root, "internal/contracts/builtin_metadata_gen.go"):              analyzerContractBytes(contracts),
 		filepath.Join(root, "internal/contracts/execution_gen.go"):                     execution,
 		filepath.Join(root, "internal/proofkernel/contracts/execution_gen.go"):         execution,
 		filepath.Join(root, builtinManifestPath):                                       normalizedManifestBytes(contracts),

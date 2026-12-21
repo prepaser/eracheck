@@ -57,13 +57,19 @@ Discovery and macro replay use the same discovered file set. Runtime configurati
 
 Semantic loading admits global declarations through a retry queue and binds user tables immediately after successful registration. Full semantic analysis resumes that prepared state without replaying global effects. Minimal analysis with user-table sources runs only this shared loading phase before collecting table diagnostics.
 
+`runtimelex` reads CR, LF and CRLF as physical boundaries and keeps the original byte spans. The frontend and verifier share directive tokens under the active whitespace policy. Each independently follows conditional regions and assembles continuations. The verifier checks projected rows against raw source. `model.SourceFile` resolves headers and containing statements over ordered, half-open function ranges rebuilt for each projection.
+
 ## IR lifetime
+
+`flow.AnalyzeProject`, its audit and timing variants, and `flow.AnalyzeStaticProject` consume the supplied semantic result. Flow can change runtime check suppression and reachability. Build a semantic projection cache before handing off the baseline. A successful cache keeps its own copy of those checks, so each projection starts with semantic decisions only.
 
 The model-owned store is the only retained source IR. It uses `FileID`, `StatementID`, `ExprID`, `SymbolID`, source spans and owned text only where preprocessing changes the source. Typed operands, index uses, TRY-list context, FORM target parts, assignments, calls and block annotations refer to compact IDs rather than raw strings or pointers into scratch memory.
 
 Function CFGs and semantic plans are function-local views over model ranges. Expression, CFG, dynamic FORM and proof scratch is reset after reporting; summary scratch is released after its SCC component. No stage may retain a pointer into another stage's resettable storage.
 
 `IRBuilder.Reader` is a live builder view, not a frozen snapshot. `Project.SourceView`, `MacroView`, and `LoaderFacts` are borrowed read-only views after frontend publication; their nested slices and maps refer to project-owned storage and must not be mutated or retained after that project stage ends. `Project.Files` and `Project.Sources` are detached outer slices, but their source records still refer to the project IR. Flow state tables likewise distinguish borrowed environments from detached copies; code that mutates a returned environment must request a detached copy.
+
+Liveness includes implicit inputs to edge decisions. For example, `REPEAT` must retain `COUNT` until the edge comparison even when only the bound appears in source. Summary refinement classifies the operation before requesting branch state.
 
 Edge-specific liveness pruning requires an owned state. Unrefined sibling edges must separate their shared transfer state before pruning or applying other edge-specific mutations. A replay session lends its published state table until the next propagation. Starting a fresh generation retires the previous generation’s map leases.
 
@@ -169,6 +175,8 @@ Summary seals also cover certified post-state maps, runtime profile, syntax poli
 Proof outcome JSONL records bind the selected engine and encoding through the replay configuration. Independent audit verification reopens the file with those settings before checking its decoded-source digest. Outcome replay applies the recorded API options, verifies the resolved analysis configuration digest, and reanalyzes the current project. It checks each recorded status, stage and reason. Legacy records without a replay context use the target configuration and full analysis. Replay requires status and stage fields. Records without an engine use the target's `.eracheckrc` engine, defaulting to `common`. Filesystem strings containing invalid UTF-8 use reversible percent-byte escaping and a companion encoding field, such as `fileEncoding: "percent-byte"`. Audit origins, failure paths, source identities and definition/helper references follow the same convention. Verification restores the original file bytes before authenticating the identity. Absent encoding fields preserve ordinary UTF-8 records. Unknown encodings and malformed escapes fail verification.
 
 ### Calls, effects and post-state
+
+An activation guard allows the runtime to skip an operand. For `GETKEY` and `GETKEYTRIGGERED`, a possible write invalidates dependent facts even when no argument is guaranteed to execute. A fault inside the operand alone cannot prove that the invocation fails. Construction checks remain independent.
 
 The kernel independently discovers calls, assignments, mutation targets, returns and implicit returns from the function source. Analyzer call/effect claims are comparison inputs, not authority. Unknown calls, aliases, dynamic resource keys, partial writes, unsupported built-ins and conflicted contracts widen the affected category and never fabricate a post-state. Independently certified post-state is applied only after pre-call dependencies are checked and overlapping effects are invalidated.
 

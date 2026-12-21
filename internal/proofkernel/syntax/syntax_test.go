@@ -225,3 +225,27 @@ func TestParseExecutionOmittedArgumentCap(t *testing.T) {
 		}
 	}
 }
+
+func TestWholeCall(t *testing.T) {
+	for _, tc := range []struct {
+		source, name, args string
+		ok                 bool
+	}{
+		{" FOO (1,(2)) ", "FOO", "1,(2)", true},
+		{"Foo(\"a,b\")", "Foo", "\"a,b\"", true},
+		{"GCREATE 0,10,(10)", "", "", false},
+		{"F(1) + (2)", "", "", false},
+		{"F(1", "", "", false},
+		{"F([1))", "", "", false},
+		{"2F(1)", "", "", false},
+		{"変数(1)", "変数", "1", true},
+		{"first.second(1)", "", "", false},
+		{"1/(1)", "", "", false},
+		{"F()", "F", "", true},
+	} {
+		name, args, ok := WholeCall(tc.source, policy.DefaultSyntaxPolicy())
+		if name != tc.name || args != tc.args || ok != tc.ok {
+			t.Errorf("%q: got %q %q %t", tc.source, name, args, ok)
+		}
+	}
+}

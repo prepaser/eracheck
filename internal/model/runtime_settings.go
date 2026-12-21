@@ -34,6 +34,10 @@ type RuntimeSettings struct {
 	ReduceArgumentOnLoad        ArgumentReduction
 }
 
+func (s RuntimeSettings) FullWidthSpaceEnabled() bool {
+	return s.SystemAllowFullSpace == TriEnabled || !s.Loaded && s.SystemAllowFullSpace != TriDisabled
+}
+
 func (s RuntimeSettings) EffectiveFontSize() (int, bool) {
 	size := s.FontSize
 	if size == 0 {

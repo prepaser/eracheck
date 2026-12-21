@@ -28,7 +28,7 @@ func TestSummaryReturnHullKeepsNeutralBranchWhenStatePrunesIt(t *testing.T) {
 		feasible := 0
 		for edge := 0; edge < plan.flow.Edges[at].Len(); edge++ {
 			next := plan.flow.Edges[at].At(edge)
-			if _, ok := refineSummaryEdge(plan.flow, plan.source, at, next, flowvalue.Env{"LOCAL": flowvalue.Constant(0)}); ok {
+			if _, ok := plan.refinementAt(at).apply(flowvalue.Env{"LOCAL": flowvalue.Constant(0)}, next == at+1); ok {
 				feasible++
 			}
 		}
