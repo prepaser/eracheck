@@ -10,6 +10,19 @@ import (
 	pkclaims "github.com/prepaser/eracheck/internal/proofkernel/claims"
 )
 
+func caseCanMatchInterval(clauses []flowir.CaseClauseIR, selected flowvalue.Value) (bool, bool) {
+	ranges, known := knownCaseRanges(clauses)
+	if !known || !selected.Known() {
+		return false, false
+	}
+	for _, r := range ranges {
+		if r.Min <= r.Max && caseRangesOverlap(r, flowcfg.CaseRange{Min: selected.Min, Max: selected.Max}) {
+			return true, true
+		}
+	}
+	return false, true
+}
+
 func TestCaseCanMatchInterval(t *testing.T) {
 	selected := flowvalue.Interval(1, 3)
 	cases := map[string]bool{

@@ -8,10 +8,6 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-func checkReplaceCSV(root string, add csvIssue, engines ...string) {
-	checkReplaceCSVWithReader(root, add, newCSVSourceReader(runtimeEngine(engines)))
-}
-
 func checkReplaceCSVWithReader(root string, add csvIssue, reader *csvSourceReader) {
 	dir, ok := csvDirectoryWithReader(root, reader, add)
 	if !ok {

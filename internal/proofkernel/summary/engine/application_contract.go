@@ -20,10 +20,6 @@ func (c SummaryCallCapability) ReturnValue() (value2.Value, bool) {
 	return c.Capability.state.returnValue, true
 }
 
-func BuiltinResultForProfile(profile value2.EngineProfile, name string, args []value2.Value) (value2.Value, bool) {
-	return builtinResultForProfile(profile, name, args)
-}
-
 func SummaryBuiltinResultWithPolicy(name string, arity int, policy policy2.NamePolicy) (value2.Value, bool) {
 	return summaryBuiltinResultWithPolicy(name, arity, policy)
 }

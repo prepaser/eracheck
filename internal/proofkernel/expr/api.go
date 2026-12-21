@@ -62,7 +62,7 @@ func BuiltinResultUnprofiled(name string, args []Value) (Value, bool) {
 
 func VerifierASCII(text string) bool { return verifierASCII(text) }
 func builtinResult(name string, args []Value) (Value, bool) {
-	return builtinResultForProfile(EngineCommon, name, args)
+	return BuiltinResultForProfile(EngineCommon, name, args)
 }
 
 func intBinary(operator string, left, right int) (int, bool) {

@@ -3,9 +3,6 @@ package eval
 import (
 	contracts "github.com/prepaser/eracheck/internal/contracts"
 
-	"strings"
-	"unicode/utf8"
-
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	"github.com/prepaser/eracheck/internal/model"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
@@ -150,36 +147,6 @@ func expressionStringTypeIDContext(arena *flowir.Arena, id model.ExprID, funcs m
 		return false, false
 	}
 	return false, false
-}
-
-func stripStrings(s string) string {
-	if !strings.ContainsRune(s, '"') && utf8.ValidString(s) {
-		return s
-	}
-	var b strings.Builder
-	quoted := false
-	escaped := false
-	for _, c := range s {
-		if quoted {
-			b.WriteRune(' ')
-			switch {
-			case escaped:
-				escaped = false
-			case c == '\\':
-				escaped = true
-			case c == '"':
-				quoted = false
-			}
-		} else {
-			if c == '"' {
-				quoted = true
-				b.WriteRune(' ')
-			} else {
-				b.WriteRune(c)
-			}
-		}
-	}
-	return b.String()
 }
 
 func evaluatedExprSources(st flowir.SyntaxStatement, debug ...bool) []string {

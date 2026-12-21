@@ -832,7 +832,7 @@ func reportUnreachableRegions(r *WorkResult, analysis cfgAnalysis, cfgProof Proo
 	constCandidates := collectConstDisabledCandidates(analysis.nodes, analysis.reachable)
 	var verifier *graph.LiteralDisabledVerifier
 	var constVerifier *pkclaims.ConstDisabledVerifier
-	witnessCompiler := pkclaims.CompileUnreachableWitnesses(verification.kernelProof)
+	witnessCompiler := pkclaims.CompileUnreachableWitnesses(verification.kernelProof, analysis.outcomes.graphicsExits())
 	for i, region := range regions {
 		first := analysis.nodes[region.indexes[0]].Location()
 		last := analysis.nodes[region.indexes[len(region.indexes)-1]].Location()

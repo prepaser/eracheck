@@ -1,8 +1,10 @@
 package claims
 
 import (
-	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 	"sort"
+
+	pklineage "github.com/prepaser/eracheck/internal/proofkernel/lineage"
+	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 )
 
 type UnreachableCauseKind string
@@ -46,10 +48,10 @@ type witnessGraphs struct {
 	exact, conservative, transferFree, optionalFallback, emptyCase *CompiledCFG
 }
 
-func CompileUnreachableWitnesses(certificate CFGCertificate) *UnreachableWitnessCompiler {
+func CompileUnreachableWitnesses(certificate CFGCertificate, exits pklineage.GraphicsExits) *UnreachableWitnessCompiler {
 	nodes := authenticatedWitnessCFGNodes(certificate)
 	exact := Compile(certificate)
-	nonReturning := certificate.NonReturningOverrides()
+	nonReturning := exits.Overrides(certificate)
 	reachable := exact.Reachable(nonReturning)
 	conservative := Compile(withUnknownConditions(certificate))
 	transferFree := Compile(withoutExplicitTransfers(certificate, nodes))

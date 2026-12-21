@@ -110,7 +110,7 @@ func evalSummaryArrayIn(expression summaryExprRef, node summaryExprNode, params 
 	if status != compactConstantKnown {
 		return compactConstantResult{state: status}
 	}
-	if value, ok := builtinResultForProfile(summaryEvaluationProfile(profiles), name, actuals); ok {
+	if value, ok := BuiltinResultForProfile(summaryEvaluationProfile(profiles), name, actuals); ok {
 		return compactResult(value, true)
 	}
 	value, ok := summaryBuiltinResultWithPolicy(name, len(actuals), expression.arena.policy)
@@ -200,7 +200,7 @@ func evalSummaryCallIn(expression summaryExprRef, node summaryExprNode, params [
 		}
 		return compactUnknown()
 	}
-	if value, ok := builtinResultForProfile(summaryEvaluationProfile(profiles), name, actuals); ok {
+	if value, ok := BuiltinResultForProfile(summaryEvaluationProfile(profiles), name, actuals); ok {
 		return compactResult(value, true)
 	}
 	value, ok := summaryBuiltinResultWithPolicy(name, len(actuals), policy)

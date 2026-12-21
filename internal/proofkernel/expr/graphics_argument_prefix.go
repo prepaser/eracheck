@@ -9,25 +9,31 @@ import (
 // GraphicsArgumentCounts separates guaranteed execution from dependency discovery.
 // A missing buffer stops GCLEAR only after the color has been evaluated.
 func GraphicsArgumentCounts(name string, count int, c ArgumentEvaluationContext) (required, possible int, guarded bool) {
+	required, possible, buffer, guarded := GraphicsArgumentBounds(name, count, c)
+	if !buffer.Constant() || c.ResourcePresent == nil {
+		return required, possible, guarded
+	}
+	if present, known := c.ResourcePresent("graphics", buffer); known {
+		if present {
+			required = possible
+		} else {
+			possible = required
+		}
+	}
+	return required, possible, guarded
+}
+
+// GraphicsArgumentBounds leaves a buffer-dependent suffix for the caller to resolve.
+func GraphicsArgumentBounds(name string, count int, c ArgumentEvaluationContext) (required, possible int, buffer Value, guarded bool) {
 	guards, bufferFrom := contracts.GraphicsGuards(name, count, c.Profile == EngineEmueraEM)
 	if len(guards) == 0 {
-		return 0, count, false
+		return 0, count, Unknown(), false
 	}
 	required, possible, selector := graphicsRangeLimits(guards, count, c.ValueAt)
 	if required < count || bufferFrom == 0 || count <= bufferFrom {
-		return required, possible, true
+		return required, possible, Unknown(), true
 	}
-	if c.ResourcePresent == nil || !selector.Constant() {
-		return bufferFrom, count, true
-	}
-	present, known := c.ResourcePresent("graphics", selector)
-	if !known {
-		return bufferFrom, count, true
-	}
-	if !present {
-		return bufferFrom, bufferFrom, true
-	}
-	return count, count, true
+	return bufferFrom, count, selector, true
 }
 
 func graphicsRangeLimits(guards []contracts.GraphicsGuard, count int, valueAt func(int) (Value, bool)) (required, possible int, selector Value) {

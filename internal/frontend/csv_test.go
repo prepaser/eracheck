@@ -211,7 +211,7 @@ func TestERDNameTablesReportEmptyIndices(t *testing.T) {
 	writeFrontendFile(t, filepath.Join(root, "ERB", "TABLE.ERD"), ",EMPTY\n; comment\n\n0,OK\n")
 	issues := 0
 	line := 0
-	LoadERDNameTables(root, true, func(_ string, currentLine int, code, _ string) {
+	testERDNameTables(root, true, func(_ string, currentLine int, code, _ string) {
 		if code == "ERA160" {
 			issues++
 			line = currentLine
@@ -250,7 +250,7 @@ func TestRuntimeERDLinePrefixDoesNotStripNBSP(t *testing.T) {
 	root := t.TempDir()
 	writeFrontendFile(t, filepath.Join(root, "ERB", "TABLE.ERD"), "\u00a00,NAME\n")
 	issues := 0
-	tables := LoadERDNameTables(root, true, func(_ string, _ int, code, _ string) {
+	tables := testERDNameTables(root, true, func(_ string, _ int, code, _ string) {
 		if code == "ERA160" {
 			issues++
 		}
@@ -1000,7 +1000,7 @@ func TestERDLoadingDoesNotReadIgnoreForExplicitFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".eracheckignore"), []byte("ERB/TABLE.ERD\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := LoadERDNameTablesWithSearchAndExcludes(main, true, false, nil, nil, "emuera-em")
+	got := loadERDNameTablesWithReader(main, true, nil, nil, newCSVSourceReader("emuera-em"))
 	if _, ok := got.TableUnqualified("TABLE"); !ok {
 		t.Fatalf("explicit-file ERD load was affected by .eracheckignore: %#v", got.Tables)
 	}
@@ -1215,11 +1215,11 @@ func TestLoadERDNameTablesHonorsEnableAndDimensions(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(erb, "nested", "Table@2.ERD"), []byte("1,SECOND\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadERDNameTables(root, false, nil); len(got.Tables) != 0 {
+	if got := testERDNameTables(root, false, nil); len(got.Tables) != 0 {
 		t.Fatalf("disabled ERD tables = %#v", got.Tables)
 	}
 	duplicates := 0
-	got := LoadERDNameTables(root, true, func(_ string, _ int, code, _ string) {
+	got := testERDNameTables(root, true, func(_ string, _ int, code, _ string) {
 		if code == "ERA160" {
 			duplicates++
 		}
@@ -1246,7 +1246,7 @@ func TestLoadERDNameTablesHonorsEnableAndDimensions(t *testing.T) {
 	}
 	directPath := filepath.Join(erb, "main.erb")
 	writeTestSource(t, directPath)
-	direct := LoadERDNameTables(directPath, true, nil)
+	direct := testERDNameTables(directPath, true, nil)
 	if index, ok := direct.Lookup("TABLE", 2, "SECOND"); !ok || index != 1 {
 		t.Fatalf("direct-file ERD lookup = %d, %v", index, ok)
 	}
@@ -1255,7 +1255,7 @@ func TestLoadERDNameTablesHonorsEnableAndDimensions(t *testing.T) {
 func TestLoadERDNameTablesPreservesInlineSemicolonNames(t *testing.T) {
 	root := t.TempDir()
 	writeFrontendFile(t, filepath.Join(root, "ERB", "TABLE.ERD"), "0,NAME ; comment\n")
-	table, ok := LoadERDNameTables(root, true, nil).TableWithSuffix("TABLE", 1, false)
+	table, ok := testERDNameTables(root, true, nil).TableWithSuffix("TABLE", 1, false)
 	if !ok || table.Indices[0] != "NAME ; comment" {
 		t.Fatalf("ERD table = %#v, ok=%v", table, ok)
 	}
@@ -1275,7 +1275,7 @@ func TestERDNameTablesHonorExcludes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got := LoadERDNameTablesWithSearchAndExcludes(root, true, false, []string{"ERB/patch/**"}, nil)
+	got := loadERDNameTablesWithReader(root, true, []string{"ERB/patch/**"}, nil, newCSVSourceReader("common"))
 	table, ok := got.TableUnqualified("TABLE")
 	if !ok || table.Indices[0] != "KEEP" || len(table.Indices) != 1 {
 		t.Fatalf("excluded ERD table = %#v, ok=%v", table, ok)
@@ -1290,7 +1290,7 @@ func TestERDCSVNameTablesHonorExcludes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "CSV", "USER@1.csv"), []byte("0,KEEP\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := LoadERDCSVNameTablesWithExcludes(root, true, false, []string{"CSV/USER@1.csv"}, nil)
+	got := loadERDCSVNameTablesWithReader(root, true, []string{"CSV/USER@1.csv"}, nil, newCSVSourceReader("common"))
 	if len(got.Tables) != 0 {
 		t.Fatalf("excluded ERD CSV table = %#v", got.Tables)
 	}
@@ -1329,7 +1329,7 @@ func TestLoadERDNameTablesKeepsDecodeFailuresAmbiguousAcrossFiles(t *testing.T) 
 		t.Fatal(err)
 	}
 	decodeFailures := 0
-	got := LoadERDNameTables(root, true, func(_ string, _ int, code, _ string) {
+	got := testERDNameTables(root, true, func(_ string, _ int, code, _ string) {
 		if code == "ERA158" {
 			decodeFailures++
 		}
@@ -1359,7 +1359,7 @@ func TestLoadERDNameTablesFollowsDirectorySymlink(t *testing.T) {
 	if err := os.Symlink("../outside", filepath.Join(root, "ERB", "link")); err != nil {
 		t.Fatal(err)
 	}
-	tables := LoadERDNameTables(root, true, nil, "emuera-em")
+	tables := testERDNameTables(root, true, nil, "emuera-em")
 	table, ok := tables.TableWithSuffix("TABLE", 1, true)
 	if !ok || table.Ambiguous || table.Indices[2] != "KEY" {
 		t.Fatalf("symlink ERD table = %#v, ok=%v", table, ok)
@@ -1369,7 +1369,7 @@ func TestLoadERDNameTablesFollowsDirectorySymlink(t *testing.T) {
 func TestLoadERDNameTablesMalformedContinuation(t *testing.T) {
 	root := t.TempDir()
 	writeFrontendFile(t, filepath.Join(root, "ERB", "TABLE.ERD"), "2,KEY\n{\n3,LATE\n")
-	tables := LoadERDNameTables(root, true, nil, "emuera-em")
+	tables := testERDNameTables(root, true, nil, "emuera-em")
 	table, ok := tables.TableWithSuffix("TABLE", 1, false)
 	_, late := table.Indices[3]
 	if !ok || table.Ambiguous || table.Indices[2] != "KEY" || late || len(table.Sources) != 1 {
@@ -1377,7 +1377,7 @@ func TestLoadERDNameTablesMalformedContinuation(t *testing.T) {
 	}
 	var codes []string
 	var line int
-	LoadERDNameTables(root, true, func(_ string, currentLine int, code, _ string) {
+	testERDNameTables(root, true, func(_ string, currentLine int, code, _ string) {
 		if code == "ERA159" {
 			codes = append(codes, code)
 			line = currentLine
@@ -1414,7 +1414,7 @@ func TestAnalyzeDefersMalformedERDContinuation(t *testing.T) {
 func TestLoadERDNameTablesRejectsWhitespaceInBasename(t *testing.T) {
 	root := t.TempDir()
 	writeFrontendFile(t, filepath.Join(root, "ERB", " TABLE.ERD"), "0,WRONG\n")
-	if _, ok := LoadERDNameTables(root, true, nil).TableUnqualified("TABLE"); ok {
+	if _, ok := testERDNameTables(root, true, nil).TableUnqualified("TABLE"); ok {
 		t.Fatal("whitespace-prefixed ERD basename was accepted")
 	}
 }
@@ -1422,7 +1422,9 @@ func TestLoadERDNameTablesRejectsWhitespaceInBasename(t *testing.T) {
 func TestLoadERDNameTablesUsesContinuationReplacement(t *testing.T) {
 	root := t.TempDir()
 	writeFrontendFile(t, filepath.Join(root, "ERB", "TABLE.ERD"), "{\n0,KEY\nX\n}\n")
-	tables := loadERDNameTablesWithSearchAndExcludesAndReplacement(root, true, false, nil, model.TriEnabled, "_", true, false, nil, "emuera-em")
+	reader := newCSVSourceReader("emuera-em")
+	reader.replacement = "_"
+	tables := loadERDNameTablesWithReader(root, true, nil, nil, reader)
 	table, ok := tables.TableUnqualified("TABLE")
 	if !ok || table.Indices[0] != "KEY_X_" || table.ContinuationReplacement != "_" {
 		t.Fatalf("replacement ERD table = %#v, ok=%v", table, ok)
@@ -1437,7 +1439,9 @@ func TestLoadERDCSVNameTablesUsesContinuationReplacement(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "CSV", "USER@1.csv"), []byte("{\n0,KEY\nX\n}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tables := loadERDCSVNameTablesWithExcludesAndReplacement(root, true, false, nil, model.TriEnabled, "_", true, false, nil, "emuera-em")
+	reader := newCSVSourceReader("emuera-em")
+	reader.replacement = "_"
+	tables := loadERDCSVNameTablesWithReader(root, true, nil, nil, reader)
 	table, ok := tables.TableWithSuffix("USER", 1, true)
 	if !ok || table.Indices[0] != "KEY_X_" {
 		t.Fatalf("replacement ERD CSV table = %#v, ok=%v", table, ok)
@@ -1457,7 +1461,7 @@ func TestLoadERDNameTablesAcceptsCrossFileIndexAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	duplicates := 0
-	got := LoadERDNameTables(root, true, func(_ string, _ int, code, _ string) {
+	got := testERDNameTables(root, true, func(_ string, _ int, code, _ string) {
 		if code == "ERA160" {
 			duplicates++
 		}
@@ -1509,7 +1513,7 @@ func TestResourceNamesPreserveDotlessI(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(erb, "VıLUES.erd"), []byte("5,Zero\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tables := LoadERDNameTables(root, true, nil, "emuera-em")
+	tables := testERDNameTables(root, true, nil, "emuera-em")
 	if _, ok := tables.TableUnqualified("VILUES"); ok {
 		t.Fatal("dotless i matched ASCII I")
 	}
@@ -1529,7 +1533,7 @@ func TestMergedERDDuplicateLocationsPreserveNames(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	table, ok := LoadERDNameTables(root, true, nil, "emuera-em").TableUnqualified("TABLE")
+	table, ok := testERDNameTables(root, true, nil, "emuera-em").TableUnqualified("TABLE")
 	if !ok {
 		t.Fatal("missing table")
 	}
@@ -1540,4 +1544,8 @@ func TestMergedERDDuplicateLocationsPreserveNames(t *testing.T) {
 	if len(got) != 2 || !strings.Contains(got[1], " A ") || !strings.Contains(got[2], " B ") {
 		t.Fatalf("duplicate locations: %#v", got)
 	}
+}
+
+func testERDNameTables(root string, enabled bool, add csvIssue, engines ...string) model.NameTables {
+	return loadERDNameTablesWithReader(root, enabled, nil, add, newCSVSourceReader(runtimeEngine(engines)))
 }

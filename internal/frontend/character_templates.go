@@ -29,11 +29,6 @@ type characterTemplateRecord struct {
 	kind characterTemplateKind
 }
 
-func loadCharacterTemplateFacts(root string, search model.TriState) model.CharacterTemplateFacts {
-	facts, _ := loadCharacterTemplateCatalog(root, search)
-	return facts
-}
-
 func loadCharacterTemplateCatalog(root string, search model.TriState, engines ...string) (model.CharacterTemplateFacts, model.CharacterCatalogEvidence) {
 	return loadCharacterTemplateCatalogWithReaderAndPolicyAndRuntimePolicyAndAliases(root, search, newCSVSourceReader(runtimeEngine(engines)), nil, model.TriEnabled, model.TriEnabled, nil, engines...)
 }
@@ -482,10 +477,6 @@ func characterTemplateFileMatch(name, engine string) (bool, bool) {
 	}
 }
 
-func parseCharacterTemplates(source string) ([]characterTemplateRecord, characterTemplateRecord, bool) {
-	return parseCharacterTemplatesWithPolicy(source, characterTemplateCaseInsensitive)
-}
-
 type characterTemplateCasePolicy uint8
 
 const (
@@ -522,72 +513,6 @@ func characterTemplateFullSpaceMode(value model.TriState) characterTemplateFullS
 	default:
 		return characterTemplateFullSpaceEnabled
 	}
-}
-
-func parseCharacterTemplatesWithPolicy(source string, policy characterTemplateCasePolicy) ([]characterTemplateRecord, characterTemplateRecord, bool) {
-	return parseCharacterTemplatesWithPolicies(source, policy, characterTemplateFullSpaceEnabled)
-}
-
-func parseCharacterTemplatesWithPolicies(source string, policy characterTemplateCasePolicy, fullSpace characterTemplateFullSpacePolicy) ([]characterTemplateRecord, characterTemplateRecord, bool) {
-	return parseCharacterTemplatesWithPoliciesAndReplacement(source, policy, fullSpace, " ")
-}
-
-func parseCharacterTemplatesWithPoliciesAndReplacement(source string, policy characterTemplateCasePolicy, fullSpace characterTemplateFullSpacePolicy, replacement string) ([]characterTemplateRecord, characterTemplateRecord, bool) {
-	return parseCharacterTemplatesWithPoliciesAndReplacementAndLexicalSpace(source, policy, fullSpace, replacement, model.TriEnabled)
-}
-
-func parseCharacterTemplatesWithPoliciesAndReplacementAndLexicalSpace(source string, policy characterTemplateCasePolicy, fullSpace characterTemplateFullSpacePolicy, replacement string, lexicalFullSpace model.TriState) ([]characterTemplateRecord, characterTemplateRecord, bool) {
-	return parseCharacterTemplatesWithPoliciesAndReplacementAndLexicalSpaceWithMarkers(source, policy, fullSpace, replacement, lexicalFullSpace, runtimelex.MarkersNone, false)
-}
-
-func parseCharacterTemplatesWithPoliciesAndReplacementAndLexicalSpaceWithMarkers(source string, policy characterTemplateCasePolicy, fullSpace characterTemplateFullSpacePolicy, replacement string, lexicalFullSpace model.TriState, markers runtimelex.MarkerMode, debug bool) ([]characterTemplateRecord, characterTemplateRecord, bool) {
-	caseModes := []characterTemplateCasePolicy{policy}
-	if policy == characterTemplateCaseUnknown {
-		caseModes = []characterTemplateCasePolicy{characterTemplateCaseInsensitive, characterTemplateCaseSensitive}
-	}
-	fullSpaceModes := []characterTemplateFullSpacePolicy{fullSpace}
-	if fullSpace == characterTemplateFullSpaceUnknown {
-		fullSpaceModes = []characterTemplateFullSpacePolicy{characterTemplateFullSpaceEnabled, characterTemplateFullSpaceDisabled}
-	}
-	var records []characterTemplateRecord
-	var runtime characterTemplateRecord
-	runtimeOK := true
-	haveRuntime := false
-	for _, caseMode := range caseModes {
-		for _, fullSpaceMode := range fullSpaceModes {
-			parsed, current, ok := parseCharacterTemplatesSingleWithPoliciesAndMarkers(source, caseMode, fullSpaceMode, replacement, lexicalFullSpace, markers, debug)
-			records = append(records, parsed...)
-			if !ok {
-				runtimeOK = false
-				continue
-			}
-			if !haveRuntime {
-				runtime, haveRuntime = current, true
-			} else if runtime != current {
-				runtimeOK = false
-			}
-		}
-	}
-	if !runtimeOK || !haveRuntime {
-		return records, characterTemplateRecord{}, false
-	}
-	return records, runtime, true
-}
-
-func parseCharacterTemplatesSingleWithPoliciesAndMarkers(source string, policy characterTemplateCasePolicy, fullSpace characterTemplateFullSpacePolicy, replacement string, lexicalFullSpace model.TriState, markers runtimelex.MarkerMode, debug bool) ([]characterTemplateRecord, characterTemplateRecord, bool) {
-	parser := characterTemplateParser{}
-	for _, row := range runtimeSourceRowsWithReplacementPolicyAndMarkers(source, replacement, lexicalFullSpace, markers, debug) {
-		line := row.Text
-		line = trimCharacterTemplatePrefix(line, fullSpace)
-		if line == "" || strings.HasPrefix(line, ";") {
-			continue
-		}
-		parser.consume(strings.Split(line, ","), policy)
-	}
-	if parser.current != nil {
-		parser.records = append(parser.records, *parser.current)
-	}
-	return parser.records, parser.runtime, parser.runtimeOK
 }
 
 func trimCharacterTemplatePrefix(line string, fullSpace characterTemplateFullSpacePolicy) string {

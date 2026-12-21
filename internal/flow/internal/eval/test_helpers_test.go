@@ -4,9 +4,11 @@ import (
 	"github.com/prepaser/eracheck/internal/contracts"
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
+	flowexecution "github.com/prepaser/eracheck/internal/flow/internal/execution"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
+	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
 
 type abstractEnv = flowvalue.Env
@@ -76,5 +78,7 @@ func newOperandIR(source string) flowir.OperandIR {
 }
 
 func transferAbstractIR(ir flowir.Statement, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, callNames []string, cached bool) flowvalue.Env {
-	return TransferAbstractIRWithAuthority(ir, in, effects, invocations, callNames, cached, false, nil)
+	transfer := StateTransfer{Plan: flowexecution.Compile(ir), Statement: ir, Effects: effects, Invocations: invocations, CallNames: callNames, Cached: cached}
+	out, _ := transfer.ApplyMap(in, false, pkpolicy.NamePolicy{}, nil)
+	return out
 }

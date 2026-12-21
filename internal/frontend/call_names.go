@@ -262,11 +262,6 @@ func callSuffixError(statement model.Statement, policy model.SyntaxPolicy) strin
 	return ""
 }
 
-func statementCallsWithPolicy(statement model.Statement, policy model.ExpressionPolicy, policyKnown, debug bool, syntaxPolicy model.SyntaxPolicy) []expressionCallSyntax {
-	assignment, _ := model.ParseAssignmentParts(statement.Text, syntaxPolicy)
-	return statementCallsWithAssignment(statement, policy, policyKnown, debug, syntaxPolicy, assignment)
-}
-
 func statementCallsWithAssignment(statement model.Statement, policy model.ExpressionPolicy, policyKnown, debug bool, syntaxPolicy model.SyntaxPolicy, assignment model.AssignmentParts) []expressionCallSyntax {
 	if statement.Kind == model.StatementFunction || policy.DebugOnly && !debug {
 		return nil
@@ -393,10 +388,6 @@ func eagerOperandCountWithPolicy(statement model.Statement, policy model.Express
 		}
 	}
 	return count
-}
-
-func formattedExpressionCalls(source string) []expressionCallSyntax {
-	return formattedExpressionCallsWithPolicy(source, model.DefaultSyntaxPolicy())
 }
 
 func formattedExpressionCallsWithPolicy(source string, policy model.SyntaxPolicy) []expressionCallSyntax {

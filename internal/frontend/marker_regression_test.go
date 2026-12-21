@@ -167,11 +167,13 @@ func TestCommonMarkerAmbiguityMarksModernVariableSizeFallback(t *testing.T) {
 func TestERDReaderCarriesDebugMarkerPolicy(t *testing.T) {
 	root := t.TempDir()
 	writeFrontendFile(t, filepath.Join(root, "ERB", "VALUES.ERD"), ";#;0,Debug\n")
-	withoutDebug := loadERDNameTablesWithSearchAndExcludesAndReplacementDebug(root, true, false, nil, model.TriEnabled, " ", true, false, false, nil, "emuera-em")
+	withoutDebug := loadERDNameTablesWithReader(root, true, nil, nil, newCSVSourceReader("emuera-em"))
 	if table, ok := withoutDebug.TableUnqualified("VALUES"); ok && len(table.Indices) != 0 {
 		t.Fatal("debug-disabled ERD marker was accepted")
 	}
-	withDebug := loadERDNameTablesWithSearchAndExcludesAndReplacementDebug(root, true, false, nil, model.TriEnabled, " ", true, false, true, nil, "emuera-em")
+	reader := newCSVSourceReader("emuera-em")
+	reader.debug = true
+	withDebug := loadERDNameTablesWithReader(root, true, nil, nil, reader)
 	if table, ok := withDebug.TableUnqualified("VALUES"); !ok || table.Indices[0] != "Debug" {
 		t.Fatalf("debug-enabled ERD table = %#v, ok=%v", table, ok)
 	}

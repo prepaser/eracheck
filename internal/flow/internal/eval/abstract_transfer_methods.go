@@ -222,16 +222,6 @@ func literalRegex(pattern string) bool {
 	return pattern != "" && !strings.ContainsAny(pattern, `\\.^$|?*+()[]{}`)
 }
 
-func clampInt(value, low, high int) int {
-	if value < low {
-		return low
-	}
-	if value > high {
-		return high
-	}
-	return value
-}
-
 func EvalAbstractBinary(op string, left, right flowvalue.Value) flowvalue.Value {
 	if left.Kind == flowvalue.StringValue || right.Kind == flowvalue.StringValue {
 		return evalAbstractStringBinary(op, left, right)

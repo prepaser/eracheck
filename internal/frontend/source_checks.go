@@ -222,10 +222,6 @@ func syntaxIssues(source string, printValue bool) (bool, string) {
 	return false, ""
 }
 
-func malformedFormattedSyntax(source string) bool {
-	return malformedFormattedSyntaxWithCommand(source, model.ParseStatement(source).Command)
-}
-
 func malformedFormBody(source string) bool {
 	for i := 0; i < len(source); i++ {
 		switch source[i] {

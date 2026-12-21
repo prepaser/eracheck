@@ -9,10 +9,6 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-func loadLazyManifest(root string, functionMatches ...model.NameMatch) model.LazyManifest {
-	return loadLazyManifestWithEngine(root, "", functionMatches...)
-}
-
 func loadLazyManifestWithEngine(root, engine string, functionMatches ...model.NameMatch) model.LazyManifest {
 	functionMatch, functionMatchKnown := model.NameMatchFold, false
 	if len(functionMatches) != 0 {
@@ -243,11 +239,6 @@ func consumeLazyRow(line string, at model.Location, erbRoot string, roots []stri
 	}
 	providers[name] = model.LazyProvider{Path: path, At: at}
 	return problems
-}
-
-func readDecodedFile(path string, engines ...string) (string, error) {
-	text, _, err := readDecodedFileDetailed(path, engines...)
-	return text, err
 }
 
 func readDecodedFileDetailed(path string, engines ...string) (string, bool, error) {

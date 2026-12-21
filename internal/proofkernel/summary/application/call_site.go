@@ -741,3 +741,18 @@ func VerifyReadOnlyCall(site CallSiteWitness) bool {
 	}
 	return VerifyCallSite(site)
 }
+
+func GraphicsReturnGuard(site CallSiteWitness) engine.GraphicsReturnGuard {
+	if site.Authority == nil || site.Profile != site.Authority.Profile() || !site.ProfileBound() || site.Optional || site.Tail || len(site.Actuals) != 0 || !VerifyCallSite(site) {
+		return engine.GraphicsReturnGuard{}
+	}
+	left, right, op, ok := syntax.AssignmentParts(site.Statement, site.SyntaxPolicy)
+	if !ok || op != "=" || !callSiteWithExpression(left, site.NamePolicy, site.SyntaxPolicy, func(ref syntax.Ref) bool {
+		return ref.Node().Kind == syntax.Identifier
+	}) || !callSiteWithExpression(right, site.NamePolicy, site.SyntaxPolicy, func(ref syntax.Ref) bool {
+		return ref.Node().Kind == syntax.Call && ref.Node().Count == 0 && site.NamePolicy.Equal(policy2.NameFunctions, ref.Symbol(), site.Target)
+	}) {
+		return engine.GraphicsReturnGuard{}
+	}
+	return engine.GraphicsReturn(site.Authority, site.Target)
+}

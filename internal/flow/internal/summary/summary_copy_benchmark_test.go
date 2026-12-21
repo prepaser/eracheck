@@ -3,8 +3,9 @@ package summary
 import (
 	"testing"
 
+	"github.com/prepaser/eracheck/internal/flow/internal/testsupport"
+
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 )
 
@@ -29,7 +30,7 @@ func BenchmarkSummaryInertTransfer(b *testing.B) {
 	b.Run("copy-reference", func(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			summaryCopyBenchmarkSink = floweval.TransferAbstractIRWithAuthority(ir, input, nil, nil, nil, false, false, nil)
+			summaryCopyBenchmarkSink = testsupport.TransferAbstractIR(ir, input, nil, nil, nil, false, false, nil)
 		}
 	})
 }

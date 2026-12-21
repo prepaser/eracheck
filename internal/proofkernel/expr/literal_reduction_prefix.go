@@ -339,7 +339,7 @@ func literalReductionPrefixSafe(c ExprCertificate, id uint32, state []uint8, res
 			}
 			values[i] = value
 		}
-		value, valid := builtinResultForProfile(c.Profile, key(node.Symbol), values)
+		value, valid := BuiltinResultForProfile(c.Profile, key(node.Symbol), values)
 		return valid && value.Tracked()
 	}
 }

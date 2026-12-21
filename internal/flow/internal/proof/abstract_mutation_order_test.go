@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prepaser/eracheck/internal/flow/internal/testsupport"
+
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
@@ -13,7 +15,7 @@ const abstractEmueraEMProfileFact = flowvalue.AbstractEmueraEMProfileFact
 
 func transferMutable(source string, in abstractEnv) abstractEnv {
 	ir := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement(source))
-	return floweval.TransferAbstractIRWithAuthority(ir, in, nil, nil, nil, false, false, nil)
+	return testsupport.TransferAbstractIR(ir, in, nil, nil, nil, false, false, nil)
 }
 
 func evalMutable(source string, in abstractEnv) abstractValue {

@@ -17,6 +17,7 @@ import (
 	pklineage "github.com/prepaser/eracheck/internal/proofkernel/lineage"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/proofkernel/storage"
+	"github.com/prepaser/eracheck/internal/proofkernel/summary/application"
 )
 
 // ApplyInvocationEffects applies the same source-checked invocation sequence to every state backend.
@@ -35,6 +36,17 @@ func ApplyInvocationEffects(ir flowir.Statement, state flowstate.Editor, effects
 	}
 	if !abstractInvocationsComplete(effects, invocations) {
 		return false
+	}
+	if runtime != nil && len(invocations) == 1 && effects[invocations[0].Target].Capability.HasGuardedCalls() {
+		if site, ok := flowcertificate.RuntimeFactCallSiteWitness(ir, ir.Statement().Command, invocations[0], syntax); ok {
+			site.Authority, site.Profile = runtime.CfgAuthority, runtime.Profile
+			site.BindProfile()
+			if guard := application.GraphicsReturnGuard(site); guard.Fact != "" {
+				if v, known := state.LookupFact(flowstate.NewFactKey(guard.Fact)); known && v.IsConstant() && v.Min == 0 {
+					return true
+				}
+			}
+		}
 	}
 	if !evaluatedSourceBuiltinCallsPreserve(ir.Statement(), state) {
 		state.ClearMutableFacts()

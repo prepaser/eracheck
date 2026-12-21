@@ -1,7 +1,6 @@
 package expr
 
 import (
-	"math"
 	"strconv"
 	"strings"
 
@@ -9,6 +8,7 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/internal/evidence"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 type ExprNodeKind uint8
@@ -826,7 +826,7 @@ func replayBuiltinCall(c ExprCertificate, node ExprNode, args []Value, replay fu
 			return value, true
 		}
 	}
-	if value, exact := builtinResultForProfile(c.Profile, node.Symbol, args); exact {
+	if value, exact := BuiltinResultForProfile(c.Profile, node.Symbol, args); exact {
 		return value, true
 	}
 	return replayContractResult(c, contract, node, args, replay)
@@ -1240,12 +1240,12 @@ func builtinResultUnprofiled(name string, args []Value) (Value, bool) {
 	if result, ok := builtinResultFunctions[name]; ok {
 		return result(args)
 	}
-	return Unknown(), false
+	return pkvalue.IntegerBuiltinRange(name, args)
 }
 
 var builtinResultFunctions = map[string]func([]Value) (Value, bool){
-	"ABS": builtinABS, "RAND": builtinRAND, "TOSTR": builtinTOSTR, "TOINT": builtinTOINT,
-	"SIGN": builtinSIGN, "POWER": builtinPOWER, "HTML_STRINGLEN": builtinHTMLStringLen,
+	"TOSTR": builtinTOSTR, "TOINT": builtinTOINT,
+	"POWER": builtinPOWER, "HTML_STRINGLEN": builtinHTMLStringLen,
 	"ISNUMERIC": builtinIsNumeric,
 	"TOUPPER":   builtinTOUPPER, "TOLOWER": builtinTOLOWER, "GETDISPLAYLINE": builtinDisplayLine,
 	"GETBIT": builtinGetBit, "GROUPMATCH": builtinGroupMatch, "NOSAMES": builtinNoSames, "ALLSAMES": builtinAllSames,
@@ -1256,23 +1256,6 @@ func oneConstant(args []Value) (Value, bool) {
 		return Unknown(), false
 	}
 	return args[0], true
-}
-func builtinABS(args []Value) (Value, bool) {
-	value, ok := oneConstant(args)
-	if !ok || value.Min == math.MinInt {
-		return Unknown(), false
-	}
-	if value.Min < 0 {
-		return Constant(-value.Min), true
-	}
-	return value, true
-}
-func builtinRAND(args []Value) (Value, bool) {
-	value, ok := oneConstant(args)
-	if !ok || value.Min <= 0 {
-		return Unknown(), false
-	}
-	return Interval(0, value.Min-1), true
 }
 func builtinTOSTR(args []Value) (Value, bool) {
 	value, ok := oneConstant(args)
@@ -1287,12 +1270,6 @@ func builtinTOINT(args []Value) (Value, bool) {
 	}
 	value, ok := verifierToInt(args[0].Text)
 	return Constant(value), ok
-}
-func builtinSIGN(args []Value) (Value, bool) {
-	if len(args) != 1 || !args[0].Constant() {
-		return Unknown(), false
-	}
-	return Constant(boolean(args[0].Min > 0) - boolean(args[0].Min < 0)), true
 }
 func builtinPOWER(args []Value) (Value, bool) {
 	if len(args) != 2 || !args[0].Constant() || !args[1].Constant() {

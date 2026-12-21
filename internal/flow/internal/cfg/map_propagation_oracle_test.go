@@ -3,6 +3,8 @@ package cfg
 import (
 	"testing"
 
+	"github.com/prepaser/eracheck/internal/flow/internal/testsupport"
+
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
@@ -93,7 +95,7 @@ func mapOracleTransferNode(context abstractCFGMapContext, in flowvalue.Env, inde
 		transferRawStringAssignment(node, floweval.MapTransferAccess(out, context.namePolicy, context.authority),
 			&floweval.FormattedCallContext{Statement: CfgNodeIR(node), Effects: context.effects, Invocations: invocations, Runtime: context.runtimeProof})
 	} else {
-		out = floweval.TransferAbstractIRWithAuthority(
+		out = testsupport.TransferAbstractIR(
 			CfgNodeIR(node), out, context.effects, invocations, node.Calls(), true, true,
 			context.authority, context.namePolicy,
 		)

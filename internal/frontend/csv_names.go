@@ -13,10 +13,6 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-func loadCSVAliases(root string, sizes map[string][]int, add csvIssue, engines ...string) map[string]map[string]int {
-	return loadCSVAliasesWithReader(root, sizes, add, newCSVSourceReader(runtimeEngine(engines)))
-}
-
 func loadCSVAliasesWithReader(root string, sizes map[string][]int, add csvIssue, reader *csvSourceReader) map[string]map[string]int {
 	sizes = variableSizeSizingView(sizes, reader.ambiguousVariableSizes)
 	out := map[string]map[string]int{}

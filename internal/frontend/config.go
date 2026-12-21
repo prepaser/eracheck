@@ -356,10 +356,6 @@ func loadRuntimeConfigProfileTracked(root, decodeEngine, matchEngine, encoding s
 	}, nil
 }
 
-func loadReplacePBAND(root, decodeEngine, matchEngine string, enabled model.TriState, encodings ...string) (int, bool) {
-	return loadReplacePBANDTracked(root, decodeEngine, matchEngine, enabled, firstEncoding(encodings), nil)
-}
-
 func loadReplacePBANDTracked(root, decodeEngine, matchEngine string, enabled model.TriState, encoding string, tracker map[string]bool) (int, bool) {
 	const defaultValue = 4
 	if enabled == model.TriDisabled {

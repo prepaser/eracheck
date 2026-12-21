@@ -760,6 +760,9 @@ func (v *runtimeFactLineageVerifier) outputPreserveCall(node int, value Value, c
 	if call.Conditional != nil && (call.Conditional.Node != node || !sameRuntimeCFGSource(call.Conditional.CFG, v.certificate())) {
 		return v.reject(RuntimeFactLineageCallUnverified, node, value, Unknown())
 	}
+	if call.Buffer != nil && (call.Buffer.Node != node || !sameRuntimeCFGSource(call.Buffer.CFG, v.certificate())) {
+		return v.reject(RuntimeFactLineageCallUnverified, node, value, Unknown())
+	}
 	if !VerifyRuntimeFactCallPreservation(call) {
 		return v.reject(RuntimeFactLineageCallUnverified, node, value, Unknown())
 	}

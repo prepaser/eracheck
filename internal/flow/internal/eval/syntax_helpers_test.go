@@ -6,17 +6,6 @@ import (
 )
 
 func TestAuxiliaryScannersHonorEscapedQuotes(t *testing.T) {
-	const unquoted = "IF VALUE:0 > 1"
-	if got := stripStrings(unquoted); got != unquoted {
-		t.Fatalf("stripStrings(%q) = %q", unquoted, got)
-	}
-	if allocations := testing.AllocsPerRun(100, func() { _ = stripStrings(unquoted) }); allocations != 0 {
-		t.Fatalf("unquoted stripStrings allocations = %v", allocations)
-	}
-	plain := stripStrings(`IF "text\" : INSIDE" + OUT`)
-	if strings.Contains(plain, ":") || strings.Contains(plain, "INSIDE") || !strings.Contains(plain, "+ OUT") {
-		t.Fatalf("stripStrings(%q)", plain)
-	}
 	even := `{"x\\":1} tail}`
 	if got, want := matchingDelimiter(even, 0, '{', '}'), strings.IndexByte(even, '}'); got != want {
 		t.Fatalf("matchingDelimiter even=%d, want %d", got, want)

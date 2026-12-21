@@ -2,8 +2,8 @@ package flow
 
 import (
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
+	"github.com/prepaser/eracheck/internal/flow/internal/testsupport"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 
 	"os"
@@ -48,7 +48,7 @@ ENDIF
 	if !ok || !value.IsConstant() || value.Min != 1 || !summary.CertifiedPost.Resource(name) {
 		t.Fatalf("anime post-state = %#v / %#v, summary=%#v", value, ok, summary)
 	}
-	state := floweval.TransferAbstractIRWithAuthority(
+	state := testsupport.TransferAbstractIR(
 		flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement("CALL MAKE")),
 		flowvalue.Env{flowvalue.AbstractEmueraEMProfileFact: flowvalue.Constant(1)},
 		project.functionSummaries,
@@ -57,7 +57,7 @@ ENDIF
 	if got := state[name]; !got.IsConstant() || got.Min != 1 {
 		t.Fatalf("anime post-state was not applied at call site: %#v", state)
 	}
-	state = floweval.TransferAbstractIRWithAuthority(
+	state = testsupport.TransferAbstractIR(
 		flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement("GCREATE 0, 1, 1")), state, nil, nil, nil, false, false, nil,
 	)
 	if got := state[name]; !got.IsConstant() || got.Min != 1 {

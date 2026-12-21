@@ -15,12 +15,12 @@ func TestERDDiscoveryHonorsExcludedSourceRoot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(erb, "TABLE.ERD"), []byte("0,VALUE\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	included := LoadERDNameTablesWithSearchAndExcludes(root, true, false, nil, nil, "emuera-em")
+	included := loadERDNameTablesWithReader(root, true, nil, nil, newCSVSourceReader("emuera-em"))
 	if len(included.Tables) != 1 {
 		t.Fatalf("included tables=%#v", included.Tables)
 	}
 	for _, pattern := range []string{"ERB", "ERB/**", "E?B/**"} {
-		excluded := LoadERDNameTablesWithSearchAndExcludes(root, true, false, []string{pattern}, nil, "emuera-em")
+		excluded := loadERDNameTablesWithReader(root, true, []string{pattern}, nil, newCSVSourceReader("emuera-em"))
 		if len(excluded.Tables) != 0 {
 			t.Fatalf("excluded with %q: %#v", pattern, excluded.Tables)
 		}

@@ -1330,7 +1330,7 @@ func reportFunctionCFG(config cfgReportConfig) {
 		analysis, effects, config.nonReturningTargets, invocations, proofNeeded, KernelCFGCertificate, config.namePolicy,
 	)
 	if parameterizedPreflight.HasCandidates() && bindParameterizedGateCertificates(analysis, &kernelProof, parameterizedGates) {
-		proofReachable = pksummary.Reachable(kernelProof)
+		proofReachable = analysis.proofReachable(kernelProof)
 	}
 	excludeRuntimeChecks(r, nodes, proofReachable)
 	suppressGraphicsLazyRuntimeChecksWithEffects(r, nodes, analysis.states, config.runtimeProof, effects, config.functionName)
@@ -1451,5 +1451,9 @@ func prepareReportCFGProof(
 		invocations: invocations, NamePolicy: namePolicy, SyntaxPolicy: analysis.syntaxPolicy, profile: flowcertificate.ProofEngineProfile(analysis.engine),
 	}
 	kernelProof := certify(proof, true)
-	return proof, kernelProof, pksummary.Reachable(kernelProof)
+	return proof, kernelProof, analysis.proofReachable(kernelProof)
+}
+
+func (analysis cfgAnalysis) proofReachable(cfg graph.CFGCertificate) []bool {
+	return pksummary.Compile(cfg).Reachable(analysis.outcomes.graphicsExits().Overrides(cfg))
 }

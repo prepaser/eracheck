@@ -456,11 +456,6 @@ func renameFold(value string) string {
 	}, value)
 }
 
-func preprocessProject(project model.Project, request Request, candidates []model.DiagnosticCandidate) (model.Project, []model.DiagnosticCandidate) {
-	project, candidates, _ = preprocessProjectWithSuppressions(project, request, candidates)
-	return project, candidates
-}
-
 func preprocessProjectWithSuppressions(project model.Project, request Request, candidates []model.DiagnosticCandidate) (model.Project, []model.DiagnosticCandidate, []model.SuppressionAuditRecord) {
 	macros := map[string]string{}
 	macroTokens := make(map[string][]macroAtom)

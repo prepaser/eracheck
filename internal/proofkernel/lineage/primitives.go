@@ -57,6 +57,7 @@ type RuntimeFactCallPreserveWitness struct {
 	Token       SummaryPreservationToken
 	Revision    SummarySourceRevision
 	Conditional *RuntimeFactLineageWitness
+	Buffer      *ResourceFactLineageWitness
 }
 type MutationTarget = mutation.MutationTarget
 type SummaryCapability = engine.SummaryCapability

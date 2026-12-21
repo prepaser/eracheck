@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/prepaser/eracheck/internal/flow/internal/testsupport"
+
 	contracts "github.com/prepaser/eracheck/internal/contracts"
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
@@ -78,7 +80,7 @@ func FuzzUnknownCallInvalidatesOnlyMutableFacts(f *testing.F) {
 	f.Fuzz(func(t *testing.T, id uint64, value int8) {
 		name := fmt.Sprintf("V_%X", id)
 		in := flowvalue.Env{name: flowvalue.Constant(int(value)), "$FUNC:KNOWN": flowvalue.Constant(1), "$PUREFUNC:P": flowvalue.Constant(1), "$CONTEXT:C": flowvalue.Constant(1)}
-		out := floweval.TransferAbstractIRWithAuthority(flowcfg.CfgNodeIR(cfgPrivateProofNode("CALL UNKNOWN")), in, nil, nil, []string{"UNKNOWN"}, true, false, nil)
+		out := testsupport.TransferAbstractIR(flowcfg.CfgNodeIR(cfgPrivateProofNode("CALL UNKNOWN")), in, nil, nil, []string{"UNKNOWN"}, true, false, nil)
 		if _, ok := out[name]; ok {
 			t.Fatalf("unknown call retained mutable fact %q", name)
 		}

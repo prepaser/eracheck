@@ -25,5 +25,5 @@ func applyFunctionEffectForTest(state abstractEnv, summary flowcall.Summary) abs
 
 func transferAbstractEffect(source string, in abstractEnv, summary flowcall.Summary) abstractEnv {
 	ir := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement(source))
-	return TransferAbstractIRWithAuthority(ir, in, map[string]flowcall.Summary{"F": summary}, []flowcall.SummaryInvocation{{Target: "F"}}, nil, false, false, nil)
+	return transferAbstractIR(ir, in, map[string]flowcall.Summary{"F": summary}, []flowcall.SummaryInvocation{{Target: "F"}}, nil, false)
 }

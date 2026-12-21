@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/prepaser/eracheck/internal/flow/internal/testsupport"
+
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
@@ -43,7 +45,7 @@ ENDIF
 	if value := manual[resource]; !value.IsConstant() || value.Min != 1 {
 		t.Fatalf("manual resource post = %#v, summary=%#v", manual, summary)
 	}
-	transferred := floweval.TransferAbstractIRWithAuthority(flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement("CALL MAKE")), flowvalue.Env{}, project.functionSummaries, []flowcall.SummaryInvocation{{Target: "MAKE"}}, nil, false, false, nil)
+	transferred := testsupport.TransferAbstractIR(flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement("CALL MAKE")), flowvalue.Env{}, project.functionSummaries, []flowcall.SummaryInvocation{{Target: "MAKE"}}, nil, false, false, nil)
 	if value := transferred[resource]; !value.IsConstant() || value.Min != 1 {
 		t.Fatalf("transferred resource post = %#v", transferred)
 	}

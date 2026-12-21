@@ -3,9 +3,10 @@ package summary
 import (
 	"testing"
 
+	"github.com/prepaser/eracheck/internal/flow/internal/testsupport"
+
 	"github.com/prepaser/eracheck/internal/contracts"
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 )
@@ -34,7 +35,7 @@ func TestDynamicNamedSettersWidenFunctionMutationSummaries(t *testing.T) {
 				flowcall.SummaryCertifiedWrites | flowcall.SummaryCertifiedMutationFootprint
 			out := flowvalue.Env{"CALLER": flowvalue.Constant(1), "$ARRAY:A:0": flowvalue.Constant(2)}
 			ir := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement("CALL SET"))
-			out = floweval.TransferAbstractIRWithAuthority(
+			out = testsupport.TransferAbstractIR(
 				ir, out, map[string]flowcall.Summary{"SET": wrapper},
 				[]flowcall.SummaryInvocation{{Target: "SET"}}, nil, false, false, nil,
 			)

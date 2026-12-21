@@ -6,11 +6,13 @@ import (
 	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	"github.com/prepaser/eracheck/internal/model"
+	pklineage "github.com/prepaser/eracheck/internal/proofkernel/lineage"
 )
 
 // Each analysis owns its statement occurrences. Only detached evidence may
 // survive releasing the propagation state that established a cut.
 type executionOutcomes struct {
+	graphics pklineage.GraphicsExits
 	nodes    []flowcfg.Node
 	failures map[int]verifiedFailure
 	cuts     []int
@@ -205,3 +207,10 @@ type arrayCommandFailure struct {
 }
 
 func (arrayCommandFailure) verifiedExecutionFailure() {}
+
+func (out *executionOutcomes) graphicsExits() pklineage.GraphicsExits {
+	if out == nil {
+		return pklineage.GraphicsExits{}
+	}
+	return out.graphics
+}

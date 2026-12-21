@@ -178,10 +178,6 @@ func runtimeSourceLines(source string) []string {
 	return model.SourceLines(source)
 }
 
-func runtimeSourceRowsWithReplacementPolicy(source, replacement string, fullSpace model.TriState) []runtimelex.Line {
-	return runtimeSourceRowsWithReplacementPolicyAndMarkers(source, replacement, fullSpace, runtimelex.MarkersNone, false)
-}
-
 func runtimeSourceRowsWithReplacementPolicyAndMarkers(source, replacement string, fullSpace model.TriState, markers runtimelex.MarkerMode, debug bool) []runtimelex.Line {
 	mode := runtimelex.FullSpaceEnabled
 	if fullSpace == model.TriDisabled {
@@ -192,13 +188,4 @@ func runtimeSourceRowsWithReplacementPolicyAndMarkers(source, replacement string
 		return nil
 	}
 	return result.Rows
-}
-
-func runtimeSourceLinesWithReplacementPolicy(source, replacement string, fullSpace model.TriState) []string {
-	rows := runtimeSourceRowsWithReplacementPolicy(source, replacement, fullSpace)
-	lines := make([]string, len(rows))
-	for i, row := range rows {
-		lines[i] = row.Text
-	}
-	return lines
 }

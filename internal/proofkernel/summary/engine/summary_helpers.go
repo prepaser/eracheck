@@ -1,16 +1,14 @@
 package engine
 
 import (
-	policy "github.com/prepaser/eracheck/internal/proofkernel/policy"
-	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
-
-	"math"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	pkcontracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
+	"github.com/prepaser/eracheck/internal/proofkernel/expr"
+	"github.com/prepaser/eracheck/internal/proofkernel/policy"
+	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 func validZeroDivisionSummaryArity(provided int, state summaryState, syntaxes ...policy.SyntaxPolicy) bool {
@@ -109,53 +107,11 @@ func verifierContractForCall(name string, kind pkcontracts.VerifierContractKind,
 	return pkcontracts.VerifierContractForCall(name, kind, profile, arity)
 }
 
-func builtinResultForProfile(profile value2.EngineProfile, name string, args []value2.Value) (value2.Value, bool) {
-	if name == "RAND" && len(args) == 1 && args[0].Constant() && args[0].Min > 0 {
-		return Interval(0, args[0].Min-1), true
+func BuiltinResultForProfile(profile value2.EngineProfile, name string, args []value2.Value) (value2.Value, bool) {
+	switch name {
+	case "TOUPPER", "TOLOWER", "TOSTR":
+		return expr.BuiltinResultForProfile(profile, name, args)
+	default:
+		return value2.IntegerBuiltinRange(name, args)
 	}
-	if name == "TOUPPER" || name == "TOLOWER" {
-		if len(args) != 1 || args[0].Kind != value2.StringValue || !summaryVerifierASCII(args[0].Text) {
-			return Unknown(), false
-		}
-		if profile != value2.EngineEmueraEM && name == "TOUPPER" && strings.Contains(args[0].Text, "i") ||
-			profile != value2.EngineEmueraEM && name == "TOLOWER" && strings.Contains(args[0].Text, "I") {
-			return Unknown(), false
-		}
-		if name == "TOUPPER" {
-			return String(strings.ToUpper(args[0].Text)), true
-		}
-		return String(strings.ToLower(args[0].Text)), true
-	}
-	if name == "TOSTR" && (len(args) != 1 || !args[0].Constant() || profile != value2.EngineEmueraEM && args[0].Min < 0) {
-		return Unknown(), false
-	}
-	if name == "ABS" && len(args) == 1 && args[0].Constant() && args[0].Min != math.MinInt {
-		if args[0].Min < 0 {
-			return Constant(-args[0].Min), true
-		}
-		return args[0], true
-	}
-	if name == "SIGN" && len(args) == 1 && args[0].Constant() {
-		value := 0
-		if args[0].Min > 0 {
-			value = 1
-		}
-		if args[0].Min < 0 {
-			value = -1
-		}
-		return Constant(value), true
-	}
-	if name == "TOSTR" && len(args) == 1 && args[0].Constant() {
-		return String(strconv.Itoa(args[0].Min)), true
-	}
-	return Unknown(), false
-}
-
-func summaryVerifierASCII(text string) bool {
-	for _, character := range text {
-		if character > 0x7f {
-			return false
-		}
-	}
-	return true
 }

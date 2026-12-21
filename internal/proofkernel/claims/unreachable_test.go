@@ -1,6 +1,14 @@
 package claims
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/prepaser/eracheck/internal/proofkernel/lineage"
+)
+
+func compileWitnesses(cfg CFGCertificate) *UnreachableWitnessCompiler {
+	return CompileUnreachableWitnesses(cfg, lineage.GraphicsExits{})
+}
 
 const (
 	witnessDead    = "PRINTL dead"
@@ -71,7 +79,7 @@ func TestUnreachableWitnessCauseKinds(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			witness, ok := CompileUnreachableWitnesses(test.certificate).Witness(test.nodes)
+			witness, ok := compileWitnesses(test.certificate).Witness(test.nodes)
 			if !ok {
 				t.Fatal("unreachable region was rejected")
 			}
@@ -140,7 +148,7 @@ func TestUnreachableWitnessCharacterizesKnownTryFallbacks(t *testing.T) {
 					t.Fatal("source-authorized FORM proof was not issued")
 				}
 			}
-			witness, ok := CompileUnreachableWitnesses(test.certificate).Witness([]int{test.fallback})
+			witness, ok := compileWitnesses(test.certificate).Witness([]int{test.fallback})
 			if !ok {
 				t.Fatal("known TRY fallback was not certified unreachable")
 			}
@@ -166,7 +174,7 @@ func TestUnreachableWitnessDoesNotInventTryFallbacks(t *testing.T) {
 		{Nodes: nodes},
 		{Nodes: nodes, Available: map[string]bool{}, ClosedProfile: true},
 	} {
-		if _, ok := CompileUnreachableWitnesses(certificate).Witness([]int{3}); ok {
+		if _, ok := compileWitnesses(certificate).Witness([]int{3}); ok {
 			t.Fatalf("reachable or missing-target fallback was certified: %#v", certificate)
 		}
 	}
@@ -184,7 +192,7 @@ func TestUnreachableWitnessDoesNotInventTryFallbacks(t *testing.T) {
 		},
 		Available: map[string]bool{"FORGED": true},
 	}
-	if _, ok := CompileUnreachableWitnesses(mutated).Witness([]int{2}); ok {
+	if _, ok := compileWitnesses(mutated).Witness([]int{2}); ok {
 		t.Fatal("mutated FORM target forged an optional fallback witness")
 	}
 }
@@ -200,7 +208,7 @@ func TestUnreachableWitnessRejectsPartialFallbackCoverage(t *testing.T) {
 		{Source: "$DEST"},
 		{Source: "RETURN"},
 	}}
-	witness, ok := CompileUnreachableWitnesses(certificate).Witness([]int{2, 4, 5})
+	witness, ok := compileWitnesses(certificate).Witness([]int{2, 4, 5})
 	if !ok {
 		t.Fatal("mixed unreachable region was not certified")
 	}
@@ -218,7 +226,7 @@ func TestUnreachableWitnessCertifiesEmptyCaseRange(t *testing.T) {
 		{Source: witnessLive},
 		{Source: "ENDSELECT"},
 	}}
-	witness, ok := CompileUnreachableWitnesses(certificate).Witness([]int{2})
+	witness, ok := compileWitnesses(certificate).Witness([]int{2})
 	if !ok {
 		t.Fatal("empty CASE body was not certified unreachable")
 	}
@@ -237,7 +245,7 @@ func TestUnreachableWitnessKeepsEmptyCaseCoverageConservative(t *testing.T) {
 		{Source: witnessLive},
 		{Source: "ENDSELECT"},
 	}}
-	if _, ok := CompileUnreachableWitnesses(mixed).Witness([]int{2}); ok {
+	if _, ok := compileWitnesses(mixed).Witness([]int{2}); ok {
 		t.Fatal("mixed valid CASE body was certified unreachable")
 	}
 	for _, test := range []struct {
@@ -249,7 +257,7 @@ func TestUnreachableWitnessKeepsEmptyCaseCoverageConservative(t *testing.T) {
 		{"CASE 1 TO 3", false},
 	} {
 		certificate := CFGCertificate{Nodes: []Node{{Source: witnessSelect}, {Source: test.source}, {Source: witnessDead}, {Source: "ENDSELECT"}}}
-		_, got := CompileUnreachableWitnesses(certificate).Witness([]int{2})
+		_, got := compileWitnesses(certificate).Witness([]int{2})
 		if got != test.want {
 			t.Errorf("%s: certified=%v, want %v", test.source, got, test.want)
 		}
@@ -263,7 +271,7 @@ func TestUnreachableWitnessKeepsEmptyCaseCoverageConservative(t *testing.T) {
 		{Source: witnessLive},
 		{Source: "ENDSELECT"},
 	}}
-	witness, ok := CompileUnreachableWitnesses(partial).Witness([]int{2, 3})
+	witness, ok := compileWitnesses(partial).Witness([]int{2, 3})
 	if !ok {
 		t.Fatal("partial empty CASE region was not certified unreachable")
 	}
@@ -281,7 +289,7 @@ func TestUnreachableWitnessReturnsEveryReachableFrontier(t *testing.T) {
 		{Source: "ENDIF"},
 		{Source: witnessDead},
 	}}
-	compiler := CompileUnreachableWitnesses(certificate)
+	compiler := compileWitnesses(certificate)
 	witness, ok := compiler.Witness([]int{5})
 	if !ok {
 		t.Fatal("multiply terminated region was rejected")
@@ -336,7 +344,7 @@ func TestUnreachableWitnessOwnsAuthenticatedSource(t *testing.T) {
 		{Source: "RETURN", Command: "PRINT"},
 		{Source: witnessDead, Command: "RESTART"},
 	}}
-	compiler := CompileUnreachableWitnesses(certificate)
+	compiler := compileWitnesses(certificate)
 	certificate.Nodes[0].Source = witnessLive
 	witness, ok := compiler.Witness([]int{1})
 	if !ok {
@@ -350,7 +358,7 @@ func TestUnreachableWitnessOwnsAuthenticatedSource(t *testing.T) {
 		{Source: witnessLive, Command: "RETURN"},
 		{Source: witnessLive},
 	}}
-	if _, ok := CompileUnreachableWitnesses(forged).Witness([]int{1}); ok {
+	if _, ok := compileWitnesses(forged).Witness([]int{1}); ok {
 		t.Fatal("unauthenticated command forged an unreachable witness")
 	}
 }
@@ -361,13 +369,13 @@ func TestUnreachableWitnessRejectsMutatedCondition(t *testing.T) {
 		{Source: witnessLive},
 		{Source: "ENDIF"},
 	}}
-	if _, ok := CompileUnreachableWitnesses(certificate).Witness([]int{1}); ok {
+	if _, ok := compileWitnesses(certificate).Witness([]int{1}); ok {
 		t.Fatal("source-mismatched condition forged a branch witness")
 	}
 }
 
 func TestUnreachableWitnessRejectsInvalidRegions(t *testing.T) {
-	compiler := CompileUnreachableWitnesses(CFGCertificate{Nodes: []Node{{Source: "RETURN"}, {Source: witnessDead}}})
+	compiler := compileWitnesses(CFGCertificate{Nodes: []Node{{Source: "RETURN"}, {Source: witnessDead}}})
 	for _, indexes := range [][]int{nil, {}, {-1}, {0}, {2}} {
 		if _, ok := compiler.Witness(indexes); ok {
 			t.Fatalf("invalid region %v was accepted", indexes)
@@ -391,7 +399,7 @@ func FuzzUnreachableWitnessDoesNotPanic(f *testing.F) {
 		for i, value := range raw {
 			indexes[i] = int(int8(value))
 		}
-		CompileUnreachableWitnesses(certificate).Witness(indexes)
+		compileWitnesses(certificate).Witness(indexes)
 	})
 }
 

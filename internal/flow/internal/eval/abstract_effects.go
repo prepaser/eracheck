@@ -23,16 +23,6 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 )
 
-func TransferAbstractIRWithAuthority(ir flowir.Statement, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation, callNames []string, cached, owned bool, authority *flowcall.Lookup, policies ...pkpolicy.NamePolicy) flowvalue.Env {
-	var policy pkpolicy.NamePolicy
-	if len(policies) != 0 {
-		policy = policies[0]
-	}
-	transfer := StateTransfer{Plan: flowexecution.Compile(ir), Statement: ir, Effects: effects, Invocations: invocations, CallNames: callNames, Cached: cached}
-	out, _ := transfer.ApplyMap(in, owned, policy, authority)
-	return out
-}
-
 func (t StateTransfer) ApplyMap(in flowvalue.Env, owned bool, policy pkpolicy.NamePolicy, authority *flowcall.Lookup) (flowvalue.Env, flowexecution.Outcome) {
 	t.Initial = MapTransferAccess(in, policy, authority)
 	out := in

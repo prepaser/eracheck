@@ -12,20 +12,22 @@ import (
 )
 
 func VerifyRuntimeFactCallPreservation(w RuntimeFactCallPreserveWitness) bool {
-	if w.Conditional != nil {
+	if w.Buffer != nil || w.Conditional != nil {
 		fact := canonicalRuntimeFactLineageWithPolicy(callSiteFactNameForOwner(w.Fact, w.Site.FunctionOwner, w.Site.NamePolicy), w.Site.NamePolicy)
-		if fact == "" || !verifyConditionalFormattedPredicatePhase(w.Site, w.Conditional, false) {
+		if fact == "" {
 			return false
 		}
-		if _, _, _, assignment := syntax.AssignmentParts(w.Site.Statement, w.Site.SyntaxPolicy); assignment {
-			left, _, _, _ := syntax.AssignmentParts(w.Site.Statement, w.Site.SyntaxPolicy)
-			if !withSourceExpressionNamePolicy(left, w.Site.NamePolicy, w.Site.SyntaxPolicy, func(target summaryExprRef) bool {
-				return target.node().kind == sourceIdentifier && !runtimeFactTargetsOverlap(fact, callSiteFactNameForOwner(target.symbol(), w.Site.FunctionOwner, w.Site.NamePolicy))
-			}) {
+		if w.Buffer != nil {
+			if w.Conditional != nil || strings.HasPrefix(fact, runtimeFactStatePrefix) || !verifyGraphicsBuffer(w.Site, *w.Buffer, false) {
 				return false
 			}
+		} else if !verifyConditionalFormattedPredicatePhase(w.Site, w.Conditional, false) {
+			return false
 		}
-		return true
+		left, _, _, assigned := syntax.AssignmentParts(w.Site.Statement, w.Site.SyntaxPolicy)
+		return !assigned || withSourceExpressionNamePolicy(left, w.Site.NamePolicy, w.Site.SyntaxPolicy, func(target summaryExprRef) bool {
+			return target.node().kind == sourceIdentifier && !runtimeFactTargetsOverlap(fact, callSiteFactNameForOwner(target.symbol(), w.Site.FunctionOwner, w.Site.NamePolicy))
+		})
 	}
 	if cache, key, ok := runtimeCallPreservationCacheFor(w); ok {
 		cache.mu.RLock()

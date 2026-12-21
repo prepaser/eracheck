@@ -308,6 +308,19 @@ func (v runtimeFactLineageVerifier) RuntimeFactSourceCallPreservation(index int,
 			return pklineage.RuntimeFactTransition{}, false
 		}
 	}
+	if summary.Capability.HasGuardedCalls() {
+		if site, bound := v.RuntimeFactBoundCallSiteWitness(flowcfg.CfgNodeIR(node), node.Command(), resolved[0], flowcfg.CfgNodeSyntaxPolicy(node)); bound {
+			site.BindProfile()
+			guard := application.GraphicsReturnGuard(site)
+			if family, key, valid := runtimeResourceFact(guard.Fact); valid {
+				buffer := v.resourceOriginWitness(index, family, key, guard.Fact, flowvalue.Constant(0))
+				witness := pklineage.RuntimeFactCallPreserveWitness{Site: site, Fact: fact, Buffer: &buffer}
+				if pklineage.VerifyRuntimeFactCallPreservation(witness) {
+					return pklineage.RuntimeFactTransition{Node: index, PreserveCall: &witness}, true
+				}
+			}
+		}
+	}
 	witness, ok := v.RuntimeFactCallPreserveTransition(node, fact)
 	if !ok || witness.Site.Tail {
 		return pklineage.RuntimeFactTransition{}, false

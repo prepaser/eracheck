@@ -15,7 +15,7 @@ func TestCharacterCountPostRejectsMultipleTargets(t *testing.T) {
 	ir := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement("CALL TARGET"))
 	effects := map[string]flowcall.Summary{"FIRST": summary, "SECOND": summary}
 	invocations := []flowcall.SummaryInvocation{{Target: "FIRST"}, {Target: "SECOND"}}
-	result := TransferAbstractIRWithAuthority(ir, out, effects, invocations, nil, false, false, nil)
+	result := transferAbstractIR(ir, out, effects, invocations, nil, false)
 	if _, ok := result["CHARANUM"]; ok {
 		t.Fatalf("multiple targets restored CHARANUM: %#v", result)
 	}

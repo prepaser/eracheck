@@ -36,7 +36,7 @@ func effectInvocation(target string, args ...string) flowcall.SummaryInvocation 
 
 func transferEffectStatement(source string, in flowvalue.Env, effects map[string]flowcall.Summary, invocations []flowcall.SummaryInvocation) flowvalue.Env {
 	ir := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement(source))
-	return TransferAbstractIRWithAuthority(ir, in, effects, invocations, nil, false, false, nil)
+	return transferAbstractIR(ir, in, effects, invocations, nil, false)
 }
 
 func TestFunctionEffectsInvalidateOnlyWrittenFacts(t *testing.T) {

@@ -276,10 +276,6 @@ func loaderResourceKeyWithPrefix(prefix string, reader expr.Reader, args []model
 	}
 }
 
-func loaderBuiltinArgumentOrder(name string, count int) []int {
-	return NativeLoaderArgumentOrder(name, count)
-}
-
 func loaderNumericDomainCall(name string, count int) bool {
 	switch name {
 	case "ABS", "SQRT", "CBRT", "LOG", "LOG10":

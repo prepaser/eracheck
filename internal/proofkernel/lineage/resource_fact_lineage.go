@@ -343,7 +343,7 @@ func resourceExistenceConditionWithPolicy(source string, policy NamePolicy, synt
 		}
 		canonical, exists := resourceBuiltinName(expression.symbol(), policy, authority)
 		contract, contractOK := verifierMethodContractAnyRuntime(canonical, int(node.count))
-		if !exists || !contractOK || contract.Transfer != "resource-exist" || contract.ResourceFamily == "graphics" {
+		if !exists || !contractOK || contract.Transfer != "resource-exist" {
 			return false
 		}
 		argument := expression.arg(0)
@@ -377,6 +377,11 @@ func resourceWitnessExpressionKey(family string, expression summaryExprRef, prof
 			profile = profiles[0]
 		}
 		return SpriteResourceKey(expression.symbol(), profile)
+	case "graphics":
+		if len(profiles) != 1 || profiles[0] != EngineEmueraEM || expression.node().kind != sourceInteger {
+			return "", false
+		}
+		return resourceIntegerWitnessKey(expression)
 	case "xml":
 		if expression.node().kind == sourceString {
 			return expression.symbol(), true

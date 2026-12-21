@@ -38,7 +38,7 @@ func TestCSVFilenameMatchesBuiltinDispatch(t *testing.T) {
 			}
 		})
 	}
-	tables := LoadERDCSVNameTablesWithExcludes(root, true, false, nil, nil, "emuera-em")
+	tables := loadERDCSVNameTablesWithReader(root, true, nil, nil, newCSVSourceReader("emuera-em"))
 	if table, ok := tables.TableUnqualified("TABLE"); !ok || table.Indices[0] != "CUSTOM" {
 		t.Fatalf("custom table=%v, found=%v", table, ok)
 	}

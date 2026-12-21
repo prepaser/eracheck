@@ -50,14 +50,6 @@ func LookupVerifierContracts(name string, kind VerifierContractKind) []VerifierC
 	return contracts.LookupVerifierContracts(name, kind)
 }
 
-func ApplicableVerifierContracts(name string, kind VerifierContractKind, profile EngineProfile, arity int, actualTypes []string) []VerifierContractVariant {
-	return contracts.ApplicableVerifierContracts(name, kind, profile, arity, actualTypes)
-}
-
-func JoinVerifierContracts(variants []VerifierContractVariant) (Contract, bool) {
-	return contracts.JoinVerifierContracts(variants)
-}
-
 func verifierContractForCall(name string, kind VerifierContractKind, profile EngineProfile, arity int) (Contract, bool) {
 	return contracts.VerifierContractForCall(name, kind, profile, arity)
 }

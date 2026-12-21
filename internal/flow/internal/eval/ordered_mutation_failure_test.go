@@ -119,7 +119,7 @@ func TestArrayGuardMutationsUseReachedPrefix(t *testing.T) {
 	} {
 		ir := flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement(tc.source))
 		values := abstractEnv{"USER_I": constant(0), "USER_Z": constant(4)}
-		out := TransferAbstractIRWithAuthority(ir, values, nil, nil, nil, false, false, nil)
+		out := transferAbstractIR(ir, values, nil, nil, nil, false)
 		if i, z := out["USER_I"], out["USER_Z"]; !i.IsConstant() || i.Min != tc.mutations || !z.IsConstant() || z.Min != 4 {
 			t.Errorf("%s: state=%+v", tc.source, out)
 		}

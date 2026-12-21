@@ -32,69 +32,6 @@ func abstractConditionCommand(command string) bool {
 	return op == contracts.OpCondition || op == contracts.OpWhile
 }
 
-func caseCanMatchInterval(clauses []flowir.CaseClauseIR, selected flowvalue.Value) (bool, bool) {
-	if len(clauses) == 0 || !selected.Known() {
-		return false, false
-	}
-	if len(clauses) == 1 && clauses[0].Comparison {
-		return comparisonCanMatchInterval(clauses[0], selected)
-	}
-	if ranges, ok := flowcfg.LiteralCaseRanges(clauses); ok {
-		return rangesCanMatchInterval(ranges, selected)
-	}
-	return scalarClausesCanMatchInterval(clauses, selected)
-}
-
-func rangesCanMatchInterval(ranges []flowcfg.CaseRange, selected flowvalue.Value) (bool, bool) {
-	for _, r := range ranges {
-		if r.Min <= r.Max && selected.Min <= r.Max && r.Min <= selected.Max {
-			return true, true
-		}
-	}
-	return false, true
-}
-
-func scalarClausesCanMatchInterval(clauses []flowir.CaseClauseIR, selected flowvalue.Value) (bool, bool) {
-	for _, clause := range clauses {
-		if len(clause.Values) != 1 {
-			return false, false
-		}
-		n, ok := flowir.EvalOperandConst(clause.Values[0], nil)
-		if !ok {
-			return false, false
-		}
-		if selected.Min <= n && n <= selected.Max {
-			return true, true
-		}
-	}
-	return false, true
-}
-
-func comparisonCanMatchInterval(clause flowir.CaseClauseIR, selected flowvalue.Value) (bool, bool) {
-	if len(clause.Values) != 1 {
-		return false, false
-	}
-	n, ok := flowir.EvalOperandConst(clause.Values[0], nil)
-	if !ok {
-		return false, false
-	}
-	switch clause.Operator {
-	case "=", "==":
-		return selected.Min <= n && n <= selected.Max, true
-	case "!=":
-		return !selected.IsConstant() || selected.Min != n, true
-	case "<":
-		return selected.Min < n, true
-	case "<=":
-		return selected.Min <= n, true
-	case ">":
-		return selected.Max > n, true
-	case ">=":
-		return selected.Max >= n, true
-	}
-	return false, false
-}
-
 func sifUnreachable(nodes []flowcfg.Node, at int) bool {
 	return at > 0 && nodes[at-1].Command() == "SIF" && nodes[at-1].ConstKnown && nodes[at-1].Constant == 0
 }

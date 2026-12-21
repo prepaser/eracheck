@@ -121,7 +121,7 @@ func TestCharacterTemplateParsingHonorsRuntimeHeaderBoundaries(t *testing.T) {
 		{"unknown lowercase", characterTemplateCaseUnknown, "no,1\n", true, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			records, _, runtimeOK := parseCharacterTemplatesWithPolicy(test.source, test.policy)
+			records, _, runtimeOK := parseCharacterTemplatesWithPolicies(test.source, test.policy, characterTemplateFullSpaceEnabled)
 			if (len(records) != 0) != test.wantRecord || runtimeOK != test.wantRuntime {
 				t.Fatalf("records=%#v runtimeOK=%v", records, runtimeOK)
 			}

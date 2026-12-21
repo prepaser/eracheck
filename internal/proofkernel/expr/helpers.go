@@ -205,7 +205,7 @@ func certificateMethodContract(c ExprCertificate, node ExprNode, args []Value) (
 	return contract, ok
 }
 
-func builtinResultForProfile(profile EngineProfile, name string, args []Value) (Value, bool) {
+func BuiltinResultForProfile(profile EngineProfile, name string, args []Value) (Value, bool) {
 	if name == "TOSTR" && (len(args) != 1 || !args[0].Constant() || profile != EngineEmueraEM && args[0].Min < 0) {
 		return Unknown(), false
 	}

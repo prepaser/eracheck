@@ -9,32 +9,6 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
-func LoadERDNameTables(root string, enabled bool, add func(string, int, string, string), engines ...string) model.NameTables {
-	return LoadERDNameTablesWithSearchAndExcludes(root, enabled, false, nil, add, engines...)
-}
-
-// LoadERDNameTablesWithSearchAndExcludes mirrors runtime ERD discovery while
-// applying project-relative exclusion patterns to the files it loads.
-func LoadERDNameTablesWithSearchAndExcludes(root string, enabled, searchSubdirectories bool, excludes []string, add func(string, int, string, string), engines ...string) model.NameTables {
-	return loadERDNameTablesWithSearchAndExcludesAndPolicy(root, enabled, searchSubdirectories, excludes, model.TriEnabled, add, engines...)
-}
-
-func loadERDNameTablesWithSearchAndExcludesAndPolicy(root string, enabled, searchSubdirectories bool, excludes []string, fullSpace model.TriState, add func(string, int, string, string), engines ...string) model.NameTables {
-	return loadERDNameTablesWithSearchAndExcludesAndReplacement(root, enabled, searchSubdirectories, excludes, fullSpace, " ", true, false, add, engines...)
-}
-
-func loadERDNameTablesWithSearchAndExcludesAndReplacement(root string, enabled, searchSubdirectories bool, excludes []string, fullSpace model.TriState, replacement string, replacementKnown, replacementAmbiguous bool, add func(string, int, string, string), engines ...string) model.NameTables {
-	return loadERDNameTablesWithSearchAndExcludesAndReplacementDebug(root, enabled, searchSubdirectories, excludes, fullSpace, replacement, replacementKnown, replacementAmbiguous, false, add, engines...)
-}
-
-func loadERDNameTablesWithSearchAndExcludesAndReplacementDebug(root string, enabled, searchSubdirectories bool, excludes []string, fullSpace model.TriState, replacement string, replacementKnown, replacementAmbiguous, debug bool, add func(string, int, string, string), engines ...string) model.NameTables {
-	_ = searchSubdirectories
-	reader := newCSVSourceReader(runtimeEngine(engines))
-	reader.debug, reader.fullSpace = debug, fullSpace
-	reader.replacement, reader.replacementAmbiguous = replacement, replacementAmbiguous || !replacementKnown
-	return loadERDNameTablesWithReader(root, enabled, excludes, add, reader)
-}
-
 func loadERDNameTablesWithReader(root string, enabled bool, excludes []string, add csvIssue, reader *csvSourceReader) model.NameTables {
 	set := model.NameTables{Tables: map[model.NameTableKey]model.NameTable{}}
 	if !enabled {
@@ -190,28 +164,6 @@ func mergeNameTable(set *model.NameTables, table model.NameTable, add func(strin
 	}
 	old.Sources = append(old.Sources, table.Sources...)
 	set.Tables[key] = old
-}
-
-// LoadERDCSVNameTablesWithExcludes loads ERD-shaped user-array tables while
-// applying project-relative exclusion patterns.
-func LoadERDCSVNameTablesWithExcludes(root string, enabled, searchSubdirectories bool, excludes []string, add func(string, int, string, string), engines ...string) model.NameTables {
-	return loadERDCSVNameTablesWithExcludesAndPolicy(root, enabled, searchSubdirectories, excludes, model.TriEnabled, add, engines...)
-}
-
-func loadERDCSVNameTablesWithExcludesAndPolicy(root string, enabled, searchSubdirectories bool, excludes []string, fullSpace model.TriState, add func(string, int, string, string), engines ...string) model.NameTables {
-	return loadERDCSVNameTablesWithExcludesAndReplacement(root, enabled, searchSubdirectories, excludes, fullSpace, " ", true, false, add, engines...)
-}
-
-func loadERDCSVNameTablesWithExcludesAndReplacement(root string, enabled, searchSubdirectories bool, excludes []string, fullSpace model.TriState, replacement string, replacementKnown, replacementAmbiguous bool, add func(string, int, string, string), engines ...string) model.NameTables {
-	return loadERDCSVNameTablesWithExcludesAndReplacementDebug(root, enabled, searchSubdirectories, excludes, fullSpace, replacement, replacementKnown, replacementAmbiguous, false, add, engines...)
-}
-
-func loadERDCSVNameTablesWithExcludesAndReplacementDebug(root string, enabled, searchSubdirectories bool, excludes []string, fullSpace model.TriState, replacement string, replacementKnown, replacementAmbiguous, debug bool, add func(string, int, string, string), engines ...string) model.NameTables {
-	_ = searchSubdirectories
-	reader := newCSVSourceReader(runtimeEngine(engines))
-	reader.debug, reader.fullSpace = debug, fullSpace
-	reader.replacement, reader.replacementAmbiguous = replacement, replacementAmbiguous || !replacementKnown
-	return loadERDCSVNameTablesWithReader(root, enabled, excludes, add, reader)
 }
 
 func loadERDCSVNameTablesWithReader(root string, enabled bool, excludes []string, add csvIssue, reader *csvSourceReader) model.NameTables {

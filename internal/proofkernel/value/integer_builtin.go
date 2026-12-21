@@ -2,6 +2,65 @@ package value
 
 import "math"
 
+// IntegerBuiltinRange returns a range for successful calls with numeric inputs.
+func IntegerBuiltinRange(name string, args []Value) (Value, bool) {
+	for _, arg := range args {
+		if !arg.Known() || arg.Min > arg.Max {
+			return Unknown(), false
+		}
+	}
+	switch name {
+	case "ABS":
+		if len(args) != 1 || args[0].Min == MinInt() {
+			return Unknown(), false
+		}
+		lo, hi := args[0].Min, args[0].Max
+		if lo >= 0 {
+			return args[0], true
+		}
+		if hi <= 0 {
+			return Interval(-hi, -lo), true
+		}
+		return Interval(0, max(-lo, hi)), true
+	case "SIGN":
+		if len(args) != 1 {
+			return Unknown(), false
+		}
+		sign := func(n int) int { return boolean(n > 0) - boolean(n < 0) }
+		return Interval(sign(args[0].Min), sign(args[0].Max)), true
+	case "LIMIT":
+		if len(args) != 3 || !args[1].Constant() || !args[2].Constant() || args[1].Min > args[2].Min {
+			return Unknown(), false
+		}
+		clamp := func(n int) int { return max(args[1].Min, min(n, args[2].Min)) }
+		return Interval(clamp(args[0].Min), clamp(args[0].Max)), true
+	case "MAX", "MIN":
+		if len(args) == 0 {
+			return Unknown(), false
+		}
+		lo, hi := args[0].Min, args[0].Max
+		for _, arg := range args[1:] {
+			if name == "MAX" {
+				lo, hi = max(lo, arg.Min), max(hi, arg.Max)
+			} else {
+				lo, hi = min(lo, arg.Min), min(hi, arg.Max)
+			}
+		}
+		return Interval(lo, hi), true
+	case "RAND":
+		if len(args) == 1 && args[0].Max > 0 {
+			return Interval(0, args[0].Max-1), true
+		}
+		if len(args) == 2 && args[1].Max > args[0].Min {
+			if _, ok := CheckedSub(args[1].Max, args[0].Min); !ok {
+				return Unknown(), false
+			}
+			return Interval(args[0].Min, args[1].Max-1), true
+		}
+	}
+	return Unknown(), false
+}
+
 func IntegerBuiltin(name string, values []int) (int, bool) {
 	switch name {
 	case "ABS":

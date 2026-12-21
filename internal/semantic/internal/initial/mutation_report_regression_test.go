@@ -432,7 +432,7 @@ func TestReportLoaderBuiltinArgumentOrder(t *testing.T) {
 		if name == "INRANGEARRAY" {
 			count = 5
 		}
-		got := loaderBuiltinArgumentOrder(name, count)
+		got := NativeLoaderArgumentOrder(name, count)
 		if len(got) != len(want) {
 			t.Fatalf("%s order = %v, want %v", name, got, want)
 		}

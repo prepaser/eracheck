@@ -11,10 +11,6 @@ import (
 	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
-func loadCSVFacts(root string, engines ...string) (map[string][]int, map[string]map[string]int, []model.DiagnosticCandidate) {
-	return loadCSVFactsWithRename(root, runtimeEngine(engines), true, true)
-}
-
 func loadCSVFactsWithRename(root, engine string, checkRename, checkReplace bool) (map[string][]int, map[string]map[string]int, []model.DiagnosticCandidate) {
 	sizes, aliases, candidates, _ := loadCSVFactsWithRenameReader(root, engine, checkRename, checkReplace)
 	return sizes, aliases, candidates

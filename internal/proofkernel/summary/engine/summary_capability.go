@@ -21,6 +21,7 @@ import (
 
 // SummaryCapability is an opaque, source-bound summary accepted across SCCs.
 type SummaryCapability struct {
+	guardedCalls      bool
 	fields            SummaryField
 	name              string
 	policy            policy2.NamePolicy
@@ -137,8 +138,9 @@ func issueSummaryCapability(
 		verification = SummaryVerification{}
 	}
 	capability := SummaryCapability{
-		fields: verification.Fields,
-		name:   summaryFunctionDefinitionKey(function), policy: function.NamePolicy, policyRevision: function.NamePolicy.Revision(), identity: revision.Identity,
+		guardedCalls: len(program.guardedTargets) != 0,
+		fields:       verification.Fields,
+		name:         summaryFunctionDefinitionKey(function), policy: function.NamePolicy, policyRevision: function.NamePolicy.Revision(), identity: revision.Identity,
 		syntax: function.SyntaxPolicy, syntaxRevision: function.SyntaxPolicy.Revision(), contextRevision: function.ContextRevision, cfgIdentity: function.CFG.FunctionIdentity,
 		dependencies: cloneSummaryCapabilities(verification.dependencies), batchDependencies: verification.batchDependencies, batchRoot: verification.batchRoot,
 		sourceHash: summarySourceRevisionHash(revision), definitionHash: summaryDefinitionSourceDigest(function),
@@ -554,3 +556,6 @@ func externalCapabilityState(name string, capability *SummaryCapability, express
 	}
 	return state, true
 }
+
+// HasGuardedCalls is a discovery hint only. The call site must verify the guard against current source.
+func (c *SummaryCapability) HasGuardedCalls() bool { return c != nil && c.guardedCalls }

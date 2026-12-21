@@ -4,18 +4,13 @@ import (
 	"testing"
 
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 )
 
-func shadowCompile(sources []string) ([]Node, []flowgraph.EdgeSet, []flowgraph.EdgeSet) {
-	return stateBackendCompile(sources)
-}
-
 func TestAbstractStateShadowParity(t *testing.T) {
-	nodes, edges, skip := shadowCompile([]string{
+	nodes, edges, skip := stateBackendCompile([]string{
 		"DELALLCHARA", "ADDVOIDCHARA", "X = 1", "IF X", "Y = X + 1", "ELSE", "Y = 0", "ENDIF",
 		"FOR I, 1, 5", "Z = I", "NEXT",
 	})
@@ -29,7 +24,7 @@ func TestAbstractStateShadowParity(t *testing.T) {
 func TestRepeatStateBackendParity(t *testing.T) {
 	for _, bound := range []string{"-1", "0", "1"} {
 		t.Run(bound, func(t *testing.T) {
-			nodes, edges, skip := shadowCompile([]string{"USER_N = " + bound, "USER_V = 0", "REPEAT USER_N", "USER_V = 1", "REND", "PRINTV USER_V"})
+			nodes, edges, skip := stateBackendCompile([]string{"USER_N = " + bound, "USER_V = 0", "REPEAT USER_N", "USER_V = 1", "REND", "PRINTV USER_V"})
 			ApplySIFEdges(nodes, edges, skip)
 			ApplyLoopTransfers(nodes, edges)
 			liveness := BuildAbstractLiveness(nodes, edges, nil)
@@ -61,7 +56,7 @@ func TestAbstractStateShadowCallResourceAndBuiltinParity(t *testing.T) {
 }
 
 func TestSmallStateShadowParity(t *testing.T) {
-	nodes, edges, skip := shadowCompile([]string{"X = 0", "WHILE X < 3", "X ++", "WEND", "Y = X + 1"})
+	nodes, edges, skip := stateBackendCompile([]string{"X = 0", "WHILE X < 3", "X ++", "WEND", "Y = X + 1"})
 	ApplySIFEdges(nodes, edges, skip)
 	ApplyLoopTransfers(nodes, edges)
 	liveness := BuildAbstractLiveness(nodes, edges, nil)
@@ -88,7 +83,7 @@ func FuzzAbstractStateShadowParity(f *testing.F) {
 			}
 			sources = append(sources, source)
 		}
-		nodes, edges, skip := shadowCompile(sources)
+		nodes, edges, skip := stateBackendCompile(sources)
 		ApplySIFEdges(nodes, edges, skip)
 		ApplyLoopTransfers(nodes, edges)
 		if factNativeFallbacks(nodes) != flowreport.FactFallbackNone {

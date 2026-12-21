@@ -2,8 +2,8 @@ package flow
 
 import (
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
-	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
+	"github.com/prepaser/eracheck/internal/flow/internal/testsupport"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 
 	"os"
@@ -45,7 +45,7 @@ ENDIF
 	if !summary.CertifiedPost.Global("VALUE") || !summary.CertifiedPost.Global("$ARRAY:TABLE:1") {
 		t.Fatalf("SETVAR summary = %#v", summary)
 	}
-	transferred := floweval.TransferAbstractIRWithAuthority(
+	transferred := testsupport.TransferAbstractIR(
 		flowir.NewStatementIR(flowir.Location{}, flowir.ParseStatement("CALL SET")), flowvalue.Env{}, project.functionSummaries,
 		[]flowcall.SummaryInvocation{flowcall.InvocationWithActuals("SET", nil, nil, false, false)}, nil, false, false, nil,
 	)

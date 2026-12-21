@@ -10,10 +10,6 @@ import (
 	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
-func loadVariableSizes(root string, add csvIssue, engines ...string) map[string][]int {
-	return loadVariableSizesWithReader(root, add, newCSVSourceReader(runtimeEngine(engines)))
-}
-
 func loadVariableSizesWithReader(root string, add csvIssue, reader *csvSourceReader) map[string][]int {
 	reader.variableSizeLoaded = true
 	reader.strCSVSize = []int{20000}
@@ -273,10 +269,6 @@ func markAmbiguousVariableSizeRow(source string, reader *csvSourceReader) {
 	if _, _, known := lookupVariableSizeSpec(name, reader.engine); known {
 		reader.ambiguousVariableSizes[name] = true
 	}
-}
-
-func loadVariableSizeRow(out map[string][]int, path string, line int, source string, add csvIssue, engine string) {
-	loadVariableSizeRowWithPolicy(out, path, line, source, add, engine, model.TriEnabled)
 }
 
 func loadVariableSizeRowWithReader(out map[string][]int, path string, line int, source string, add csvIssue, reader *csvSourceReader) {

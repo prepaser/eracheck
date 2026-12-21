@@ -165,10 +165,6 @@ func renameRow(line, engine string) (string, string, bool) {
 	}
 }
 
-func renameCSVPath(root string) string {
-	return renameCSVPathWithReader(root, nil, nil)
-}
-
 func renameCSVPathWithReader(root string, reader *csvSourceReader, add func(string, int, string, string)) string {
 	path, _ := renameCSVPathStateWithReader(root, reader, add)
 	return path

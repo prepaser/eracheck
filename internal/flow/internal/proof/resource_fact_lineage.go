@@ -188,16 +188,17 @@ func (v runtimeFactLineageVerifier) VerifyResourceOriginKernel(
 	key, fact string,
 	value flowvalue.Value,
 ) bool {
-	witness := pklineage.ResourceFactLineageWitness{
+	witness := v.resourceOriginWitness(at, family, key, fact, value)
+	return pklineage.VerifyResourceFactLineage(witness)
+}
+
+func (v runtimeFactLineageVerifier) resourceOriginWitness(at int, family contracts.BuiltinResourceFamily, key, fact string, value flowvalue.Value) pklineage.ResourceFactLineageWitness {
+	return pklineage.ResourceFactLineageWitness{
 		CFG:  v.ResourceCFG(at, v.SourceNodes()),
 		Node: at, Fact: fact, Value: flowcertificate.KernelProofValue(value),
 		Transitions: v.ResourceFactLineageTransitions(family, key, fact, value),
 		Edges:       v.ResourceFactLineageEdges(family, key, at),
 	}
-	if witness.Transitions == nil && witness.Edges == nil {
-		return false
-	}
-	return pklineage.VerifyResourceFactLineage(witness)
 }
 
 func (v runtimeFactLineageVerifier) ResourceFactLineageTransitions(
@@ -342,7 +343,7 @@ func resourceExistenceEdgeFact(nodes []flowcfg.Node, at, next int, in flowstate.
 	if at < 0 || at >= len(nodes) || next < 0 || next >= len(nodes) {
 		return "", flowvalue.Value{}, false
 	}
-	_, family, resourceKey, ok := resourceExistenceConditionFact(nodes[at], in)
+	present, family, resourceKey, ok := resourceExistenceConditionFact(nodes[at], in)
 	if !ok {
 		return "", flowvalue.Value{}, false
 	}
@@ -350,26 +351,20 @@ func resourceExistenceEdgeFact(nodes []flowcfg.Node, at, next int, in flowstate.
 	if current, found := in.LookupFact(flowstate.NewFactKey(fact)); found && current.IsConstant() {
 		return "", flowvalue.Value{}, false
 	}
-	verifier := runtimeFactLineageVerifier{nodes: nodes}
-	for _, edge := range verifier.ResourceFactLineageEdges(family, resourceKey, next) {
-		if edge.From != at || edge.To != next {
-			continue
-		}
-		witness := pklineage.ResourceFactLineageWitness{
-			CFG:  graph.CFGCertificate{Nodes: runtimeFactLineageNodes(nodes), NamePolicy: flowcfg.CfgNodeIR(nodes[at]).NamePolicy(), SyntaxPolicy: flowcfg.CfgNodeSyntaxPolicy(nodes[at])},
-			Node: next, Fact: fact, Value: edge.Value,
-			Edges: []pklineage.ResourceFactEdgeTransition{edge},
-		}
-		if !pklineage.VerifyResourceFactLineage(witness) {
-			return "", flowvalue.Value{}, false
-		}
-		value := 0
-		if edge.Value == pkvalue.Constant(1) {
-			value = 1
-		}
-		return fact, flowvalue.Constant(value), true
+	yes, no, ok := resourceLineageBranchTargets(nodes, at)
+	if !ok || yes == no || next != yes && next != no {
+		return "", flowvalue.Value{}, false
 	}
-	return "", flowvalue.Value{}, false
+	value := boolInt(present == (next == yes))
+	edge := pklineage.ResourceFactEdgeTransition{From: at, To: next, Source: nodes[at].Text(), Family: resourceKernelFamily(family), Key: resourceKey, Value: pkvalue.Constant(value)}
+	witness := pklineage.ResourceFactLineageWitness{
+		CFG:  graph.CFGCertificate{Nodes: runtimeFactLineageNodes(nodes), NamePolicy: flowcfg.CfgNodeIR(nodes[at]).NamePolicy(), SyntaxPolicy: flowcfg.CfgNodeSyntaxPolicy(nodes[at]), Profile: flowcertificate.KernelProofProfile(in)},
+		Node: next, Fact: fact, Value: edge.Value, Edges: []pklineage.ResourceFactEdgeTransition{edge},
+	}
+	if !pklineage.VerifyResourceFactLineage(witness) {
+		return "", flowvalue.Value{}, false
+	}
+	return fact, flowvalue.Constant(value), true
 }
 
 func resourceLineageBranchContains(nodes []flowcfg.Node, from, target, candidate int) bool {
@@ -443,7 +438,7 @@ func resourceExistenceConditionFactWithProfile(node flowcfg.Node, profile pkvalu
 		return false, contracts.BuiltinResourceNone, "", false
 	}
 	family := resourceFamilyFromKernelName(spec.ResourceFamily)
-	if family == contracts.BuiltinResourceNone || family == contracts.BuiltinResourceGraphics {
+	if family == contracts.BuiltinResourceNone || family == contracts.BuiltinResourceGraphics && profile != pkvalue.EngineEmueraEM {
 		return false, contracts.BuiltinResourceNone, "", false
 	}
 	operand := flowir.OperandIR{Arena: expression.Arena, Expression: expression.Arena.ArgumentAt(int(root.Left)), Parsed: true}

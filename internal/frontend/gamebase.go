@@ -13,10 +13,6 @@ import (
 
 const gameBaseDefaultCharacterKey = "最初からいるキャラ"
 
-func loadGameBaseDefaultCharacterEvidence(root string, engines ...string) model.GameBaseDefaultCharacterEvidence {
-	return loadGameBaseDefaultCharacterEvidenceWithReader(root, newCSVSourceReader(runtimeEngine(engines), encodingOption(engines)), nil, engines...)
-}
-
 func loadGameBaseDefaultCharacterEvidenceWithReader(root string, reader *csvSourceReader, add func(string, int, string, string), engines ...string) model.GameBaseDefaultCharacterEvidence {
 	paths, err := caseInsensitivePaths(projectDir(root), filepath.Join("CSV", "GAMEBASE.CSV"))
 	if err != nil {
@@ -46,36 +42,6 @@ func parseGameBaseDefaultCharacterWithReader(source string, reader *csvSourceRea
 	found := false
 	for _, row := range reader.rows(source, false) {
 		line, ok := trimGameBaseLinePrefix(row.Text, reader.fullSpace)
-		if !ok {
-			return 0, false
-		}
-		fields := strings.Split(line, ",")
-		if len(fields) < 2 || fields[0] != gameBaseDefaultCharacterKey {
-			continue
-		}
-		current, _ := parseGameBaseInteger(fields[1])
-		if found {
-			return 0, false
-		}
-		value, found = current, true
-	}
-	return value, found
-}
-
-func parseGameBaseDefaultCharacter(source string) (int64, bool) {
-	return parseGameBaseDefaultCharacterWithPolicy(source, model.TriEnabled)
-}
-
-func parseGameBaseDefaultCharacterWithPolicy(source string, fullSpace model.TriState) (int64, bool) {
-	return parseGameBaseDefaultCharacterWithPolicyAndReplacement(source, fullSpace, " ")
-}
-
-func parseGameBaseDefaultCharacterWithPolicyAndReplacement(source string, fullSpace model.TriState, replacement string) (int64, bool) {
-	var value int64
-	found := false
-	for _, line := range runtimeSourceLinesWithReplacementPolicy(source, replacement, fullSpace) {
-		var ok bool
-		line, ok = trimGameBaseLinePrefix(line, fullSpace)
 		if !ok {
 			return 0, false
 		}

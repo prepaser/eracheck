@@ -4,6 +4,7 @@ import (
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 
 	"math"
 	"strconv"
@@ -568,79 +569,14 @@ func evalAbstractExactNumericBuiltin(name string, args []flowvalue.Value, unknow
 }
 
 func evalAbstractScalarBuiltin(name string, args []flowvalue.Value) flowvalue.Value {
-	switch name {
-	case "ABS":
-		return abstractAbs(args)
-	case "SIGN":
-		return abstractSign(args)
-	case "MAX":
-		return abstractMinMax(args, true)
-	case "MIN":
-		return abstractMinMax(args, false)
-	case "LIMIT":
-		if len(args) != 3 || !args[1].IsConstant() || !args[2].IsConstant() || args[1].Min > args[2].Min {
-			return flowvalue.Unknown()
-		}
-		low, high := args[1].Min, args[2].Min
-		return flowvalue.Interval(clampInt(args[0].Min, low, high), clampInt(args[0].Max, low, high))
-	case "RAND":
-		if len(args) == 1 && args[0].Max > 0 {
-			return flowvalue.Interval(0, args[0].Max-1)
-		}
-		if len(args) == 2 && args[1].Max > args[0].Min {
-			return flowvalue.Interval(args[0].Min, args[1].Max-1)
-		}
-		return flowvalue.Unknown()
+	values := make([]pkvalue.Value, len(args))
+	for i, arg := range args {
+		values[i] = pkvalue.Interval(arg.Min, arg.Max)
+	}
+	if v, ok := pkvalue.IntegerBuiltinRange(name, values); ok {
+		return flowvalue.Interval(v.Min, v.Max)
 	}
 	return flowvalue.Unknown()
-}
-
-func abstractAbs(args []flowvalue.Value) flowvalue.Value {
-	if len(args) != 1 || args[0].Min == flowir.IntMin() {
-		return flowvalue.Unknown()
-	}
-	if args[0].Min >= 0 {
-		return args[0]
-	}
-	if args[0].Max <= 0 {
-		return flowvalue.Interval(-args[0].Max, -args[0].Min)
-	}
-	return flowvalue.Interval(0, flowvalue.Higher(-args[0].Min, args[0].Max))
-}
-func abstractSign(args []flowvalue.Value) flowvalue.Value {
-	if len(args) != 1 {
-		return flowvalue.Unknown()
-	}
-	if args[0].Min == 0 && args[0].Max == 0 {
-		return flowvalue.Constant(0)
-	}
-	if args[0].Min > 0 {
-		return flowvalue.Constant(1)
-	}
-	if args[0].Max < 0 {
-		return flowvalue.Constant(-1)
-	}
-	if args[0].Min == 0 {
-		return flowvalue.Interval(0, 1)
-	}
-	if args[0].Max == 0 {
-		return flowvalue.Interval(-1, 0)
-	}
-	return flowvalue.Interval(-1, 1)
-}
-func abstractMinMax(args []flowvalue.Value, maximum bool) flowvalue.Value {
-	if len(args) == 0 {
-		return flowvalue.Unknown()
-	}
-	low, high := args[0].Min, args[0].Max
-	for _, arg := range args[1:] {
-		if maximum {
-			low, high = flowvalue.Higher(low, arg.Min), flowvalue.Higher(high, arg.Max)
-		} else {
-			low, high = flowvalue.Lower(low, arg.Min), flowvalue.Lower(high, arg.Max)
-		}
-	}
-	return flowvalue.Interval(low, high)
 }
 
 func evalAbstractNumericQueryBuiltin(name string, args []flowvalue.Value) flowvalue.Value {
