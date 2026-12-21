@@ -38,12 +38,7 @@ ENDIF
 		t.Fatal(err)
 	}
 	assertNoUnexpectedErrors(t, r)
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA200")
 	if !slices.Equal(lines, []int{10, 14}) {
 		t.Fatalf("ERA200 lines = %v, diagnostics = %#v", lines, r.Diagnostics)
 	}
@@ -115,12 +110,7 @@ COPYCHARA Y, 0
 		t.Fatal(err)
 	}
 	assertNoUnexpectedErrors(t, r, "ERA156")
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA156" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA156")
 	if !slices.Equal(lines, []int{5, 11, 18, 24}) {
 		t.Fatalf("ERA156 lines = %v, diagnostics = %#v", lines, r.Diagnostics)
 	}

@@ -28,12 +28,7 @@ ARRAYSHIFT VALUES,4294967296,0
 			if err != nil {
 				t.Fatal(err)
 			}
-			var lines []int
-			for _, diagnostic := range result.Diagnostics {
-				if diagnostic.Code == "ERA156" {
-					lines = append(lines, diagnostic.Line)
-				}
-			}
+			lines := diagnosticLines(result.Diagnostics, "ERA156")
 			if want := []int{4, 5, 6, 7}; !slices.Equal(lines, want) {
 				t.Fatalf("ERA156 lines = %v, want %v: %+v", lines, want, result.Diagnostics)
 			}

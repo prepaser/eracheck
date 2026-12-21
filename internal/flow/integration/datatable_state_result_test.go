@@ -33,12 +33,7 @@ ENDIF
 			if err != nil {
 				t.Fatal(err)
 			}
-			var got []int
-			for _, diagnostic := range result.Diagnostics {
-				if diagnostic.Code == "ERA200" {
-					got = append(got, diagnostic.Line)
-				}
-			}
+			got := diagnosticLines(result.Diagnostics, "ERA200")
 			if !slices.Equal(got, tc.dead) {
 				t.Fatalf(dataTableERA200Mismatch, got, tc.dead, result.Diagnostics)
 			}
@@ -110,12 +105,7 @@ ENDIF
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			got = append(got, diagnostic.Line)
-		}
-	}
+	got := diagnosticLines(result.Diagnostics, "ERA200")
 	if want := []int{4, 9}; !slices.Equal(got, want) {
 		t.Fatalf(dataTableERA200Mismatch, got, want, result.Diagnostics)
 	}
@@ -135,12 +125,7 @@ ENDIF
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			got = append(got, diagnostic.Line)
-		}
-	}
+	got := diagnosticLines(result.Diagnostics, "ERA200")
 	if want := []int{4}; !slices.Equal(got, want) {
 		t.Fatalf(dataTableERA200Mismatch, got, want, result.Diagnostics)
 	}
@@ -167,12 +152,7 @@ ENDIF
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			got = append(got, diagnostic.Line)
-		}
-	}
+	got := diagnosticLines(result.Diagnostics, "ERA200")
 	if want := []int{3, 7, 11}; !slices.Equal(got, want) {
 		t.Fatalf(dataTableERA200Mismatch, got, want, result.Diagnostics)
 	}

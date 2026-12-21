@@ -41,12 +41,7 @@ ENDIF
 			if err != nil {
 				t.Fatal(err)
 			}
-			var got []int
-			for _, diagnostic := range result.Diagnostics {
-				if diagnostic.Code == "ERA200" {
-					got = append(got, diagnostic.Line)
-				}
-			}
+			got := diagnosticLines(result.Diagnostics, "ERA200")
 			if want := []int{3, 6, 9, 12, 15, 19}; !slices.Equal(got, want) {
 				t.Fatalf("ERA200 lines = %v, want %v; diagnostics = %+v", got, want, result.Diagnostics)
 			}
@@ -148,12 +143,7 @@ ENDIF
 		t.Fatal(err)
 	}
 	assertNoUnexpectedErrors(t, result)
-	var got []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			got = append(got, diagnostic.Line)
-		}
-	}
+	got := diagnosticLines(result.Diagnostics, "ERA200")
 	if !slices.Equal(got, []int{4}) {
 		t.Fatalf("Sprite state ERA200 lines = %v, want [4]: %+v", got, result.Diagnostics)
 	}

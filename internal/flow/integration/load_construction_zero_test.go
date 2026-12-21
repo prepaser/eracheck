@@ -26,12 +26,7 @@ func TestLoadConstructionZeroUsesInitialValue(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var lines []int
-			for _, d := range result.Diagnostics {
-				if d.Code == "ERA146" {
-					lines = append(lines, d.Line)
-				}
-			}
+			lines := diagnosticLines(result.Diagnostics, "ERA146")
 			if len(lines) != 1 || lines[0] != tc.wantLine {
 				t.Fatalf("division lines = %v, want [%d]; diagnostics: %+v", lines, tc.wantLine, result.Diagnostics)
 			}

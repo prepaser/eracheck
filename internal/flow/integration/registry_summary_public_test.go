@@ -111,12 +111,7 @@ func TestLiteralZeroDivisionChecksPrintVButNotRawPrint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA146" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA146")
 	if want := []int{2, 4, 5}; !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -164,12 +159,7 @@ func TestInputCommandsInvalidateOnlyTheirResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA200")
 	if !slices.Equal(lines, []int{8}) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -301,12 +291,7 @@ PRINTFORM {TEXT()}
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA102" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA102")
 	if want := []int{9}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -320,12 +305,7 @@ func TestFormattedBuiltinCallsKeepArgumentChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{2, 3, 4, 5}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}

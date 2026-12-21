@@ -99,3 +99,13 @@ func era200Lines(result Result) map[int]bool {
 	}
 	return lines
 }
+
+func diagnosticLines(diagnostics []Diagnostic, code string) []int {
+	var lines []int
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Code == code {
+			lines = append(lines, diagnostic.Line)
+		}
+	}
+	return lines
+}

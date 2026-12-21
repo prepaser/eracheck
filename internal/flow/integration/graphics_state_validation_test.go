@@ -24,12 +24,7 @@ GFILLRECTANGLE 0, 0, 0, 0, 1
 		t.Fatal(err)
 	}
 	assertNoUnexpectedErrors(t, r, "ERA178")
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{5, 7}; !slices.Equal(lines, want) {
 		t.Fatalf("ERA178 lines = %v, want %v; diagnostics = %+v", lines, want, r.Diagnostics)
 	}

@@ -32,12 +32,7 @@ SAVECHARA "save","description",0
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA156" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(result.Diagnostics, "ERA156")
 	if want := []int{5, 7, 9, 11, 13, 15, 17, 19}; !slices.Equal(lines, want) {
 		t.Fatalf("ERA156 lines = %v, diagnostics = %#v", lines, result.Diagnostics)
 	}
@@ -56,12 +51,7 @@ DELCHARA -1
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA156" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(result.Diagnostics, "ERA156")
 	if want := []int{3, 4, 5, 6}; !slices.Equal(lines, want) || result.Errors != len(want) {
 		t.Fatalf("ERA156 lines = %v, diagnostics = %#v", lines, result.Diagnostics)
 	}

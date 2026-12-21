@@ -4,6 +4,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/prepaser/eracheck/internal/proofkernel/xmlscan"
 )
 
 // InvalidXMLXPath reports only definite delimiter failures. XPath semantics
@@ -180,10 +182,10 @@ func (parser *xpathNodeSetParser) name() (string, bool) {
 	for parser.at < len(parser.value) {
 		r, size := utf8.DecodeRuneInString(parser.value[parser.at:])
 		if parser.at == start {
-			if !xmlNameStartRune(r) || r == ':' {
+			if !xmlscan.NameStart(r) || r == ':' {
 				return "", false
 			}
-		} else if !xmlNameChar(r) || r == ':' {
+		} else if !xmlscan.NameChar(r) || r == ':' {
 			break
 		}
 		parser.at += size

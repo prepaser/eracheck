@@ -63,12 +63,7 @@ func TestOutputFamilyCallEvaluation(t *testing.T) {
 					if tc.zero && !tc.skip && !tc.lazy {
 						want = 5
 					}
-					var lines []int
-					for _, diagnostic := range result.Diagnostics {
-						if diagnostic.Code == "ERA146" {
-							lines = append(lines, diagnostic.Line)
-						}
-					}
+					lines := diagnosticLines(result.Diagnostics, "ERA146")
 					if len(lines) != 1 || lines[0] != want {
 						t.Fatalf("ERA146 lines %v, want [%d]: %+v", lines, want, result.Diagnostics)
 					}
@@ -99,12 +94,7 @@ func TestFormattedCallPaddingEvaluation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				var lines []int
-				for _, diagnostic := range result.Diagnostics {
-					if diagnostic.Code == "ERA146" {
-						lines = append(lines, diagnostic.Line)
-					}
-				}
+				lines := diagnosticLines(result.Diagnostics, "ERA146")
 				if len(lines) != 1 || lines[0] != tc.want {
 					t.Fatalf("ERA146 lines %v, want [%d]: %+v", lines, tc.want, result.Diagnostics)
 				}

@@ -66,12 +66,7 @@ RETURN
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, d := range result.Diagnostics {
-		if d.Code == "ERA200" {
-			lines = append(lines, d.Line)
-		}
-	}
+	lines := diagnosticLines(result.Diagnostics, "ERA200")
 	if !slices.Equal(lines, []int{3, 7}) {
 		t.Fatalf("resource checks: %+v", result.Diagnostics)
 	}

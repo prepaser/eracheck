@@ -33,12 +33,7 @@ RETURNF 1
 			if err != nil {
 				t.Fatal(err)
 			}
-			var lines []int
-			for _, diagnostic := range result.Diagnostics {
-				if diagnostic.Code == "ERA146" {
-					lines = append(lines, diagnostic.Line)
-				}
-			}
+			lines := diagnosticLines(result.Diagnostics, "ERA146")
 			if !slices.Equal(lines, []int{12}) {
 				t.Fatalf("division lines = %v: %+v", lines, result.Diagnostics)
 			}

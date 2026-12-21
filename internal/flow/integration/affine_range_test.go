@@ -20,12 +20,7 @@ func TestForRangeChecksSafeAffineIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA164" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA164")
 	if want := []int{5, 11, 17}; !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -226,12 +221,7 @@ NEXT
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA164" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA164")
 	if want := []int(nil); !slices.Equal(lines, want) {
 		t.Fatalf("ERA164 lines = %v, want %v: %+v", lines, want, r.Diagnostics)
 	}

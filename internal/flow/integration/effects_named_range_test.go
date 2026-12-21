@@ -31,12 +31,7 @@ PRINTV VARSETEX("NUMBERS", 0, 0, BOUND_START(), UNKNOWN(MAYBE))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var failures []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			failures = append(failures, diagnostic.Line)
-		}
-	}
+	failures := diagnosticLines(result.Diagnostics, "ERA178")
 	if fmt.Sprint(failures) != "[12]" {
 		t.Fatalf("ERA178 lines = %v, diagnostics = %#v", failures, result.Diagnostics)
 	}

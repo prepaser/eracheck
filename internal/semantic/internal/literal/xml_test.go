@@ -82,6 +82,7 @@ func TestXMLLiteralSelectionDoesNotProveUnsupportedPaths(t *testing.T) {
 	}{
 		{path: "/root", want: XMLSelectionNonEmpty},
 		{path: "/root/@id", want: XMLSelectionNonEmpty},
+		{path: "/root/@other", want: XMLSelectionEmpty},
 		{path: "/missing", want: XMLSelectionEmpty},
 		{path: "\u00a0/root", want: XMLSelectionUnknown},
 		{path: "/root\u00a0", want: XMLSelectionUnknown},
@@ -89,7 +90,7 @@ func TestXMLLiteralSelectionDoesNotProveUnsupportedPaths(t *testing.T) {
 		{path: "/root/@p:id", want: XMLSelectionUnknown},
 		{path: "/\xff", want: XMLSelectionUnknown},
 	} {
-		if got := XMLPathSelection(`<root id="value"/>`, test.path); got != test.want {
+		if got := XMLPathSelection(`<!-- <root other="comment"/> --><root id="value"/>`, test.path); got != test.want {
 			t.Errorf("selection for %q = %v, want %v", test.path, got, test.want)
 		}
 	}

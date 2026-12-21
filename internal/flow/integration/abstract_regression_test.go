@@ -108,12 +108,7 @@ DT_COLUMN_REMOVE "db", "name"
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA212" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA212")
 	if want := []int{2, 3, 4, 5, 6, 7}; r.Warnings != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -140,12 +135,7 @@ XML_REPLACE "key", "<x/>"
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{3, 4, 5, 6}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -176,12 +166,7 @@ INRANGEARRAY USER_A, 0, 1
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{5, 6, 7, 8, 9, 10, 11}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -205,12 +190,7 @@ USER_S '= GETCONFIGS("Font name")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{4, 5}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -307,12 +287,7 @@ VARSET USER_COUNT, 0
 	if hasAnyDiagnostic(r, "ERA170") {
 		t.Fatalf("invalid writable-local declaration: %+v", r.Diagnostics)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA216" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA216")
 	want := []int{
 		2, 3, 4, 5, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
 		23, 23, 24, 24, 25, 25,
@@ -353,12 +328,7 @@ STRJOIN USER_A,",",3,0
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -379,12 +349,7 @@ FINDLASTELEMENT TABLE,0,1,999
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{3, 4, 5}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -418,12 +383,7 @@ FINDCHARA CFLAG,1,0,2147483647
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{4, 5, 6, 7, 8, 9, 10, 11, 15, 16, 17, 18}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -470,12 +430,7 @@ DT_ROW_SET "d", 0, USER_S, NS, 1
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -560,12 +515,7 @@ USER_N = GETMETH("TEXT", 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{13, 14, 19, 20}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -609,12 +559,7 @@ USER_N = HOTKEY_STATE(0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{3, 4}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -645,12 +590,7 @@ USER_N = ARRAYMSORTEX("UNKNOWN", NAMES)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{8, 9, 10, 11, 12}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -667,12 +607,7 @@ func TestDoTrainLiteralRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA156" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA156")
 	if want := []int{2, 3}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -689,12 +624,7 @@ func TestCallTrainLiteralRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA156" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA156")
 	if want := []int{2, 3}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -711,12 +641,7 @@ func TestEncodeToUniLiteralResultCapacity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA156" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA156")
 	if want := []int{2}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -734,12 +659,7 @@ func TestOptionalBuiltinExpressionMethodContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{3, 4, 5, 6, 7, 8, 11, 15}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -753,12 +673,7 @@ func TestVariableTargetCommandContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA156" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA156")
 	if want := []int{5, 6, 7, 9, 11, 13, 15}; r.Errors != len(want) || r.Warnings != 1 || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -772,12 +687,7 @@ func TestVariableTargetCommandsUseLocalTypesAndMutability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA156" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA156")
 	if want := []int{6, 8, 10, 11, 12, 13, 14, 15, 16}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -791,12 +701,7 @@ func TestVarsetLocalRangeBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertNoUnexpectedErrors(t, r)
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA138" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA138")
 	if want := []int{4, 5}; r.Warnings != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -810,12 +715,7 @@ func TestMultiBitCommandsUpdateAbstractState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA200")
 	if want := []int{4, 9, 14}; r.Warnings != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -850,12 +750,7 @@ func TestEventFunctionsCannotDeclareArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA179" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA179")
 	if want := []int{1, 2, 3}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -869,12 +764,7 @@ func TestSystemFunctionsCannotDeclareArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA047" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA047")
 	if want := []int{1, 2, 3, 4}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -1295,12 +1185,7 @@ func TestSelectCaseRejectsKnownTypeMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA049" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA049")
 	if want := []int{5, 8, 11, 14}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -1545,12 +1430,7 @@ func TestCaseComparisonRangesDriveOverlap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA133" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA133")
 	if want := []int{5, 7}; !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -1579,12 +1459,7 @@ func TestCaseComparisonReportsOnlyFullyShadowedThresholds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA133" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA133")
 	if want := []int{7, 13}; !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}

@@ -20,12 +20,7 @@ func TestRuntimeSpecificMethodArityDiagnostics(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertNoUnexpectedErrors(t, result, "ERA178")
-		var lines []int
-		for _, diagnostic := range result.Diagnostics {
-			if diagnostic.Code == "ERA178" {
-				lines = append(lines, diagnostic.Line)
-			}
-		}
+		lines := diagnosticLines(result.Diagnostics, "ERA178")
 		var want []int
 		if engine == "emuera-em" {
 			want = []int{7}

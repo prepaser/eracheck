@@ -1,16 +1,16 @@
-package xmlproof
+package xmlscan
 
 import (
 	"strings"
 	"unicode/utf8"
 )
 
-type xmlNameInterval struct {
+type nameInterval struct {
 	first, last rune
 }
 
 // These tables match XmlConvert.VerifyNCName on the runtime supported by the native engine.
-var xmlNameStartRanges = [...]xmlNameInterval{
+var nameStartRanges = [...]nameInterval{
 	{first: 0x41, last: 0x5A},
 	{first: 0x5F, last: 0x5F},
 	{first: 0x61, last: 0x7A},
@@ -218,7 +218,7 @@ var xmlNameStartRanges = [...]xmlNameInterval{
 	{first: 0xAC00, last: 0xD7A3},
 }
 
-var xmlNameCharRanges = [...]xmlNameInterval{
+var nameCharRanges = [...]nameInterval{
 	{first: 0x2D, last: 0x2E},
 	{first: 0x30, last: 0x39},
 	{first: 0x41, last: 0x5A},
@@ -508,7 +508,7 @@ var xmlNameCharRanges = [...]xmlNameInterval{
 	{first: 0xAC00, last: 0xD7A3},
 }
 
-func xmlNameIn(table []xmlNameInterval, value rune) bool {
+func nameIn(table []nameInterval, value rune) bool {
 	for _, current := range table {
 		if value < current.first {
 			return false
@@ -520,20 +520,35 @@ func xmlNameIn(table []xmlNameInterval, value rune) bool {
 	return false
 }
 
-func xmlNameStartRune(value rune) bool {
-	return value == ':' || xmlNameIn(xmlNameStartRanges[:], value)
+func NameStart(value rune) bool {
+	return value == ':' || nameIn(nameStartRanges[:], value)
 }
 
-func xmlNameChar(value rune) bool {
-	return value == ':' || xmlNameIn(xmlNameCharRanges[:], value)
+func NameChar(value rune) bool {
+	return value == ':' || nameIn(nameCharRanges[:], value)
 }
 
-func xmlLiteralNameChar(value rune) bool {
-	return xmlNameChar(value)
+func ValidName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for index, r := range name {
+		if index == 0 {
+			if !NameStart(r) {
+				return false
+			}
+			continue
+		}
+		if !NameChar(r) {
+			return false
+		}
+	}
+	return true
 }
 
-func xmlLiteralTagEnd(value string, start int) (int, bool) {
-	quote, brackets := byte(0), 0
+func tagEnd(value string, start int) (int, bool) {
+	quote := byte(0)
+	brackets := 0
 	for i := start; i < len(value); i++ {
 		c := value[i]
 		if quote != 0 {
@@ -560,7 +575,7 @@ func xmlLiteralTagEnd(value string, start int) (int, bool) {
 	return 0, false
 }
 
-func xmlLiteralDoctypeEnd(value string, start int) (int, bool) {
+func doctypeEnd(value string, start int) (int, bool) {
 	quote, brackets := byte(0), 0
 	for i := start; i < len(value); i++ {
 		if quote != 0 {
@@ -605,7 +620,7 @@ func xmlLiteralDoctypeEnd(value string, start int) (int, bool) {
 	return 0, false
 }
 
-func xmlLiteralDoctypeName(value string) (string, bool) {
+func doctypeName(value string) (string, bool) {
 	const prefix = "<!DOCTYPE"
 	if !strings.HasPrefix(value, prefix) {
 		return "", false
@@ -614,17 +629,17 @@ func xmlLiteralDoctypeName(value string) (string, bool) {
 	if at >= len(value) || !strings.ContainsRune(" \t\r\n", rune(value[at])) {
 		return "", false
 	}
-	at = xmlLiteralEntitySpace(value, at)
+	at = entitySpace(value, at)
 	start := at
 	for at < len(value) {
 		r, size := utf8.DecodeRuneInString(value[at:])
-		if !xmlLiteralNameChar(r) {
+		if !NameChar(r) {
 			break
 		}
 		at += size
 	}
 	name := value[start:at]
-	if !xmlLiteralNameValid(name) || at == start {
+	if !ValidName(name) || at == start {
 		return "", false
 	}
 	if at >= len(value) || !strings.ContainsRune(" \t\r\n[>", rune(value[at])) {

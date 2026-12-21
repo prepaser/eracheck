@@ -278,12 +278,7 @@ INPUT
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA215" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA215")
 	if want := []int{3, 10, 33}; !slices.Equal(lines, want) {
 		t.Fatalf("ERA215 lines=%v, want %v: %+v", lines, want, r.Diagnostics)
 	}
@@ -345,12 +340,7 @@ func TestCharacterVariableDimensionsSkipExplicitCharacterIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, d := range r.Diagnostics {
-		if d.Code == "ERA137" {
-			lines = append(lines, d.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA137")
 	if len(lines) != 1 || lines[0] != 5 {
 		t.Fatalf("%+v", r.Diagnostics)
 	}

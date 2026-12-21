@@ -91,12 +91,7 @@ PRINTL live
 	if err != nil {
 		t.Fatal(err)
 	}
-	var unreachable []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			unreachable = append(unreachable, diagnostic.Line)
-		}
-	}
+	unreachable := diagnosticLines(result.Diagnostics, "ERA200")
 	if len(unreachable) != 1 || unreachable[0] != 5 {
 		t.Fatalf("unreachable = %v, diagnostics = %#v", unreachable, result.Diagnostics)
 	}
@@ -153,12 +148,7 @@ DELCHARA 0
 	if err != nil {
 		t.Fatal(err)
 	}
-	var failures []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA156" {
-			failures = append(failures, diagnostic.Line)
-		}
-	}
+	failures := diagnosticLines(result.Diagnostics, "ERA156")
 	if !slices.Equal(failures, []int{6}) {
 		t.Fatalf("failures = %v, diagnostics = %#v", failures, result.Diagnostics)
 	}

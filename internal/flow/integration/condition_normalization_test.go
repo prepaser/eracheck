@@ -24,12 +24,7 @@ func TestNormalizedConditionsReportOnlyProvenDeadBranch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(result.Diagnostics, "ERA200")
 	if !slices.Equal(lines, []int{3}) {
 		t.Fatalf("ERA200 lines = %v, diagnostics = %+v", lines, result.Diagnostics)
 	}

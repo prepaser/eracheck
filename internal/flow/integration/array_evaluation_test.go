@@ -77,12 +77,7 @@ ENDIF
 		t.Fatal(err)
 	}
 	assertNoUnexpectedErrors(t, r, "ERA138")
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA138" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA138")
 	if want := []int{17, 25, 31}; !slices.Equal(lines, want) {
 		t.Fatalf("ERA138 lines = %v, want %v: %+v", lines, want, r.Diagnostics)
 	}
@@ -128,12 +123,7 @@ ENDIF
 		t.Fatal(err)
 	}
 	assertNoUnexpectedErrors(t, r, "ERA138")
-	var lines []int
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA138" {
-			lines = append(lines, diagnostic.Line)
-		}
-	}
+	lines := diagnosticLines(r.Diagnostics, "ERA138")
 	if want := []int{5, 11, 17, 26}; !slices.Equal(lines, want) {
 		t.Fatalf("ERA138 lines = %v, want %v: %+v", lines, want, r.Diagnostics)
 	}

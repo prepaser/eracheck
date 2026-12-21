@@ -41,12 +41,7 @@ INPUTANY
 			if err != nil {
 				t.Fatal(err)
 			}
-			var got []int
-			for _, diagnostic := range r.Diagnostics {
-				if diagnostic.Code == "ERA215" {
-					got = append(got, diagnostic.Line)
-				}
-			}
+			got := diagnosticLines(r.Diagnostics, "ERA215")
 			if !slices.Equal(got, test.want) {
 				t.Fatalf("ERA215 lines=%v, want %v: %+v", got, test.want, r.Diagnostics)
 			}

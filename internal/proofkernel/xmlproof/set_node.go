@@ -4,19 +4,21 @@ import (
 	"encoding/xml"
 	"io"
 	"strings"
+
+	"github.com/prepaser/eracheck/internal/proofkernel/xmlscan"
 )
 
 func XMLXPathSelectsAttribute(document, xpath string) bool {
-	if !ValidLiteralXMLDocument(document) || strings.Contains(document, "xmlns") {
+	root, validity := scanLiteralXML(document)
+	if validity != XMLLiteralValid || strings.Contains(document, "xmlns") {
 		return false
 	}
-	root := xmlLiteralRootName(document)
 	prefix := "/" + root + "/@"
 	if root == "" || !strings.HasPrefix(xpath, prefix) {
 		return false
 	}
 	name := strings.TrimPrefix(xpath, prefix)
-	if !xmlLiteralNameValid(name) || strings.Contains(name, ":") {
+	if !xmlscan.ValidName(name) || strings.Contains(name, ":") {
 		return false
 	}
 	decoder := xml.NewDecoder(strings.NewReader(document))

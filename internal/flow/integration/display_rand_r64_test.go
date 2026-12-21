@@ -27,12 +27,7 @@ func TestDisplayStateAcrossRandomConditions(t *testing.T) {
 				t.Run(test.name+"/"+engine+"/"+level, func(t *testing.T) {
 					source := fmt.Sprintf("@MAIN\n#DIM USER_Z\n#DIM USER_X\nSKIPDISP %d\nUSER_Z=0\nUSER_X=1\nIF %s\nPRINTV 1/USER_Z\nELSE\nUSER_X=0\nENDIF\nPRINTV 1/USER_X\nRETURN\n%s", test.skip, test.condition, test.functions)
 					result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: level})
-					var got []int
-					for _, diagnostic := range result.Diagnostics {
-						if diagnostic.Code == "ERA146" {
-							got = append(got, diagnostic.Line)
-						}
-					}
+					got := diagnosticLines(result.Diagnostics, "ERA146")
 					if !slices.Equal(got, test.want) {
 						t.Fatalf("divisor lines = %v, want %v: %+v", got, test.want, result.Diagnostics)
 					}
