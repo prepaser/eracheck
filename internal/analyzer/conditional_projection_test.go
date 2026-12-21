@@ -70,6 +70,19 @@ func TestConditionalProjectionWorkBudget(t *testing.T) {
 	}
 }
 
+func TestConditionalProjectionKeepsUnchangedCaller(t *testing.T) {
+	result := analyzeFixture(t, map[string]string{
+		"main.erb": "@MAIN\nPRINTV 1/WORK()\nRETURN\n",
+		"lib.erb":  "@WORK\n#FUNCTION\n[IF FLAG]\nRETURNF 0\n[ELSE]\nRETURNF 0\n[ENDIF]\n",
+	}, Options{Engine: "emuera-em", AnalysisLevel: "full", Proofs: true})
+	for _, d := range result.Diagnostics {
+		if d.Code == "ERA146" && filepath.Base(d.File) == "main.erb" && d.Line == 2 && d.Proof != nil {
+			return
+		}
+	}
+	t.Fatalf("missing division proof in caller: %+v", result.Diagnostics)
+}
+
 func TestConditionalProjectionRequiresEveryChoice(t *testing.T) {
 	root := t.TempDir()
 	source := "@MAIN\n#DIM USER_Z\nUSER_Z=1\n[IF FLAG]\nUSER_Z=0\n[ENDIF]\nPRINTV 1/USER_Z\nRETURN\n"
@@ -200,13 +213,8 @@ func TestConditionalProjectionIndependentGuardsInFunction(t *testing.T) {
 		t.Fatal(err)
 	}
 	groups := projectionSchedule(loaded, config)
-	if len(groups) != 20 {
-		t.Fatalf("expected 20 independent guard groups, got %d", len(groups))
-	}
-	for _, group := range groups {
-		if group.choices != 2 || len(group.names) != 1 {
-			t.Fatalf("invalid group %+v", group)
-		}
+	if len(groups) != 1 || groups[0].choices != 2 || len(groups[0].names) != 20 {
+		t.Fatalf("expected two shared replays for plain output and local stores, got %+v", groups)
 	}
 	result, audit, err := AnalyzeWithOptionsAudits(root, options)
 	if err != nil {

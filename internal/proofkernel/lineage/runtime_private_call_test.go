@@ -1,6 +1,7 @@
 package lineage
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
@@ -56,6 +57,44 @@ func TestStaticPrivateCallPostSourceBinding(t *testing.T) {
 	preserve := RuntimeFactCallPreserveWitness{Site: site, Fact: "USER_G", Token: claim.Preservation, Revision: claim.Preservation.SourceRevision()}
 	if VerifyRuntimeFactCallPreservation(preserve) {
 		t.Fatal("static fact preserved across reentry")
+	}
+}
+
+func TestStaticReentryOrder(t *testing.T) {
+	lines := referenceBindingLines(
+		"@MAIN", "CALL LEFT", "CALL RIGHT", "RETURN",
+		"@LEFT", "CALL LEAF", "RETURN",
+		"@RIGHT", "CALL LEAF", "RETURN",
+		"@LEAF", "RETURN",
+		"@LOOP", "CALL LEFT", "CALL LOOP", "RETURN",
+		"@DYNAMIC", "CALL LEFT", "CALLFORM %ARG%", "RETURN",
+	)
+	authority, names, tokens := referenceBindingAuthority(t, lines, false, true)
+	if StaticCallMayReenter(authority, "MAIN", "LOOP", names, tokens) {
+		t.Fatal("acyclic subtree rejected")
+	}
+	var wg sync.WaitGroup
+	for _, tc := range []struct {
+		target, owner string
+		want          bool
+	}{
+		{"LEFT", "MAIN", false},
+		{"LEFT", "leaf", true},
+		{"RIGHT", "LEFT", false},
+		{"MAIN", "RIGHT", true},
+		{"LOOP", "MAIN", true},
+		{"DYNAMIC", "MAIN", true},
+	} {
+		wg.Go(func() {
+			if got := StaticCallMayReenter(authority, tc.target, tc.owner, names, tokens); got != tc.want {
+				t.Errorf("%s -> %s: got %t, want %t", tc.target, tc.owner, got, tc.want)
+			}
+		})
+	}
+	wg.Wait()
+	authority.Context().Release()
+	if !StaticCallMayReenter(authority, "LEFT", "MAIN", names, tokens) {
+		t.Fatal("reused a released snapshot")
 	}
 }
 

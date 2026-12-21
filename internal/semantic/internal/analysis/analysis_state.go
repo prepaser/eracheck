@@ -103,6 +103,7 @@ func (a *projectAnalyzer) expressionScratch() *model.ExprStore {
 }
 
 type projectAnalyzer struct {
+	signatures                 map[int]model.FunctionSignature
 	scratch                    *model.ExprStore
 	deferGlobals               bool
 	globalQueue                []globalDeclarationAttempt

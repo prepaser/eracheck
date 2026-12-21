@@ -430,7 +430,7 @@ func (a *projectAnalyzer) resolveExpressionReference(reference *model.Expression
 			a.resolveBuiltinExpression(reference, closed)
 			return
 		}
-		a.resolveFunctionExpression(reference, function)
+		a.resolveFunctionExpression(reference, index)
 		return
 	}
 	if reference.Certain && !a.userFunctionMayBind(reference.Target) {
@@ -468,7 +468,8 @@ func (a *projectAnalyzer) expressionOwnerResolved(reference *model.ExpressionRef
 		function.At.File == reference.At.File && reference.Statement >= function.Range.Start && reference.Statement < function.Range.End
 }
 
-func (a *projectAnalyzer) resolveFunctionExpression(reference *model.ExpressionReference, function model.FunctionSymbol) {
+func (a *projectAnalyzer) resolveFunctionExpression(reference *model.ExpressionReference, index int) {
+	function := a.result.Functions[index]
 	if !function.Definite || function.Ambiguous {
 		return
 	}
@@ -479,7 +480,7 @@ func (a *projectAnalyzer) resolveFunctionExpression(reference *model.ExpressionR
 		})
 		return
 	}
-	signature := functionSignature(function.Header)
+	signature := a.signature(index)
 	if len(reference.Arguments) > len(signature.Names) {
 		a.result.Candidates = append(a.result.Candidates, model.DiagnosticCandidate{
 			At: reference.At, Code: "ERA139", Message: fmt.Sprintf(
@@ -495,12 +496,8 @@ func (a *projectAnalyzer) resolveFunctionExpression(reference *model.ExpressionR
 	a.result.Candidates = append(a.result.Candidates,
 		contracts.CheckRefArguments(reference.At, reference.Target, reference.Arguments, signature)...,
 	)
-	typeArguments := append([]model.Argument(nil), reference.Arguments...)
-	for i := range typeArguments {
-		typeArguments[i].Source = ""
-	}
 	a.result.Candidates = append(a.result.Candidates, contracts.CheckArgumentTypes(
-		reference.At, reference.Target, typeArguments, signature, a.autoConvertArguments(), true,
+		reference.At, reference.Target, reference.Arguments, signature, a.autoConvertArguments(), true,
 	)...)
 }
 

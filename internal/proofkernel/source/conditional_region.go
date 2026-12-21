@@ -427,9 +427,14 @@ func guardIdentifier(text string) bool {
 	return true
 }
 
+func plainOutput(command string) bool {
+	e := contracts.ExecutionFor(command)
+	return e.Operation == contracts.OpPrintPlain && !e.Wait
+}
+
 func unconditionalStep(text string, locals map[string]bool) bool {
 	command, _, _ := strings.Cut(text, " ")
-	if e := contracts.ExecutionFor(command); e.Operation == contracts.OpPrintPlain && !e.Wait {
+	if plainOutput(command) {
 		return true
 	}
 	left, right, operator, ok := syntax.AssignmentParts(text, policy.DefaultSyntaxPolicy())

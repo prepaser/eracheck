@@ -24,6 +24,18 @@ func functionSignature(header model.FunctionHeader) model.FunctionSignature {
 	return signature
 }
 
+func (a *projectAnalyzer) signature(index int) model.FunctionSignature {
+	if signature, ok := a.signatures[index]; ok {
+		return signature
+	}
+	if a.signatures == nil {
+		a.signatures = make(map[int]model.FunctionSignature)
+	}
+	signature := functionSignature(a.result.Functions[index].Header)
+	a.signatures[index] = signature
+	return signature
+}
+
 func (a *projectAnalyzer) argument(source string) model.Argument {
 	store := a.expressionScratch()
 	defer store.Rollback(store.Mark())

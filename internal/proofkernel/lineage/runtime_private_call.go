@@ -3,6 +3,7 @@ package lineage
 import (
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
@@ -237,33 +238,53 @@ func StaticPrivateOwnerNames(authority *CFGAuthority, owner string, policy NameP
 	return StaticPrivateNames(authority, view.function.CFG.FunctionIdentity, policy, syntaxPolicy)
 }
 
-type staticReentryKey struct {
-	authority     *CFGAuthority
-	target, owner string
+type staticReentryKey struct{ authority *CFGAuthority }
+type staticReentryPair struct{ target, owner string }
+
+type staticReentryCache struct {
+	mu        sync.Mutex
+	answers   map[staticReentryPair]bool
+	postorder map[string]int
 }
 
 // StaticCallMayReenter checks whether the target can re-enter the owner.
 func StaticCallMayReenter(authority *CFGAuthority, target, owner string, policy NamePolicy, syntaxPolicy SyntaxPolicy) bool {
-	if authority == nil || !authority.Valid() || authority.PolicyRevision() != policy.Revision() || !authority.SyntaxMatches(syntaxPolicy) {
+	if !authority.Valid() || authority.PolicyRevision() != policy.Revision() || !authority.SyntaxMatches(syntaxPolicy) {
 		return true
 	}
 	name, ok := policy.Normalize(NameFunctions, target)
 	if !ok || name == "" || policy.Equal(NameFunctions, name, owner) {
 		return true
 	}
-	key := staticReentryKey{authority, name, owner}
-	cacheable := authority.Context() != nil && authority.Catalog() != nil && authority.Catalog().HasPrivateSnapshot()
-	if cacheable {
-		if cached, ok := authority.Context().LoadPrivateCache(key); ok {
-			return cached.(bool)
+	pair := staticReentryPair{name, owner}
+	var cache *staticReentryCache
+	var postorder map[string]int
+	if ctx := authority.Context(); ctx != nil && authority.Catalog().HasPrivateSnapshot() {
+		key := staticReentryKey{authority}
+		item, found := ctx.LoadPrivateCache(key)
+		if !found {
+			item, found = ctx.StorePrivateCache(key, &staticReentryCache{
+				answers:   make(map[staticReentryPair]bool),
+				postorder: make(map[string]int),
+			})
+			if !found {
+				return true
+			}
 		}
+		cache = item.(*staticReentryCache)
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		if result, found := cache.answers[pair]; found {
+			return result || !authority.Valid()
+		}
+		postorder = cache.postorder
 	}
-	result := staticCallMayReenter(authority, name, owner, policy, syntaxPolicy, make(map[string]bool), make(map[string]bool)) &&
+	result := staticCallMayReenter(authority, name, owner, policy, syntaxPolicy, make(map[string]bool), postorder) &&
 		!staticExpressionCallsCannotReenter(authority, name, owner, policy, syntaxPolicy, make(map[string]bool))
-	if cacheable {
-		authority.Context().StorePrivateCache(key, result)
+	if cache != nil {
+		cache.answers[pair] = result
 	}
-	return result
+	return result || !authority.Valid()
 }
 
 // The source-bound fallback accepts straight-line methods with explicit calls.
@@ -357,16 +378,23 @@ func staticExpressionCallsCannotReenter(authority *CFGAuthority, target, owner s
 	return authority.Valid()
 }
 
-func staticCallMayReenter(authority *CFGAuthority, target, owner string, policy NamePolicy, syntaxPolicy SyntaxPolicy, visiting, safe map[string]bool) bool {
+func staticCallMayReenter(authority *CFGAuthority, target, owner string, policy NamePolicy, syntaxPolicy SyntaxPolicy, visiting map[string]bool, postorder map[string]int) bool {
 	name, valid := policy.Normalize(NameFunctions, target)
-	if !valid || name == "" || policy.Equal(NameFunctions, target, owner) || visiting[name] {
+	if !valid || name == "" || policy.Equal(NameFunctions, target, owner) {
 		return true
 	}
-	if safe[name] {
-		return false
+	if active, seen := visiting[name]; seen {
+		return active
+	}
+	// Every descendant of a completed target has an earlier number in this snapshot.
+	if rank := postorder[name]; rank != 0 {
+		if key, ok := policy.Normalize(NameFunctions, owner); ok && key != "" {
+			if ownerRank := postorder[key]; ownerRank == 0 || rank < ownerRank {
+				return false
+			}
+		}
 	}
 	visiting[name] = true
-	defer delete(visiting, name)
 	view, ok := sourceFunctionView(authority, target)
 	if !ok || !view.complete || !staticCallLocalDeclarations(view.function.Declarations, policy, syntaxPolicy) {
 		return true
@@ -417,7 +445,7 @@ func staticCallMayReenter(authority *CFGAuthority, target, owner string, policy 
 			}
 		case "CALL":
 			callee := strings.TrimSpace(operands)
-			if callee == "" || staticCallMayReenter(authority, callee, owner, policy, syntaxPolicy, visiting, safe) {
+			if callee == "" || staticCallMayReenter(authority, callee, owner, policy, syntaxPolicy, visiting, postorder) {
 				return true
 			}
 		default:
@@ -426,14 +454,14 @@ func staticCallMayReenter(authority *CFGAuthority, target, owner string, policy 
 				return true
 			}
 			if callee, ok := staticCallRawFormattedTarget(authority, view.function.CFG.FunctionIdentity, target, line.ID, text, right, policy, syntaxPolicy); ok {
-				if staticCallMayReenter(authority, callee, owner, policy, syntaxPolicy, visiting, safe) {
+				if staticCallMayReenter(authority, callee, owner, policy, syntaxPolicy, visiting, postorder) {
 					return true
 				}
 				continue
 			}
 			if staticCallNumericLocal(view.function.Declarations, left, policy, syntaxPolicy) {
 				if callee, ok := staticCallExpressionTarget(right, policy, syntaxPolicy); ok {
-					if staticCallMayReenter(authority, callee, owner, policy, syntaxPolicy, visiting, safe) {
+					if staticCallMayReenter(authority, callee, owner, policy, syntaxPolicy, visiting, postorder) {
 						return true
 					}
 					continue
@@ -447,7 +475,10 @@ func staticCallMayReenter(authority *CFGAuthority, target, owner string, policy 
 	if !authority.Valid() {
 		return true
 	}
-	safe[name] = true
+	visiting[name] = false
+	if postorder != nil && postorder[name] == 0 {
+		postorder[name] = len(postorder) + 1
+	}
 	return false
 }
 

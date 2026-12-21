@@ -74,6 +74,19 @@ func projectionLoaderDigest(loader model.LoaderFacts) [32]byte {
 
 func (c *ProjectionCache) FunctionCount() int { return len(c.units) }
 
+// IsolatedFunction checks callers outside the local independence proof.
+func (c *ProjectionCache) IsolatedFunction(header model.Location) bool {
+	if c == nil || c.opaque || len(c.baseline.Forms) != 0 || len(c.baseline.EventCalls) != 0 {
+		return false
+	}
+	i := c.owner(header)
+	if i < 0 {
+		return false
+	}
+	u := c.units[i]
+	return !u.replay && len(c.callers[u.name]) == 0 && int(c.project.SourceView()[u.file].Lines[u.start].Line) == header.Line
+}
+
 func (c *ProjectionCache) owner(at model.Location) int {
 	f, ok := c.files[at.File]
 	if !ok || at.Line <= 0 || at.Line >= len(c.owners[f]) {

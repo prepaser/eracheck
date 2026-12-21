@@ -14,11 +14,12 @@ import (
 )
 
 type projectionGroup struct {
-	names       []string
-	choices     int
-	assignments []map[string]bool
-	files       map[string]bool
-	units       map[string][]proofsource.ConditionalUnit
+	names        []string
+	choices      int
+	wholeChoices int
+	assignments  []map[string]bool
+	files        map[string]bool
+	units        map[string][]proofsource.ConditionalUnit
 }
 
 func (g projectionGroup) includes(file string, line int) bool {
@@ -68,7 +69,9 @@ func projectionSchedule(loaded frontend.Result, config model.Config) []projectio
 			for _, group := range units {
 				selected = append(selected, group.Units...)
 			}
-			return []projectionGroup{scheduledUnits(loaded, names, selected, assignments)}
+			group := scheduledUnits(loaded, names, selected, assignments)
+			group.wholeChoices = count(names)
+			return []projectionGroup{group}
 		}
 	}
 	if n := count(names); n != 0 {
@@ -242,24 +245,40 @@ func (sites projectedSites) intersect(other projectedSites) {
 	}
 }
 
-type projectionSemanticCache interface {
-	Analyze(model.Project) (model.SemanticResult, int, int, bool)
-	FunctionCount() int
-}
-
-func newProjectionSemanticCache(project model.Project, config model.Config, baseline model.SemanticResult) projectionSemanticCache {
-	cache := semantic.NewProjectionCache(project, config, baseline)
-	if cache == nil {
-		return nil
+func (g projectionGroup) withDependencies(cache *semantic.ProjectionCache) projectionGroup {
+	if g.wholeChoices == 0 {
+		return g
 	}
-	return cache
+	for file, units := range g.units {
+		for _, u := range units {
+			if !cache.IsolatedFunction(model.Location{File: file, Line: int(u.First)}) {
+				return projectionGroup{names: g.names, choices: g.wholeChoices}
+			}
+		}
+	}
+	return g
 }
 
-type projectionSemanticCounts struct{ checked, reused, fallback uint64 }
+type projectionCounts struct{ choices, scoped, checked, reused, fallback uint64 }
 
-func (g projectionGroup) analyzeWithCache(root string, loaded frontend.Result, config model.Config, original Result, cache projectionSemanticCache, counts *projectionSemanticCounts) projectedSites {
+func (g projectionGroup) analyzeWithCache(root string, loaded frontend.Result, config model.Config, original Result, cache *semantic.ProjectionCache, counts *projectionCounts) projectedSites {
 	if g.assignments != nil && !flow.VerifyConditionalCoverage(loaded.Project, g.assignments, config.Debug) {
 		return nil
+	}
+	var paths map[string]map[int]bool
+	if g.files != nil {
+		paths = make(map[string]map[int]bool, len(g.files))
+		for file := range g.files {
+			if g.units == nil {
+				paths[file] = nil
+				continue
+			}
+			functions := make(map[int]bool)
+			for _, unit := range g.units[file] {
+				functions[int(unit.First)] = true
+			}
+			paths[file] = functions
+		}
 	}
 	choice := make(map[string]bool, len(g.names))
 	var common projectedSites
@@ -271,37 +290,24 @@ func (g projectionGroup) analyzeWithCache(root string, loaded frontend.Result, c
 				choice[name] = i&(1<<bit) != 0
 			}
 		}
+		counts.choices++
+		if paths != nil {
+			counts.scoped++
+		}
 		candidate, ok := frontend.Reproject(loaded, choice)
 		if !ok || !reflect.DeepEqual(candidate.Suppressions, loaded.Suppressions) || !flow.VerifyConditionalProjection(loaded.Project, candidate.Project, choice, config.Debug) {
 			return nil
 		}
-		var paths map[string]map[int]bool
-		if g.files != nil {
-			paths = make(map[string]map[int]bool, len(g.files))
-			for file := range g.files {
-				if g.units == nil {
-					paths[file] = nil
-					continue
-				}
-				functions := make(map[int]bool)
-				for _, unit := range g.units[file] {
-					functions[int(unit.First)] = true
-				}
-				paths[file] = functions
-			}
-		}
 		var prepared *model.SemanticResult
 		if cache != nil {
 			result, checked, reused, ok := cache.Analyze(candidate.Project)
-			if counts != nil {
-				counts.checked += uint64(checked)
-				counts.reused += uint64(reused)
-			}
+			counts.checked += uint64(checked)
+			counts.reused += uint64(reused)
 			if ok {
 				prepared = &result
 			}
 		}
-		if prepared == nil && counts != nil {
+		if prepared == nil {
 			counts.fallback++
 			for _, source := range candidate.Project.SourceView() {
 				counts.checked += uint64(len(source.Functions))
@@ -341,13 +347,15 @@ func analyzeConditionalProjections(root string, loaded frontend.Result, config m
 	baseline := semantic.PrepareLoading(loaded.Project, withProofs).Analyze()
 	finishSemantic()
 	finishSeed := timer.Begin("projection-semantic-index")
-	cache := newProjectionSemanticCache(loaded.Project, withProofs, baseline)
+	cache := semantic.NewProjectionCache(loaded.Project, withProofs, baseline)
 	finishSeed()
-	counts := &projectionSemanticCounts{}
+	counts := &projectionCounts{}
 	defer func() {
 		if cache != nil {
 			timer.Counter("projection_semantic_functions_indexed", uint64(cache.FunctionCount()))
 		}
+		timer.Counter("projection_choices", counts.choices)
+		timer.Counter("projection_scoped_choices", counts.scoped)
 		timer.Counter("projection_semantic_functions_reanalyzed", counts.checked)
 		timer.Counter("projection_semantic_functions_reused", counts.reused)
 		timer.Counter("projection_semantic_full_fallbacks", counts.fallback)
@@ -360,7 +368,9 @@ func analyzeConditionalProjections(root string, loaded frontend.Result, config m
 	protected := make(map[model.Location]bool)
 	changed := false
 	if auditReconciled(originalAudit) {
+		finishProjections := timer.Begin("projection-replay")
 		for _, group := range groups {
+			group = group.withDependencies(cache)
 			common := group.analyzeWithCache(root, loaded, withProofs, original, cache, counts)
 			if common == nil {
 				continue
@@ -384,6 +394,7 @@ func analyzeConditionalProjections(root string, loaded frontend.Result, config m
 				}
 			}
 		}
+		finishProjections()
 	}
 	result, audit := original, originalAudit
 	if changed {

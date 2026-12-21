@@ -53,6 +53,7 @@ const (
 	pageBits               = 6
 	pageSize               = 1 << pageBits
 	pageMask               = pageSize - 1
+	firstPageSize          = 8
 )
 
 func NewArena() *Arena { return &Arena{} }
@@ -125,7 +126,7 @@ func (a *Arena) Rewind(mark Mark) {
 
 func (a *Arena) init() {
 	if a.count == 0 {
-		a.pages = append(a.pages, make([]Node, pageSize))
+		a.pages = append(a.pages, make([]Node, firstPageSize))
 		a.count = 1
 	}
 }
@@ -134,6 +135,11 @@ func (a *Arena) add(node Node) ID {
 	a.init()
 	if page := int(a.count >> pageBits); page >= len(a.pages) {
 		a.pages = append(a.pages, make([]Node, pageSize))
+	}
+	if a.count == firstPageSize && len(a.pages[0]) == firstPageSize {
+		page := make([]Node, pageSize)
+		copy(page, a.pages[0])
+		a.pages[0] = page
 	}
 	id := a.count
 	a.pages[id>>pageBits][id&pageMask] = node

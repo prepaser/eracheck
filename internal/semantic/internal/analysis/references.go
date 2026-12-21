@@ -255,7 +255,7 @@ func (a *projectAnalyzer) resolveCallReference(call *model.CallReference) {
 	call.TargetDefined, call.TargetDefinite, call.TargetAmbiguous = true, function.Definite, function.Ambiguous
 	call.ParameterCount, call.HasSignature, call.TargetExpression = len(function.Header.Parameters), function.Header.HasSignature, function.Expression
 	if !function.Ambiguous && function.Definite {
-		a.checkResolvedCall(call, functionSignature(function.Header))
+		a.checkResolvedCall(call, a.signature(index))
 	}
 }
 

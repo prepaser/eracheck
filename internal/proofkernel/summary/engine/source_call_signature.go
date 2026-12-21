@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
 	value "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
@@ -33,7 +34,7 @@ func SourceCallSignature(authority *graph.CFGAuthority, target string) ([]value.
 }
 
 func SourceCallAdmissionSignature(authority *graph.CFGAuthority, target string) (SourceCallAdmission, bool) {
-	function, _, ok := cachedSourceFunction(authority, target, false)
+	function, declarations, ok := terminalSource(authority, target)
 	if !ok {
 		return SourceCallAdmission{}, false
 	}
@@ -42,11 +43,11 @@ func SourceCallAdmissionSignature(authority *graph.CFGAuthority, target string) 
 	if !verifySummarySignature(function) {
 		return SourceCallAdmission{}, false
 	}
-	info, valid := callAdmissionParameterInfoFor(function)
+	info, valid := callAdmissionParameterInfoWithDeclarations(function, declarations)
 	if !valid {
 		return SourceCallAdmission{}, false
 	}
-	_, optional, valid := normalCompletionParameterContracts(function, info)
+	_, optional, valid := normalCompletionParameterContractsWithDeclarations(function, info, declarations)
 	if !valid {
 		return SourceCallAdmission{}, false
 	}
@@ -61,9 +62,16 @@ func SourceCallAdmissionSignature(authority *graph.CFGAuthority, target string) 
 }
 
 func callAdmissionParameterInfoFor(function SummaryFunction) (normalCompletionParameterInfo, bool) {
-	targets := normalizeParameterTargetsWithPolicy(summaryFunctionParameterTargets(function), function.NamePolicy)
 	declarations, complete := summaryFunctionSourceDeclarations(function)
-	if !complete || len(function.RefParameters) != len(targets) {
+	if !complete {
+		return normalCompletionParameterInfo{}, false
+	}
+	return callAdmissionParameterInfoWithDeclarations(function, declarations)
+}
+
+func callAdmissionParameterInfoWithDeclarations(function SummaryFunction, declarations []proofsource.GlobalDeclaration) (normalCompletionParameterInfo, bool) {
+	targets := normalizeParameterTargetsWithPolicy(summaryFunctionParameterTargets(function), function.NamePolicy)
+	if len(function.RefParameters) != len(targets) {
 		return normalCompletionParameterInfo{}, false
 	}
 	info := normalCompletionParameterInfo{kinds: make([]value.ValueKind, len(targets)), refs: make([]bool, len(targets))}

@@ -25,7 +25,7 @@ func LiteralAssignmentCallCannotReturn(function SummaryFunction, index int) bool
 	if !ok || operator != "=" || !strings.Contains(right, "(") {
 		return false
 	}
-	current, ok := CurrentSourceFunction(authority, function.Name)
+	current, declarations, ok := terminalSource(authority, function.Name)
 	if !ok || current.CFG.FunctionIdentity != function.CFG.FunctionIdentity || index >= len(current.CFG.Nodes) || current.CFG.Nodes[index].Source != function.CFG.Nodes[index].Source {
 		return false
 	}
@@ -37,10 +37,6 @@ func LiteralAssignmentCallCannotReturn(function SummaryFunction, index int) bool
 		target, ok = current.NamePolicy.Normalize(policy.NameVariables, expression.symbol())
 		return ok && target != "" && !strings.ContainsAny(target, ":@$")
 	}) {
-		return false
-	}
-	declarations, complete := summaryFunctionSourceDeclarations(current)
-	if !complete {
 		return false
 	}
 	found := false

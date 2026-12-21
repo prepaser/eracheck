@@ -19,40 +19,31 @@ func BenchmarkCorpus(b *testing.B) {
 	level := os.Getenv("ERACHECK_BENCH_ANALYSIS_LEVEL")
 	stageTiming := os.Getenv("ERACHECK_STAGE_TIMINGS") == "1"
 	b.ReportAllocs()
-	var stageTotals []stagemetrics.Entry
+	var timer *stagemetrics.Collector
+	var counters map[string]uint64
+	if stageTiming {
+		counters = make(map[string]uint64)
+		timer = stagemetrics.NewWithObserver(func(event stagemetrics.Event) {
+			if event.Counter != "" {
+				counters[event.Counter] += event.Value
+			}
+		})
+	}
 	for b.Loop() {
-		var result Result
-		var err error
-		var stageEntries []stagemetrics.Entry
-		if stageTiming {
-			result, stageEntries, err = analyzeWithStageTimings(root, Options{AnalysisLevel: level})
-		} else {
-			result, err = AnalyzeWithOptions(root, Options{AnalysisLevel: level})
-		}
+		result, err := analyzeWithStageTimer(root, Options{AnalysisLevel: level}, timer)
 		if err != nil {
 			b.Fatal(err)
 		}
 		benchmarkAnalysisResult = result
-		if stageTiming {
-			for _, entry := range stageEntries {
-				for index := range stageTotals {
-					if stageTotals[index].Phase == entry.Phase {
-						stageTotals[index].Duration += entry.Duration
-						entry = stagemetrics.Entry{}
-						break
-					}
-				}
-				if entry.Phase != "" {
-					stageTotals = append(stageTotals, entry)
-				}
-			}
-		}
 	}
 	b.StopTimer()
-	for _, entry := range stageTotals {
-		b.ReportMetric(float64(entry.Duration.Nanoseconds())/float64(b.N), entry.Phase+"-ns/op")
-	}
 	if stageTiming {
+		for _, entry := range timer.Snapshot() {
+			b.ReportMetric(float64(entry.Duration.Nanoseconds())/float64(b.N), entry.Phase+"-ns/op")
+		}
+		for name, count := range counters {
+			b.ReportMetric(float64(count)/float64(b.N), name+"/op")
+		}
 		for _, entry := range flow.AnalysisMetrics(benchmarkAnalysisResult) {
 			b.ReportMetric(float64(entry.Value), entry.Name)
 		}

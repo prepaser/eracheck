@@ -47,6 +47,9 @@ func TestProjectionSemanticReuseCounters(t *testing.T) {
 			if divisions != 4 || !auditReconciled(audit) {
 				t.Fatalf("diagnostics=%+v summary=%+v", result.Diagnostics, audit.ProofOutcomeSummary)
 			}
+			if values["projection_choices"] != 2 || values["projection_scoped_choices"] != 2 {
+				t.Fatalf("expected two scoped choices: %+v", values)
+			}
 			if values["projection_semantic_functions_reused"] < 8 || values["projection_semantic_functions_reanalyzed"] != 0 || values["projection_semantic_full_fallbacks"] != 0 {
 				t.Fatalf("missing reuse counters: %+v", values)
 			}

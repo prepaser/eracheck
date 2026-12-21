@@ -694,19 +694,26 @@ func ExcludeUnreachableRuntimeChecks(result *WorkResult, project model.Project, 
 	if len(result.RuntimeChecks) == 0 {
 		return
 	}
-	wanted := make(map[model.StatementID]bool, len(result.RuntimeChecks))
+	wanted := make(map[model.StatementID]bool)
 	var columnChecks map[model.StatementID][]int
 	for index, check := range result.RuntimeChecks {
 		if loadTimeRuntimeDiagnostic(result, check) {
 			continue
 		}
+		column := check.PreconditionBuiltin == "DT_COLUMN_ADD" || check.PreconditionBuiltin == "DT_COLUMN_NAMES"
+		if check.Unreachable || check.Suppressed && !column {
+			continue
+		}
 		wanted[check.Statement] = true
-		if check.PreconditionBuiltin == "DT_COLUMN_ADD" || check.PreconditionBuiltin == "DT_COLUMN_NAMES" {
+		if column {
 			if columnChecks == nil {
 				columnChecks = map[model.StatementID][]int{}
 			}
 			columnChecks[check.Statement] = append(columnChecks[check.Statement], index)
 		}
+	}
+	if len(wanted) == 0 {
+		return
 	}
 	loader := project.LoaderFacts()
 	settings := loader.Runtime
@@ -735,12 +742,18 @@ func ExcludeUnreachableRuntimeChecks(result *WorkResult, project model.Project, 
 				return
 			}
 			var reachable []bool
-			certificate := graph.CFGCertificate{
-				Nodes: nodes, Available: available, Profile: flowcertificate.ProofEngineProfile(options.Engine),
-				NamePolicy: proofpolicy.Names(settings), SyntaxPolicy: proofpolicy.Syntax(settings, options.Debug), Authority: authority,
-				FunctionIdentity: identity,
-			}
+			var certificate graph.CFGCertificate
 			if !uncertain {
+				nodes = slices.Grow(nodes[:0], len(ids))[:len(ids)]
+				for i, id := range ids {
+					record := source.IR.StatementRef(id)
+					nodes[i] = graph.Node{Source: source.IR.Text(record.Text)}
+				}
+				certificate = graph.CFGCertificate{
+					Nodes: nodes, Available: available, Profile: flowcertificate.ProofEngineProfile(options.Engine),
+					NamePolicy: proofpolicy.Names(settings), SyntaxPolicy: proofpolicy.Syntax(settings, options.Debug), Authority: authority,
+					FunctionIdentity: identity,
+				}
 				reachable = pksummary.Reachable(certificate)
 			}
 			var columnOutput *pkclaims.DataTableColumnOutputVerifier
@@ -783,7 +796,7 @@ func ExcludeUnreachableRuntimeChecks(result *WorkResult, project model.Project, 
 				flush()
 				owner = source.IR.Symbol(record.Name)
 				identity = fmt.Sprintf("%s:%d:%s", source.Path, line.Line, strings.TrimSpace(source.IR.Text(record.Text)))
-				nodes, ids = nodes[:0], ids[:0]
+				ids = ids[:0]
 				pending = false
 				uncertain = line.Ambiguous || line.ConditionalDepth != 0 || record.Flags&(model.StatementSyntaxInvalid|model.StatementFlowInvalid|model.StatementUncertainOperands) != 0
 				continue
@@ -794,11 +807,10 @@ func ExcludeUnreachableRuntimeChecks(result *WorkResult, project model.Project, 
 			uncertain = uncertain || line.Ambiguous || line.ConditionalDepth != 0 || line.SIFBreak || record.Block.Recovered ||
 				record.Flags&(model.StatementSyntaxInvalid|model.StatementFlowInvalid|model.StatementUncertainOperands) != 0
 			pending = pending || wanted[line.Statement]
-			nodes = append(nodes, graph.Node{Source: source.IR.Text(record.Text)})
 			ids = append(ids, line.Statement)
 		}
 		flush()
-		nodes, ids = nodes[:0], ids[:0]
+		ids = ids[:0]
 	}
 }
 

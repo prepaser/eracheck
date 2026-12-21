@@ -157,7 +157,7 @@ func (p *auditProgress) write(event Event, state string) {
 
 func auditPhase(phase string) bool {
 	switch phase {
-	case "frontend", "semantic", "summary", "cfg", "proof":
+	case "frontend", "semantic", "summary", "cfg", "proof", "projection-semantic-index", "projection-replay":
 		return true
 	default:
 		return false

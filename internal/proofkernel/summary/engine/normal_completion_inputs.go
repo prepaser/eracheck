@@ -157,12 +157,16 @@ func normalCompletionParameterInfoFor(function SummaryFunction) (normalCompletio
 }
 
 func normalCompletionParameterContracts(function SummaryFunction, info normalCompletionParameterInfo) ([]string, []bool, bool) {
-	defaults, optional := summarySignatureParameterContractsFromHeader(function.Header)
-	if len(defaults) != len(info.kinds) || len(optional) != len(info.kinds) {
-		return nil, nil, false
-	}
 	declarations, complete := summaryFunctionSourceDeclarations(function)
 	if !complete {
+		return nil, nil, false
+	}
+	return normalCompletionParameterContractsWithDeclarations(function, info, declarations)
+}
+
+func normalCompletionParameterContractsWithDeclarations(function SummaryFunction, info normalCompletionParameterInfo, declarations []proofsource.GlobalDeclaration) ([]string, []bool, bool) {
+	defaults, optional := summarySignatureParameterContractsFromHeader(function.Header)
+	if len(defaults) != len(info.kinds) || len(optional) != len(info.kinds) {
 		return nil, nil, false
 	}
 	targets := normalizeParameterTargetsWithPolicy(summaryFunctionParameterTargets(function), function.NamePolicy)

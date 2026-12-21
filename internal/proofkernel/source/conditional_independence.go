@@ -8,7 +8,7 @@ import (
 )
 
 // IndependentConditionalUnits recognizes straight-line functions where guard
-// groups only write disjoint scalar locals and the sole output reads one group.
+// groups write disjoint scalar locals and only one group feeds the final expression.
 // Other programs retain the full-configuration analysis.
 func IndependentConditionalUnits(raws []string, groups []ConditionalUnitGroup) bool {
 	if slices.ContainsFunc(raws, hasMacroMutation) {
@@ -76,6 +76,12 @@ func IndependentConditionalUnits(raws []string, groups []ConditionalUnitGroup) b
 				}
 				locals[name] = true
 				continue
+			}
+			if inside >= 0 && !output {
+				command, text, _ := strings.Cut(line, " ")
+				if plainOutput(command) && guardIdentifier(strings.TrimSpace(text)) {
+					continue
+				}
 			}
 			if name, _, ok := guardConstantAssignment(GuardedLine{Text: line}); ok && !output {
 				name = strings.TrimSpace(name)
@@ -156,7 +162,7 @@ func IndependentConditionalUnits(raws []string, groups []ConditionalUnitGroup) b
 // Independent outputs each depend on at most one group. One replay can
 // therefore cover a representative of every group at the same time.
 func IndependentChoices(raws []string, groups []ConditionalUnitGroup, debug bool, limit int) ([]map[string]bool, bool) {
-	if len(groups) < 2 || !IndependentConditionalUnits(raws, groups) {
+	if !IndependentConditionalUnits(raws, groups) {
 		return nil, false
 	}
 	columns := make([][]map[string]bool, len(groups))

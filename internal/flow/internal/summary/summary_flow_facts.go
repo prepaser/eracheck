@@ -24,6 +24,7 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 	states := make([]flowstate.FactState, n)
 	reached := make([]bool, n)
 	terminal := make(map[int]flowstate.FactState)
+	var edgeInput flowvalue.Env
 	states[0] = flowstate.FactStateFromEnv(interner, e.initial, flowstate.FactState{})
 	reached[0] = true
 	e.work = append(e.work, 0)
@@ -45,11 +46,20 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 			e.result.mayReturn = true
 			continue
 		}
+		refine := summaryEdgeNeedsRefinement(e, at)
+		if refine {
+			if edgeInput == nil {
+				edgeInput = make(flowvalue.Env)
+			} else {
+				clear(edgeInput)
+			}
+			out.MaterializeInto(interner, edgeInput)
+		}
 		for edge := 0; edge < e.flow.Edges[at].Len(); edge++ {
 			next := e.flow.Edges[at].At(edge)
 			candidate := out
-			if summaryEdgeNeedsRefinement(e, at) {
-				refined, feasible := refineSummaryEdge(e.flow, e.source, at, next, out.Materialize(interner))
+			if refine {
+				refined, feasible := refineSummaryEdge(e.flow, e.source, at, next, edgeInput)
 				if !feasible {
 					continue
 				}

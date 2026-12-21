@@ -42,6 +42,29 @@ func TestParseRewindsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestArenaGrowthRetainsRefsAcrossRewindAndReset(t *testing.T) {
+	arena := NewArena()
+	first := arena.Ref(arena.Add(Node{Kind: Integer, Value: 42}))
+	mark := arena.Mark()
+	for i := range 130 {
+		arena.Add(Node{Kind: Integer, Value: i})
+	}
+	if first.Node().Value != 42 || arena.PageCount() != 3 {
+		t.Fatalf("growth lost the first node or pages: %#v, %d", first.Node(), arena.PageCount())
+	}
+	arena.Rewind(mark)
+	if first.Node().Value != 42 || arena.Len() != 1 {
+		t.Fatalf("rewind changed retained node: %#v, %d", first.Node(), arena.Len())
+	}
+	arena.Reset()
+	for i := range 130 {
+		id := arena.Add(Node{Kind: Integer, Value: i})
+		if got := arena.Ref(id).Node().Value; got != i {
+			t.Fatalf("node %d after reset: %d", i, got)
+		}
+	}
+}
+
 func TestParseDepthAndArgumentCaps(t *testing.T) {
 	arena := NewArena()
 	allowed := strings.Repeat("(", MaxExpressionDepth-1) + "1" + strings.Repeat(")", MaxExpressionDepth-1)
