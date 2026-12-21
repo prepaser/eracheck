@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 func BranchRefSlotFlow(arena *flowir.Arena, id model.ExprID, f flowir.Function) (int, string, bool) {
@@ -61,67 +62,61 @@ func BranchRefSlotFlow(arena *flowir.Arena, id model.ExprID, f flowir.Function) 
 	return -1, "", false
 }
 
-func evaluateBranchReturnCall(p *flowcall.BranchPlan, call abstractCallIR, state Context) (flowvalue.Value, bool) {
-	if p == nil || call.arena == nil || len(call.args) > len(p.Parameters) {
-		return flowvalue.Unknown(), false
+func evaluateBranchReturnCall(p *flowcall.BranchPlan, call abstractCallIR, state Context) (flowvalue.Value, []pkvalue.Value, bool) {
+	if call.arena == nil || len(call.args) > len(p.Parameters) {
+		return flowvalue.Unknown(), nil, false
 	}
-	actuals := make([]flowvalue.Value, len(p.Parameters))
-	for index := len(call.args); index < len(actuals); index++ {
-		if index == p.RefIndex || index >= len(p.Defaults) || !p.Defaults[index].IsConstant() || p.Defaults[index].Kind != flowvalue.IntervalValue {
-			return flowvalue.Unknown(), false
+	for index := len(call.args); index < len(p.Parameters); index++ {
+		if index == p.RefIndex || index >= len(p.Defaults) || !p.Defaults[index].IsConstant() {
+			return flowvalue.Unknown(), nil, false
 		}
-		actuals[index] = p.Defaults[index]
 	}
-	initial := flowvalue.Env{}
-	reader := branchRefStateReader{values: initial, source: state.Reader}
-	for index, id := range call.args {
+	reader := branchRefStateReader{values: flowvalue.Env{}, source: state.Reader}
+	// Pass only supplied arguments. The kernel binds omitted defaults from the source header.
+	actuals := make([]pkvalue.Value, len(call.args))
+	var dependencies string
+	for index, target := range p.Parameters {
+		name := flowir.StateName(p.NamePolicy, pkpolicy.NameVariables, target)
 		if index == p.RefIndex {
+			id := call.args[index]
+			if !call.arena.Contains(id) {
+				return flowvalue.Unknown(), nil, false
+			}
 			node := call.arena.NodeAt(id)
 			if node.Kind != model.ExprName && (node.Kind != model.ExprArray || node.Count != 0) {
-				return flowvalue.Unknown(), false
+				return flowvalue.Unknown(), nil, false
 			}
-			policy := call.arena.ArenaPolicy()
-			actual := flowir.StateName(policy, pkpolicy.NameVariables, call.arena.SymbolValue(node.Symbol()))
-			formal := flowir.StateName(policy, pkpolicy.NameVariables, p.Parameters[index])
-			if colon := strings.IndexByte(formal, ':'); colon >= 0 {
-				formal = formal[:colon]
-			}
-			if state.Reader == nil {
-				return flowvalue.Unknown(), false
-			}
+			actual := flowir.StateName(call.arena.ArenaPolicy(), pkpolicy.NameVariables, call.arena.SymbolValue(node.Symbol()))
+			formal, _, _ := strings.Cut(name, ":")
 			reader.actual = flowvalue.AbstractArrayPrefix + actual + ":"
 			reader.formal = flowvalue.AbstractArrayPrefix + formal + ":"
 			continue
 		}
-		value := EvalAbstractStateID(call.arena, id, state)
-		if !value.IsConstant() {
-			return flowvalue.Unknown(), false
+		var value flowvalue.Value
+		if index < len(call.args) {
+			value = call.ArgumentState(index, state)
+			if !value.IsConstant() {
+				return flowvalue.Unknown(), nil, false
+			}
+			actuals[index] = flowcertificate.KernelProofValue(value)
+			dependencies = flowvalue.MergeDependencies(dependencies, value.Dependencies)
+		} else {
+			value = p.Defaults[index]
 		}
-		actuals[index] = value
-	}
-	return evaluateBranchReturnWithInitial(p, actuals, initial, reader)
-}
-
-func evaluateBranchReturnWithInitial(p *flowcall.BranchPlan, actuals []flowvalue.Value, initial flowvalue.Env, reader flowstate.Reader) (flowvalue.Value, bool) {
-	if p == nil || len(actuals) != len(p.Parameters) {
-		return flowvalue.Unknown(), false
-	}
-	for index, value := range actuals {
-		if index == p.RefIndex {
-			continue
-		}
-		if !value.IsConstant() || value.Kind != flowvalue.IntervalValue {
-			return flowvalue.Unknown(), false
-		}
-		name := flowir.StateName(p.NamePolicy, pkpolicy.NameVariables, p.Parameters[index])
-		initial[name] = value
+		reader.values[name] = value
 		if suffix := strings.IndexByte(name, ':'); suffix >= 0 {
-			initial["$ARRAY:"+name] = value
+			reader.values[flowvalue.AbstractArrayPrefix+name] = value
 			if suffix == len(name)-2 && strings.HasSuffix(name, ":0") {
-				initial[name[:suffix]] = value
+				reader.values[name[:suffix]] = value
 			}
 		}
 	}
+	value, ok := evaluateBranchReturn(p, reader)
+	value.Dependencies = flowvalue.MergeDependencies(value.Dependencies, dependencies)
+	return value, actuals, ok
+}
+
+func evaluateBranchReturn(p *flowcall.BranchPlan, reader flowstate.Reader) (flowvalue.Value, bool) {
 	// This plan admits no writes or loops; exact arguments select one path.
 	for at, steps := 0, 0; at >= 0 && at < len(p.Flow.Nodes) && steps < len(p.Flow.Nodes); steps++ {
 		node := p.Flow.Nodes[at]
@@ -131,10 +126,10 @@ func evaluateBranchReturnWithInitial(p *flowcall.BranchPlan, actuals []flowvalue
 		ir := p.Source.Line(int(node.Source))
 		edges := p.Flow.Edges[at]
 		switch ir.Statement().Command {
-		case "RETURNF", "IF", "ELSEIF":
+		case "RETURNF", "IF", "ELSEIF", "SIF":
 			operand := ir.CachedExpression()
 			value := EvalAbstractReaderID(operand.Arena, operand.Expression, reader)
-			if !value.IsConstant() || value.Kind != flowvalue.IntervalValue {
+			if !value.IsConstant() {
 				return flowvalue.Unknown(), false
 			}
 			if ir.Statement().Command == "RETURNF" {

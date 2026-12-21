@@ -90,7 +90,7 @@ func branchLookupBundle(t testing.TB, rank int, returnSource string) pksummary.S
 	return pksummary.SummaryCallCapability{Capability: verified.Capability, Revision: verified.Capability.SourceRevision()}
 }
 
-func branchLookupPlan(t testing.TB, ref bool, rank int, returnSource string) (*flowcall.BranchPlan, *flowir.Arena, abstractCallIR) {
+func branchLookupPlan(t testing.TB, ref bool, returnSource string) (*flowcall.BranchPlan, *flowir.Arena, abstractCallIR) {
 	t.Helper()
 	lines := []string{
 		"@F(OUT, CHOICE)",
@@ -111,7 +111,7 @@ func branchLookupPlan(t testing.TB, ref bool, rank int, returnSource string) (*f
 		RefIndex:   -1,
 	}
 	if ref {
-		plan.RefIndex, plan.RefRank = 0, rank
+		plan.RefIndex = 0
 	}
 	arena := flowir.NewExprArena()
 	actuals := []model.ExprID{mustBranchExpr(t, arena, "TABLE"), mustBranchExpr(t, arena, "0")}
@@ -130,7 +130,7 @@ func mustBranchExpr(t testing.TB, arena *flowir.Arena, source string) model.Expr
 func BenchmarkCertifiedBranchSelectedLookup(b *testing.B) {
 	for _, unrelated := range []int{0, 10000} {
 		b.Run(fmt.Sprint(unrelated), func(b *testing.B) {
-			plan, _, call := branchLookupPlan(b, true, 1, "OUT:0")
+			plan, _, call := branchLookupPlan(b, true, "OUT:0")
 			facts := flowvalue.Env{"$ARRAY:TABLE:0": flowvalue.Constant(7)}
 			for index := range unrelated {
 				facts[fmt.Sprintf("$ARRAY:UNRELATED:%d", index)] = flowvalue.Constant(index)
@@ -149,7 +149,7 @@ func BenchmarkCertifiedBranchSelectedLookup(b *testing.B) {
 }
 
 func TestCertifiedBranchReturnDoesNotEnumerateCallerState(t *testing.T) {
-	plan, _, call := branchLookupPlan(t, true, 1, "OUT:0")
+	plan, _, call := branchLookupPlan(t, true, "OUT:0")
 	reader := &branchLookupReader{
 		facts: flowvalue.Env{"$ARRAY:TABLE:0": flowvalue.Constant(7)}, plan: plan, name: "F",
 		bundle: branchLookupBundle(t, 1, "OUT:0"),
@@ -172,7 +172,7 @@ func TestCertifiedBranchReturnLookupDoesNotScaleWithUnrelatedFacts(t *testing.T)
 	counts := make([]int, 2)
 	keys := make([][]string, 2)
 	for index, unrelated := range []int{0, 10000} {
-		plan, _, call := branchLookupPlan(t, true, 1, "OUT:0")
+		plan, _, call := branchLookupPlan(t, true, "OUT:0")
 		facts := flowvalue.Env{"$ARRAY:TABLE:0": flowvalue.Constant(9)}
 		for i := 0; i < unrelated; i++ {
 			facts[fmt.Sprintf("$ARRAY:UNRELATED:%d", i)] = flowvalue.Constant(i)
@@ -197,7 +197,7 @@ func TestCertifiedBranchReturnLookupDoesNotScaleWithUnrelatedFacts(t *testing.T)
 }
 
 func TestCertifiedBranchReturnUsesSelectedRankTwoElement(t *testing.T) {
-	plan, _, call := branchLookupPlan(t, true, 2, "OUT:0:CHOICE")
+	plan, _, call := branchLookupPlan(t, true, "OUT:0:CHOICE")
 	call.args[1] = mustBranchExpr(t, call.arena, "1")
 	reader := &branchLookupReader{
 		facts: flowvalue.Env{"$ARRAY:TABLE:0:1": flowvalue.Constant(13)}, plan: plan, name: "F",
@@ -218,7 +218,7 @@ func TestCertifiedBranchReturnUsesSelectedRankTwoElement(t *testing.T) {
 }
 
 func TestCertifiedBranchReturnUsesDefaultFormalSlot(t *testing.T) {
-	plan, _, call := branchLookupPlan(t, true, 1, "OUT:0")
+	plan, _, call := branchLookupPlan(t, true, "OUT:0")
 	call.args = call.args[:1]
 	plan.Defaults = []flowvalue.Value{flowvalue.Unknown(), flowvalue.Constant(0)}
 	reader := &branchLookupReader{
@@ -237,7 +237,7 @@ func TestCertifiedBranchReturnUsesDefaultFormalSlot(t *testing.T) {
 }
 
 func TestCertifiedBranchReturnSkipsUnselectedREFBranch(t *testing.T) {
-	plan, _, call := branchLookupPlan(t, true, 1, "OUT:0")
+	plan, _, call := branchLookupPlan(t, true, "OUT:0")
 	plan.Source = branchTestSource("MAIN.ERB", []string{
 		"@F(OUT, CHOICE)", "#FUNCTION", "IF CHOICE == 0", "RETURNF 1", "ELSE", "RETURNF OUT:0", "ENDIF",
 	})
@@ -255,7 +255,7 @@ func TestCertifiedBranchReturnSkipsUnselectedREFBranch(t *testing.T) {
 }
 
 func TestCertifiedScalarBranchDoesNotReadREFState(t *testing.T) {
-	plan, _, call := branchLookupPlan(t, false, 0, "1")
+	plan, _, call := branchLookupPlan(t, false, "1")
 	call.args = call.args[1:]
 	plan.Parameters = []string{"CHOICE:0"}
 	plan.Source = branchTestSource("MAIN.ERB", []string{

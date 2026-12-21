@@ -1,15 +1,10 @@
 package engine
 
 import (
-	summaryauth "github.com/prepaser/eracheck/internal/proofkernel/summary/internal/authorization"
-
-	policy "github.com/prepaser/eracheck/internal/proofkernel/policy"
-
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/gate"
-	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
-
+	summaryauth "github.com/prepaser/eracheck/internal/proofkernel/summary/internal/authorization"
 	value "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
@@ -42,7 +37,7 @@ func (c SummaryCallCapability) SelectedBranchRef(actuals []value.Value) (int, st
 }
 
 func authenticateBranchReturn(function SummaryFunction) gate.BranchReturnGate {
-	if !function.RequestBranchReturn || len(summaryFormalMutations(function)) != 0 || !branchReturnSignature(function) || !branchReturnHasCondition(function.CFG.Nodes, function.SyntaxPolicy) {
+	if !function.RequestBranchReturn || len(summaryFormalMutations(function)) != 0 || !branchReturnSignature(function) {
 		return gate.BranchReturnGate{}
 	}
 	parameters := summaryFunctionParameterTargets(function)
@@ -82,20 +77,6 @@ func authenticateBranchReturn(function SummaryFunction) gate.BranchReturnGate {
 		return gate.BranchReturnGate{}
 	}
 	return gate.CompileBranchReturn(input, authorization, revision.Identity, revision.SHA256)
-}
-
-func branchReturnHasCondition(nodes []graph.Node, syntaxes ...policy.SyntaxPolicy) bool {
-	syntax := defaultSyntaxPolicy()
-	if len(syntaxes) > 0 {
-		syntax = syntaxes[0]
-	}
-	for _, node := range nodes {
-		command, _ := sourceCommandWithPolicy(strings.TrimSpace(node.Source), syntax)
-		if command == "IF" || command == "ELSEIF" {
-			return true
-		}
-	}
-	return false
 }
 
 func branchReturnSignature(function SummaryFunction) bool {

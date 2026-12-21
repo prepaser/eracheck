@@ -7,7 +7,6 @@ import (
 
 	flowcfg "github.com/prepaser/eracheck/internal/flow/internal/cfg"
 
-	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 )
 
@@ -41,8 +40,7 @@ func structuredReturnCandidate(body flowir.Body) flowcall.StructuredReturnCandid
 	return flowcall.StructuredReturnNone
 }
 
-func structuredReturnPlanFromCFG(nodes []flowcfg.Node, edges []flowgraph.EdgeSet) flowcall.StructuredReturnPlan {
-	reachable := flowgraph.ReachableCFGNodes(edges)
+func structuredReturnPlanFromCFG(nodes []flowcfg.Node, reachable []bool) flowcall.StructuredReturnPlan {
 	exit := len(nodes) - 1
 	plan := flowcall.StructuredReturnPlan{IncludeDefault: reachable[exit], Valid: true}
 	for i, node := range nodes[:exit] {

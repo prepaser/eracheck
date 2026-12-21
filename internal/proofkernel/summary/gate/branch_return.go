@@ -194,149 +194,94 @@ func (p *branchReturnProgram) normalizeActuals(actuals []pkvalue.Value) ([]pkval
 }
 
 type branchReturnParser struct {
-	function BranchSource
-	program  *branchReturnProgram
-	nodes    []BranchSourceNode
-	at       int
-	depth    int
+	program *branchReturnProgram
+	nodes   []BranchSourceNode
 }
 
-func (p *branchReturnParser) parse() (*branchReturnNode, bool) {
-	p.nodes = p.function.Nodes
-	root, ok := p.sequence(nil)
-	return root, ok && p.atEnd()
-}
-
-func (p *branchReturnParser) atEnd() bool {
-	p.skipMetadata()
-	return p.at == len(p.nodes)
-}
-
-func (p *branchReturnParser) skipMetadata() {
-	for p.at < len(p.nodes) {
-		source := strings.TrimSpace(p.nodes[p.at].Source)
+func (p *branchReturnParser) next() *BranchSourceNode {
+	for len(p.nodes) != 0 {
+		node := &p.nodes[0]
+		p.nodes = p.nodes[1:]
+		source := strings.TrimSpace(node.Source)
 		if source == "" || strings.HasPrefix(source, ";") {
-			p.at++
 			continue
 		}
-		command, _ := branchCommand(p.nodes[p.at])
-		switch command {
+		switch node.Command {
 		case "#FUNCTION", "#DIM", "#DIMS", "#LOCALSIZE", "#LOCALSSIZE", "#ARGSIZE", "#ARGSSIZE":
-			p.at++
-		default:
-			return
+			continue
 		}
+		return node
 	}
+	return nil
 }
 
-func (p *branchReturnParser) sequence(stop map[string]bool) (*branchReturnNode, bool) {
-	p.skipMetadata()
-	if p.at >= len(p.nodes) {
-		return nil, false
+func (p *branchReturnParser) sequence(depth int) *branchReturnNode {
+	stmt := p.next()
+	if stmt == nil {
+		return nil
 	}
-	command, operand := branchCommand(p.nodes[p.at])
-	if stop != nil && stop[command] {
-		return nil, false
-	}
-	switch command {
-	case "RETURNF":
-		p.at++
-		expression, ok := p.expression(operand, true)
+	if stmt.Command == "RETURNF" {
+		value, ok := p.expression(stmt.Operand, true)
 		if !ok {
-			return nil, false
+			return nil
 		}
-		p.skipMetadata()
-		if p.at < len(p.nodes) {
-			next, _ := branchCommand(p.nodes[p.at])
-			if stop == nil || !stop[next] {
-				return nil, false
-			}
-		}
-		return &branchReturnNode{value: expression}, true
-	case "IF":
-		return p.ifBlock(operand)
-	default:
-		return nil, false
+		return &branchReturnNode{value: value}
 	}
-}
+	if depth >= 64 || stmt.Command != "IF" && stmt.Command != "SIF" {
+		return nil
+	}
 
-func (p *branchReturnParser) ifBlock(firstCondition string) (*branchReturnNode, bool) {
-	if p.depth >= 64 {
-		return nil, false
-	}
-	condition, ok := p.expression(firstCondition, false)
-	if !ok {
-		return nil, false
-	}
-	p.at++
-	p.depth++
-	trueBranch, ok := p.sequence(map[string]bool{"ELSEIF": true, "ELSE": true, "ENDIF": true})
-	p.depth--
-	if !ok {
-		return nil, false
-	}
-	branches := []struct {
-		condition syntax.Ref
-		value     *branchReturnNode
-	}{{condition: condition, value: trueBranch}}
-	var elseBranch *branchReturnNode
-	hasElse := false
+	root := &branchReturnNode{}
+	branch := root
 	for {
-		p.skipMetadata()
-		if p.at >= len(p.nodes) {
-			return nil, false
+		condition, ok := p.expression(stmt.Operand, false)
+		if !ok {
+			return nil
 		}
-		command, operand := branchCommand(p.nodes[p.at])
-		switch command {
-		case "ELSEIF":
-			condition, valid := p.expression(operand, false)
-			if !valid {
-				return nil, false
+		branch.condition = condition
+		branch.whenTrue = p.sequence(depth + 1)
+		if branch.whenTrue == nil {
+			return nil
+		}
+		if stmt.Command == "SIF" {
+			if !branch.whenTrue.value.Valid() {
+				return nil
 			}
-			p.at++
-			p.depth++
-			branch, valid := p.sequence(map[string]bool{"ELSEIF": true, "ELSE": true, "ENDIF": true})
-			p.depth--
-			if !valid {
-				return nil, false
+			break
+		}
+		stmt = p.next()
+		if stmt == nil {
+			return nil
+		}
+		if stmt.Command == "ELSEIF" {
+			branch.whenFalse = &branchReturnNode{}
+			branch = branch.whenFalse
+			continue
+		}
+		if stmt.Command == "ELSE" && strings.TrimSpace(stmt.Operand) == "" {
+			branch.whenFalse = p.sequence(depth + 1)
+			if branch.whenFalse == nil {
+				return nil
 			}
-			branches = append(branches, struct {
-				condition syntax.Ref
-				value     *branchReturnNode
-			}{condition, branch})
-		case "ELSE":
-			if hasElse || strings.TrimSpace(operand) != "" {
-				return nil, false
-			}
-			hasElse = true
-			p.at++
-			p.depth++
-			elseBranch, ok = p.sequence(map[string]bool{"ENDIF": true})
-			p.depth--
-			if !ok {
-				return nil, false
-			}
-		case "ENDIF":
-			if !hasElse || strings.TrimSpace(operand) != "" {
-				return nil, false
-			}
-			p.at++
-			for i := len(branches) - 1; i >= 0; i-- {
-				elseBranch = &branchReturnNode{
-					condition: branches[i].condition,
-					whenTrue:  branches[i].value,
-					whenFalse: elseBranch,
-				}
-			}
-			return elseBranch, true
-		default:
-			return nil, false
+			stmt = p.next()
+		}
+		if stmt == nil || stmt.Command != "ENDIF" || strings.TrimSpace(stmt.Operand) != "" {
+			return nil
+		}
+		break
+	}
+	// After a guarded return, the next statement is reached only on the false path.
+	if branch.whenFalse == nil {
+		branch.whenFalse = p.sequence(depth + 1)
+		if branch.whenFalse == nil {
+			return nil
 		}
 	}
+	return root
 }
 
 func (p *branchReturnParser) expression(source string, allowRef bool) (syntax.Ref, bool) {
-	expression, ok := syntax.Parse(p.program.arena, strings.TrimSpace(source), p.function.NamePolicy, p.function.SyntaxPolicy)
+	expression, ok := syntax.Parse(p.program.arena, strings.TrimSpace(source), p.program.policy, p.program.syntax)
 	if !ok {
 		return expression, false
 	}
@@ -753,9 +698,9 @@ func CompileBranchReturn(s BranchSource, authorization summaryauth.GateAuthoriza
 	for i := range s.RefDimensions {
 		p.refDimensions[i] = append([]int(nil), s.RefDimensions[i]...)
 	}
-	parser := branchReturnParser{function: s, program: p}
-	root, ok := parser.parse()
-	if !ok {
+	parser := branchReturnParser{nodes: s.Nodes, program: p}
+	root := parser.sequence(0)
+	if root == nil || !root.condition.Valid() || parser.next() != nil {
 		return BranchReturnGate{}
 	}
 	p.root = root
@@ -763,8 +708,6 @@ func CompileBranchReturn(s BranchSource, authorization summaryauth.GateAuthoriza
 	ev.Helpers = append([]ParameterizedGateHelperEvidence(nil), ev.Helpers...)
 	return BranchReturnGate{name: s.Name, evidence: ev, program: p}
 }
-
-func branchCommand(n BranchSourceNode) (string, string) { return n.Command, n.Operand }
 
 func (g BranchReturnGate) NormalizeActuals(actuals []pkvalue.Value) ([]pkvalue.Value, bool) {
 	if g.name == "" || g.program == nil {

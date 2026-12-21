@@ -22,7 +22,7 @@ func evalCertifiedBranchReturn(call abstractCallIR, state Context, name string) 
 	if !ok || plan == nil {
 		return flowvalue.Value{}, false
 	}
-	flowValue, ok := evaluateBranchReturnCall(plan, call, state)
+	flowValue, actuals, ok := evaluateBranchReturnCall(plan, call, state)
 	if !ok {
 		return flowvalue.Value{}, false
 	}
@@ -30,19 +30,6 @@ func evalCertifiedBranchReturn(call abstractCallIR, state Context, name string) 
 	bundle, ok := (flowcertificate.KernelProofFacts{State: state.Reader}).LookupSummary(name)
 	if !ok {
 		return flowvalue.Value{}, false
-	}
-	actuals := make([]pkvalue.Value, len(call.args))
-	for index := range call.args {
-		if index == plan.RefIndex {
-			actuals[index] = pkvalue.Unknown()
-			continue
-		}
-		value := call.ArgumentState(index, state)
-		if !value.IsConstant() || value.Kind != flowvalue.IntervalValue {
-			return flowvalue.Value{}, false
-		}
-		flowValue.Dependencies = flowvalue.MergeDependencies(flowValue.Dependencies, value.Dependencies)
-		actuals[index] = flowcertificate.KernelProofValue(value)
 	}
 	refs, ok := branchReturnActualFacts(call, state, plan, bundle, actuals)
 	if !ok {

@@ -45,9 +45,12 @@ func TestBranchReturnGateRejectsIncompleteOrImpureBodies(t *testing.T) {
 		RequestBranchReturn: true, ReturnDirective: "#FUNCTION",
 	}
 	for name, body := range map[string][]string{
-		"missing else": {"IF ARG", "RETURNF 1", "ENDIF"},
-		"assignment":   {"IF ARG", "VALUE = 1", "RETURNF 1", "ELSE", "RETURNF 2", "ENDIF"},
-		"call":         {"IF CHECK(ARG)", "RETURNF 1", "ELSE", "RETURNF 2", "ENDIF"},
+		"missing SIF continuation": {"SIF ARG", "RETURNF 1"},
+		"unconditional return":     {"RETURNF 1"},
+		"write after guard":        {"IF ARG", "RETURNF 1", "ENDIF", "ARG=1", "RETURNF 2"},
+		"missing else":             {"IF ARG", "RETURNF 1", "ENDIF"},
+		"assignment":               {"IF ARG", "VALUE = 1", "RETURNF 1", "ELSE", "RETURNF 2", "ENDIF"},
+		"call":                     {"IF CHECK(ARG)", "RETURNF 1", "ELSE", "RETURNF 2", "ENDIF"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			function := base

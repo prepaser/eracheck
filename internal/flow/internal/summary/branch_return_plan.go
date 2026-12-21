@@ -6,7 +6,6 @@ import (
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 
 	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
-	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
@@ -16,76 +15,63 @@ import (
 	"strings"
 )
 
-func buildBranchReturnPlan(plan functionSemanticPlan, f flowir.Function, policies ...pkpolicy.NamePolicy) *flowcall.BranchPlan {
-	var policy pkpolicy.NamePolicy
-	if len(policies) > 0 {
-		policy = policies[0]
-	}
+func buildBranchReturnPlan(plan functionSemanticPlan, f flowir.Function, policy pkpolicy.NamePolicy) *flowcall.BranchPlan {
 	if strings.TrimSpace(plan.returnPlan.ReturnDirective) != flowir.FunctionReturnDirective || f.StringReturn || len(f.ParamNames) == 0 || len(f.ParamRefs) != len(f.ParamNames) ||
 		!f.Expression || f.Ambiguous || f.Duplicate || len(plan.flow.Nodes) < 2 {
 		return nil
 	}
-	refIndex, refRank, ok := branchReturnReference(f)
+	refIndex, ok := branchReturnReference(f)
 	if !ok || !branchReturnBodyValid(plan, f) {
 		return nil
 	}
 	return &flowcall.BranchPlan{
-		Flow:       flowcall.SummaryControlFlow{Nodes: plan.flow.Nodes, Edges: flowgraph.CloneEdges(plan.flow.Edges)},
+		Flow:       plan.flow,
 		Source:     plan.source,
 		Parameters: append([]string(nil), f.ParamTargets...),
 		Defaults:   branchReturnDefaults(f, refIndex),
-		RefIndex:   refIndex, RefRank: refRank,
+		RefIndex:   refIndex,
 		NamePolicy: policy,
 	}
 }
 
-func branchReturnReference(f flowir.Function) (int, int, bool) {
-	refIndex, refRank := -1, 0
+func branchReturnReference(f flowir.Function) (int, bool) {
+	refIndex := -1
 	for index, ref := range f.ParamRefs {
 		if !ref {
 			continue
 		}
 		if refIndex >= 0 || index >= len(f.ParamDims) || len(f.ParamDims[index]) == 0 || len(f.ParamDims[index]) > 2 {
-			return 0, 0, false
+			return 0, false
 		}
-		refIndex, refRank = index, len(f.ParamDims[index])
+		refIndex = index
 	}
-	return refIndex, refRank, true
+	return refIndex, true
 }
 
 func branchReturnBodyValid(plan functionSemanticPlan, f flowir.Function) bool {
 	hasCondition := false
-	for index, node := range plan.flow.Nodes {
-		if index == len(plan.flow.Nodes)-1 {
-			break
-		}
+	for _, node := range plan.flow.Nodes[:len(plan.flow.Nodes)-1] {
 		if node.Source < 0 || int(node.Source) >= plan.source.LineCount() {
 			return false
 		}
 		ir := plan.source.Line(int(node.Source))
-		condition, valid := branchReturnStatementValid(ir, f)
-		if !valid {
-			return false
+		st := ir.Statement()
+		switch st.Command {
+		case "IF", "ELSEIF", "SIF", "RETURNF":
+			isReturn := st.Command == "RETURNF"
+			if !branchReturnExpressionFlow(ir.CachedExpression(), f, isReturn) {
+				return false
+			}
+			hasCondition = hasCondition || !isReturn
+		case "ELSE", "ENDIF":
+			continue
+		default:
+			if st.Kind != model.StatementEmpty && st.Kind != model.StatementDirective && st.Kind != model.StatementLabel {
+				return false
+			}
 		}
-		hasCondition = hasCondition || condition
 	}
 	return hasCondition
-}
-
-func branchReturnStatementValid(ir flowir.Statement, f flowir.Function) (bool, bool) {
-	st := ir.Statement()
-	switch st.Command {
-	case "IF", "ELSEIF":
-		operand := ir.CachedExpression()
-		return true, operand.Parsed && branchReturnExpressionFlow(operand, f, false)
-	case "ELSE", "ENDIF":
-		return false, true
-	case "RETURNF":
-		operand := ir.CachedExpression()
-		return false, operand.Parsed && branchReturnExpressionFlow(operand, f, true)
-	default:
-		return false, st.Kind == model.StatementEmpty || st.Kind == model.StatementDirective || st.Kind == model.StatementLabel
-	}
 }
 
 func branchReturnDefaults(f flowir.Function, refIndex int) []flowvalue.Value {

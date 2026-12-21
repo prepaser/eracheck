@@ -17,6 +17,5 @@ type BranchPlan struct {
 	Parameters []string            `json:"-"`
 	Defaults   []flowvalue.Value   `json:"-"`
 	RefIndex   int                 `json:"-"`
-	RefRank    int                 `json:"-"`
 	NamePolicy pkpolicy.NamePolicy `json:"-"`
 }

@@ -2,6 +2,7 @@ package integration
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -45,6 +46,32 @@ ENDIF
 	for _, line := range []int{11, 14, 17, 20} {
 		if !seen[line] {
 			t.Fatalf("missing false condition at %d: %+v", line, result.Diagnostics)
+		}
+	}
+}
+
+func TestBranchReturnUsesFalseContinuation(t *testing.T) {
+	for _, body := range []string{
+		"SIF ARG\nRETURNF 0\nRETURNF 3",
+		"IF ARG\nRETURNF 0\nENDIF\nRETURNF 3",
+		"IF ARG\nRETURNF 0\nELSE\nRETURNF 3\nENDIF",
+		"IF ARG == 2\nRETURNF 4\nELSEIF ARG == 1\nRETURNF 0\nENDIF\nRETURNF 3",
+	} {
+		for _, tc := range []struct {
+			arg  string
+			want []int
+		}{{"1", []int{4}}, {"0", nil}, {"RAND(2)", nil}} {
+			source := "@MAIN\n#DIM USER_X\nUSER_X=TEST_VALUE(" + tc.arg + ")\nPRINTV 1/USER_X\nRETURN\n@TEST_VALUE(ARG)\n#FUNCTION\n" + body + "\n"
+			root := t.TempDir()
+			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
+			result, err := Analyze(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := diagnosticLines(result.Diagnostics, "ERA146")
+			if !slices.Equal(lines, tc.want) {
+				t.Errorf("TEST_VALUE(%s) with %q: ERA146 lines %v, want %v", tc.arg, body, lines, tc.want)
+			}
 		}
 	}
 }

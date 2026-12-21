@@ -58,20 +58,10 @@ type functionPostValues struct {
 
 type functionSemanticResult struct {
 	post           functionPostValues
-	returns        functionReturnTransfer
+	returns        semanticReturnState
 	returnValues   summaryReturnValues
 	characterCount flowvalue.Value
 	mayReturn      bool
-}
-
-type functionReturnTransfer struct {
-	literalValue    flowvalue.Value
-	returnValue     flowvalue.Value
-	canonicalReturn flowvalue.Value
-	hasLiteral      bool
-	hasReturn       bool
-	literalPure     bool
-	parameterPure   bool
 }
 
 type semanticReturnState struct {
@@ -253,8 +243,8 @@ func assembleFunctionSemanticPlan(
 		prepareSummaryInvocationViews(&plan, invocations)
 		return plan
 	}
-	parameterReturns := structuredReturnPlanFromCFG(cfg.Nodes, cfg.NeutralEdges)
 	live := flowgraph.ReachableCFGNodes(cfg.NeutralEdges)
+	parameterReturns := structuredReturnPlanFromCFG(cfg.Nodes, live)
 	deadCalls := make(map[flowir.Location]bool)
 	deadExpressions := make(map[flowir.Location]map[string]bool)
 	deadActuals := make(map[flowir.Location]map[floweval.SummaryCallOccurrence]bool)
@@ -551,7 +541,7 @@ func collectFunctionReturnTransfer(
 	state semanticReturnState,
 	pure func(bool, string) bool,
 	values summaryReturnValues,
-) functionReturnTransfer {
+) semanticReturnState {
 	evaluator := functionReturnEvaluator{
 		plan: plan.returnPlan, function: f, globals: globals,
 		state: state, pure: pure,
@@ -572,21 +562,11 @@ func collectFunctionReturnTransfer(
 		evaluator.state.returnValue = evaluator.state.literalValue
 		evaluator.state.hasReturn = true
 	} else if (!evaluator.state.canonicalReturn.Tracked() || len(f.ParamNames) == 0) && f.Expression && f.Definite &&
-		!f.Ambiguous && !f.Duplicate && values.valid {
-		if value, ok := structured, structured.Tracked(); ok {
-			evaluator.state.returnValue, evaluator.state.hasReturn = value, true
-		}
+		!f.Ambiguous && !f.Duplicate && structured.Tracked() {
+		evaluator.state.returnValue, evaluator.state.hasReturn = structured, true
 	}
 	evaluator.ProvePure(false)
-	return functionReturnTransfer{
-		literalValue:    evaluator.state.literalValue,
-		returnValue:     evaluator.state.returnValue,
-		canonicalReturn: evaluator.state.canonicalReturn,
-		hasLiteral:      evaluator.state.hasLiteral,
-		hasReturn:       evaluator.state.hasReturn,
-		literalPure:     evaluator.state.literalPure,
-		parameterPure:   evaluator.state.parameterPure,
-	}
+	return evaluator.state
 }
 
 func flowReturnValue(values summaryReturnValues, f flowir.Function) bool {
@@ -622,19 +602,15 @@ func functionDefaultReturn(f flowir.Function) flowvalue.Value {
 }
 
 func neutralFunctionReturnValues(plan functionSemanticPlan, f flowir.Function, env flowvalue.Env) summaryReturnValues {
-	values := summaryReturnValues{valid: true}
-	values.literal = literalReturnValue(plan.returnPlan, f, env)
+	values := summaryReturnValues{literal: literalReturnValue(plan.returnPlan, f, env)}
+	if values.literal.Tracked() || plan.returnStateRequired {
+		return values
+	}
 	switch plan.structuredKind {
 	case flowcall.StructuredReturnDefault:
-		values.Add(functionDefaultReturn(f))
+		values.structured = functionDefaultReturn(f)
 	case flowcall.StructuredReturnCFG:
-		values.structured, values.valid = neutralStructuredReturnValue(plan.returnPlan.Structured, f, env)
-	default:
-		values.valid = false
-	}
-	if values.structured.Kind == flowvalue.StringValue && !f.StringReturn ||
-		values.structured.Kind == flowvalue.IntervalValue && f.StringReturn {
-		values.valid = false
+		values.structured = neutralStructuredReturnValue(plan.returnPlan.Structured, f, env)
 	}
 	return values
 }
@@ -685,7 +661,7 @@ type summaryPostValueTargets struct {
 
 type summaryFlowResult struct {
 	post           functionPostValues
-	returns        functionReturnTransfer
+	returns        semanticReturnState
 	returnValues   summaryReturnValues
 	characterCount flowvalue.Value
 	mayReturn      bool
@@ -695,8 +671,6 @@ type summaryReturnValues struct {
 	structured flowvalue.Value
 	literal    flowvalue.Value
 	flow       flowvalue.Value
-	found      bool
-	valid      bool
 	flowFound  bool
 	flowValid  bool
 }
@@ -890,9 +864,9 @@ func functionRefLocal(f flowir.Function, name string, policies ...pkpolicy.NameP
 	return false
 }
 
-func neutralStructuredReturnValue(plan flowcall.StructuredReturnPlan, f flowir.Function, env flowvalue.Env) (flowvalue.Value, bool) {
+func neutralStructuredReturnValue(plan flowcall.StructuredReturnPlan, f flowir.Function, env flowvalue.Env) flowvalue.Value {
 	if !plan.Valid {
-		return flowvalue.Value{}, false
+		return flowvalue.Value{}
 	}
 	value := flowvalue.Value{}
 	found := false
@@ -908,33 +882,18 @@ func neutralStructuredReturnValue(plan flowcall.StructuredReturnPlan, f flowir.F
 		return value.Tracked()
 	}
 	if plan.IncludeDefault && !add(functionDefaultReturn(f)) {
-		return flowvalue.Value{}, false
+		return flowvalue.Value{}
 	}
 	for _, ref := range plan.Returns {
 		if !add(floweval.EvalAbstractID(ref.Arena, ref.ID, env)) {
-			return flowvalue.Value{}, false
+			return flowvalue.Value{}
 		}
 	}
 	if !found || value.Kind == flowvalue.StringValue && !f.StringReturn ||
 		value.Kind == flowvalue.IntervalValue && f.StringReturn {
-		return flowvalue.Value{}, false
+		return flowvalue.Value{}
 	}
-	return value, true
-}
-
-func (v *summaryReturnValues) Add(value flowvalue.Value) {
-	if !value.Tracked() {
-		v.valid = false
-		return
-	}
-	if !v.found {
-		v.structured, v.found = value, true
-		return
-	}
-	v.structured = flowvalue.JoinValue(v.structured, value)
-	if !v.structured.Tracked() {
-		v.valid = false
-	}
+	return value
 }
 
 type summaryPostFact struct {

@@ -20,7 +20,7 @@ func TestFunctionSemanticPlanMatchesSeparateConsumers(t *testing.T) {
 		map[string]bool{"F": true}, false,
 	)
 	cfg := flowcfg.BuildFunctionSemanticCFGIn(body, map[string]bool{"F": true}, nil, "", false, nil)
-	wantReturns := structuredReturnPlanFromCFG(cfg.Nodes, cfg.NeutralEdges)
+	wantReturns := structuredReturnPlanFromCFG(cfg.Nodes, flowgraph.ReachableCFGNodes(cfg.NeutralEdges))
 	if !reflect.DeepEqual(plan.returnPlan.Structured, wantReturns) {
 		t.Fatalf("returns = %#v, want %#v", plan.returnPlan.Structured, wantReturns)
 	}
