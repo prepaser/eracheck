@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -20,12 +19,7 @@ PRINTL bounded
 ENDIF
 RETURN
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, AnalysisLevel: "full", Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full", Proofs: true})
 	if hasDiagnostic(result, "ERA200", 8) {
 		t.Fatalf("imported non-builtin DataTable type was treated as a bounded builtin type: %+v", result.Diagnostics)
 	}

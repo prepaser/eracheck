@@ -1,9 +1,11 @@
 package state
 
 import (
+	"slices"
 	"sort"
 
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
+	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
 
 const (
@@ -11,203 +13,208 @@ const (
 	overlayMaxEntries = 48
 )
 
-func btoi(value bool) int {
-	if value {
-		return 1
-	}
-	return 0
-}
-
 type smallFact struct {
-	ID    FactID          `json:"-"`
-	Value flowvalue.Value `json:"-"`
+	ID    FactID
+	Value flowvalue.Value
 }
 
-type SmallStateArena struct {
-	Interner *FactInterner `json:"-"`
-	entries  []smallFact
-}
-
+// Copies share a sorted, immutable snapshot. A write replaces the slice so
+// discarded versions can be collected independently of the shared interner.
 type SmallStateStorage struct {
-	Arena        *SmallStateArena `json:"-"`
-	start, count uint32
+	interner   *FactInterner
+	facts      []smallFact
+	NamePolicy pkpolicy.NamePolicy `json:"-"`
 }
 
-func (s SmallStateStorage) Facts() []smallFact {
-	if s.Arena == nil || s.count == 0 {
-		return nil
-	}
-	return s.Arena.entries[int(s.start):int(s.start+s.count)]
-}
-
-func (s SmallStateStorage) Find(id FactID) (int, bool) {
-	facts := s.Facts()
-	at := sort.Search(len(facts), func(i int) bool { return facts[i].ID >= id })
-	return at, at < len(facts) && facts[at].ID == id
-}
-
-func (s SmallStateStorage) Lookup(name string) (flowvalue.Value, bool) {
-	if s.Arena == nil || s.Arena.Interner == nil {
-		return flowvalue.Value{}, false
-	}
-	if id, ok := s.Arena.Interner.Ids[name]; ok {
-		if at, found := s.Find(id); found {
-			return s.Facts()[at].Value, true
+func NewSmallStateStorage(initial flowvalue.Env, policy pkpolicy.NamePolicy) SmallStateStorage {
+	s := SmallStateStorage{interner: NewFactInterner(), NamePolicy: policy}
+	s.interner.Immutable = flowvalue.Env{}
+	for key, value := range initial {
+		if flowvalue.ImmutableAbstractName(key) {
+			s.interner.Immutable[key] = value
+			continue
+		}
+		name, ok := s.mutableName(key)
+		if !ok {
+			continue
+		}
+		// A fresh interner issues consecutive IDs. Aliases may normalize to an existing name.
+		id := s.interner.Intern(name)
+		if int(id) <= len(s.facts) {
+			s.facts[id-1].Value = value
+		} else {
+			s.facts = append(s.facts, smallFact{id, value})
 		}
 	}
-	return flowvalue.AbstractLookup(s.Arena.Interner.Immutable, name)
-}
-
-func (s SmallStateStorage) RangeFacts(yield func(FactKey, flowvalue.Value) bool) {
-	seen := map[string]bool{}
-	for _, fact := range s.Facts() {
-		name := s.Arena.Interner.Name(fact.ID)
-		seen[name] = true
-		if !yield(NewFactKey(name), fact.Value) {
-			return
-		}
-	}
-	if s.Arena == nil || s.Arena.Interner == nil {
-		return
-	}
-	for name, value := range s.Arena.Interner.Immutable {
-		if !seen[name] && !yield(NewFactKey(name), value) {
-			return
-		}
-	}
-}
-
-func (s *SmallStateStorage) Replace(facts []smallFact) {
-	if len(facts) == 0 {
-		s.start, s.count = 0, 0
-		return
-	}
-	s.start = uint32(len(s.Arena.entries))
-	s.count = uint32(len(facts))
-	s.Arena.entries = append(s.Arena.entries, facts...)
-}
-
-func (s *SmallStateStorage) Set(name string, value flowvalue.Value) {
-	id := s.Arena.Interner.Intern(name)
-	at, exists := s.Find(id)
-	current := s.Facts()
-	next := make([]smallFact, len(current)+btoi(!exists))
-	copy(next, current[:at])
-	next[at] = smallFact{ID: id, Value: value}
-	if exists {
-		copy(next[at+1:], current[at+1:])
-	} else {
-		copy(next[at+1:], current[at:])
-	}
-	s.Replace(next)
-}
-
-func (s *SmallStateStorage) Delete(name string) {
-	id, ok := s.Arena.Interner.Ids[name]
-	if !ok {
-		return
-	}
-	at, exists := s.Find(id)
-	if !exists {
-		return
-	}
-	current := s.Facts()
-	next := make([]smallFact, len(current)-1)
-	copy(next, current[:at])
-	copy(next[at:], current[at+1:])
-	s.Replace(next)
-}
-
-func (s *SmallStateStorage) Clear() {
-	s.start, s.count = 0, 0
-}
-
-func (s *SmallStateStorage) DeleteMatching(match func(string) bool) {
-	next := make([]smallFact, 0, len(s.Facts()))
-	for _, fact := range s.Facts() {
-		if !match(s.Arena.Interner.Name(fact.ID)) {
-			next = append(next, fact)
-		}
-	}
-	s.Replace(next)
-}
-
-func (s SmallStateStorage) Clone() SmallStateStorage {
 	return s
 }
 
-func (s SmallStateStorage) Join(other SmallStateStorage) SmallStateStorage {
-	if other.Arena != s.Arena {
-		panic("joining different small-state arenas")
-	}
-	leftFacts, rightFacts := s.Facts(), other.Facts()
-	joined := make([]smallFact, 0, min(len(leftFacts), len(rightFacts)))
-	for left, right := 0, 0; left < len(leftFacts) && right < len(rightFacts); {
-		switch {
-		case leftFacts[left].ID < rightFacts[right].ID:
-			left++
-		case leftFacts[left].ID > rightFacts[right].ID:
-			right++
-		default:
-			value := flowvalue.JoinValue(leftFacts[left].Value, rightFacts[right].Value)
-			if value.Tracked() {
-				joined = append(joined, smallFact{ID: leftFacts[left].ID, Value: value})
-			}
-			left++
-			right++
-		}
-	}
-	out := SmallStateStorage{Arena: s.Arena}
-	out.Replace(joined)
-	return out
+func (s SmallStateStorage) IdentifierPolicy() pkpolicy.NamePolicy { return s.NamePolicy }
+func (s SmallStateStorage) MutableLen() int                       { return len(s.facts) }
+
+func (s SmallStateStorage) mutableName(key string) (string, bool) {
+	name := flowvalue.StateFactName(s.NamePolicy, key)
+	return name, (name != "" || key == "") && !flowvalue.ImmutableAbstractName(name)
 }
 
-func (s SmallStateStorage) Widen(other SmallStateStorage) SmallStateStorage {
-	if other.Arena != s.Arena {
-		panic("widening different small-state arenas")
-	}
-	out := other.Clone()
-	for _, fact := range other.Facts() {
-		if at, exists := s.Find(fact.ID); exists {
-			value := flowvalue.WidenAbstractValue(s.Facts()[at].Value, fact.Value)
-			if value != fact.Value {
-				out.SetID(fact.ID, value)
-			}
-		}
-	}
-	return out
+func (s SmallStateStorage) find(id FactID) (int, bool) {
+	at := sort.Search(len(s.facts), func(i int) bool { return s.facts[i].ID >= id })
+	return at, at < len(s.facts) && s.facts[at].ID == id
 }
 
-func (s *SmallStateStorage) SetID(id FactID, value flowvalue.Value) {
-	at, exists := s.Find(id)
+func (s SmallStateStorage) LookupFact(key FactKey) (flowvalue.Value, bool) {
+	if s.interner == nil {
+		return flowvalue.Value{}, false
+	}
+	name := flowvalue.StateFactName(s.NamePolicy, key.Name)
+	if id, ok := s.interner.Ids[name]; ok {
+		if at, found := s.find(id); found {
+			return s.facts[at].Value, true
+		}
+	}
+	return flowvalue.AbstractLookup(s.interner.Immutable, name)
+}
+
+func (s SmallStateStorage) RangeFacts(yield func(FactKey, flowvalue.Value) bool) {
+	if s.interner == nil {
+		return
+	}
+	for _, fact := range s.facts {
+		if !yield(NewFactKey(s.interner.Name(fact.ID)), fact.Value) {
+			return
+		}
+	}
+	for name, value := range s.interner.Immutable {
+		if !yield(NewFactKey(name), value) {
+			return
+		}
+	}
+}
+
+func (s *SmallStateStorage) SetFact(key FactKey, value flowvalue.Value) {
+	name, ok := s.mutableName(key.Name)
+	if !ok {
+		return
+	}
+	id := s.interner.Intern(name)
+	at, exists := s.find(id)
+	if exists {
+		if s.facts[at].Value != value {
+			s.facts = slices.Clone(s.facts)
+			s.facts[at].Value = value
+		}
+		return
+	}
+	next := make([]smallFact, len(s.facts)+1)
+	copy(next, s.facts[:at])
+	next[at] = smallFact{id, value}
+	copy(next[at+1:], s.facts[at:])
+	s.facts = next
+}
+
+func (s *SmallStateStorage) DeleteFact(key FactKey) {
+	id, ok := s.interner.Ids[flowvalue.StateFactName(s.NamePolicy, key.Name)]
+	if !ok {
+		return
+	}
+	at, exists := s.find(id)
 	if !exists {
 		return
 	}
-	next := append([]smallFact(nil), s.Facts()...)
-	next[at].Value = value
-	s.Replace(next)
+	next := make([]smallFact, len(s.facts)-1)
+	copy(next, s.facts[:at])
+	copy(next[at:], s.facts[at+1:])
+	s.facts = next
+}
+
+func (s *SmallStateStorage) ClearMutableFacts() { s.facts = nil }
+
+func (s *SmallStateStorage) DeleteMatching(match func(string) bool) {
+	for i, fact := range s.facts {
+		if !match(s.interner.Name(fact.ID)) {
+			continue
+		}
+		next := make([]smallFact, i, len(s.facts)-1)
+		copy(next, s.facts[:i])
+		for _, rest := range s.facts[i+1:] {
+			if !match(s.interner.Name(rest.ID)) {
+				next = append(next, rest)
+			}
+		}
+		if len(next) == 0 {
+			next = nil
+		}
+		s.facts = next
+		return
+	}
+}
+
+func (s SmallStateStorage) Join(other *SmallStateStorage) SmallStateStorage {
+	if s.interner != other.interner {
+		panic("joining different small-state interners")
+	}
+	joined := make([]smallFact, 0, min(len(s.facts), len(other.facts)))
+	right := 0
+	for _, left := range s.facts {
+		for right < len(other.facts) && other.facts[right].ID < left.ID {
+			right++
+		}
+		if right < len(other.facts) && other.facts[right].ID == left.ID {
+			if value := flowvalue.JoinValue(left.Value, other.facts[right].Value); value.Tracked() {
+				joined = append(joined, smallFact{left.ID, value})
+			}
+		} else if alias, ok := MatchingWriteAlias(other, s.interner.Name(left.ID), left.Value); ok {
+			joined = append(joined, smallFact{left.ID, flowvalue.JoinValue(left.Value, alias)})
+		}
+	}
+	if len(joined) == 0 {
+		joined = nil
+	}
+	s.facts = joined
+	return s
+}
+
+func (s SmallStateStorage) Widen(other SmallStateStorage, widen IntervalWidening) SmallStateStorage {
+	if other.interner != s.interner {
+		panic("widening different small-state interners")
+	}
+	var next []smallFact
+	for i, fact := range other.facts {
+		at, exists := s.find(fact.ID)
+		if !exists {
+			continue
+		}
+		current := s.facts[at].Value
+		var value flowvalue.Value
+		if widen == nil {
+			value = flowvalue.WidenAbstractValue(current, fact.Value)
+		} else {
+			value = widen(s.interner.Name(fact.ID), current, fact.Value)
+		}
+		if value != fact.Value {
+			if next == nil {
+				next = slices.Clone(other.facts)
+			}
+			next[i].Value = value
+		}
+	}
+	if next != nil {
+		other.facts = next
+	}
+	return other
 }
 
 func (s SmallStateStorage) Equal(other SmallStateStorage) bool {
-	if s.Arena != other.Arena || s.count != other.count {
-		return false
-	}
-	leftFacts, rightFacts := s.Facts(), other.Facts()
-	for i := range leftFacts {
-		if leftFacts[i] != rightFacts[i] {
-			return false
-		}
-	}
-	return true
+	return s.interner == other.interner && slices.Equal(s.facts, other.facts)
 }
 
 func (s SmallStateStorage) Materialize() flowvalue.Env {
-	if s.Arena == nil || s.Arena.Interner == nil {
+	if s.interner == nil {
 		return nil
 	}
-	out := flowvalue.CloneEnv(s.Arena.Interner.Immutable)
-	for _, fact := range s.Facts() {
-		out[s.Arena.Interner.Name(fact.ID)] = fact.Value
+	out := flowvalue.CloneEnv(s.interner.Immutable)
+	for _, fact := range s.facts {
+		out[s.interner.Name(fact.ID)] = fact.Value
 	}
 	return out
 }

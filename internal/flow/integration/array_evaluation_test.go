@@ -20,13 +20,8 @@ func TestAggregateSelectorsUsePostSetterValue(t *testing.T) {
 	} {
 		for _, final := range []int{0, 3} {
 			t.Run(fmt.Sprintf(call, final), func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\n#DIM USER_ARRAY, 3\n#DIM USER_I\n#DIM USER_N\nUSER_I = 3\nUSER_N = " + fmt.Sprintf(call, final) + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 				assertNoUnexpectedErrors(t, result, "ERA138")
 				if got := hasDiagnostic(result, "ERA138", 6); got != (final == 3) {
 					t.Fatalf("ERA138 = %v for selector %d: %#v", got, final, result.Diagnostics)
@@ -37,7 +32,6 @@ func TestAggregateSelectorsUsePostSetterValue(t *testing.T) {
 }
 
 func TestAbstractArrayBoundsRequireCertainEvaluation(t *testing.T) {
-	d := t.TempDir()
 	s := `@MAIN
 #DIM USER_ARRAY, 2
 #DIM USER_I
@@ -71,11 +65,7 @@ USER_I = 3
 IF USER_ARRAY:USER_I
 ENDIF
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	assertNoUnexpectedErrors(t, r, "ERA138")
 	lines := diagnosticLines(r.Diagnostics, "ERA138")
 	if want := []int{17, 25, 31}; !slices.Equal(lines, want) {

@@ -341,12 +341,7 @@ func TestLoadTimeFormConstructionChecksDeadArrayArguments(t *testing.T) {
 func TestSkippedPrintOmitsExecutionOnlyMethodChecks(t *testing.T) {
 	for _, engine := range []string{"common", testEngineEM, testEngine1824} {
 		t.Run(engine, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nSKIPDISP 1\nPRINTV RAND(0)\nSKIPDISP 0\nPRINTV RAND(0)\nRETURN\n"), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, "@MAIN\nSKIPDISP 1\nPRINTV RAND(0)\nSKIPDISP 0\nPRINTV RAND(0)\nRETURN\n", model.Config{Engine: engine})
 			if hasDiagnostic(result, "ERA178", 3) || !hasDiagnostic(result, "ERA178", 5) {
 				t.Fatalf("runtime method checks ignore output state: %+v", result.Diagnostics)
 			}

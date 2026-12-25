@@ -27,12 +27,7 @@ func TestCultureSensitiveLabelEdges(t *testing.T) {
 	} {
 		for _, engine := range []string{"emuera-1824", "common"} {
 			t.Run(test.name+"/"+engine, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte("\ufeff"+test.source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, "\ufeff"+test.source, model.Config{Engine: engine})
 				for _, diagnostic := range result.Diagnostics {
 					start, end := 0, 0
 					if at := strings.Index(diagnostic.Message, "lines "); at >= 0 {
@@ -58,13 +53,8 @@ func TestCultureSensitiveLabelReferenceCertainty(t *testing.T) {
 		{"emuera-1824", "item", "item", false},
 		{"emuera-1824", "item", "OTHER", true},
 	} {
-		root := t.TempDir()
 		source := "@MAIN\nGOTO " + test.target + "\n$" + test.label + "\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte("\ufeff"+source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, "\ufeff"+source, model.Config{Engine: test.engine})
 		if got := hasDiagnostic(result, "ERA101", 2); got != test.missing {
 			t.Fatalf("%s %q -> %q: %+v", test.engine, test.target, test.label, result.Diagnostics)
 		}
@@ -81,13 +71,8 @@ func TestCultureSensitiveDynamicLabelPrefix(t *testing.T) {
 		{"emuera-em", "İTEM_", true},
 		{"emuera-1824", "OTHER_", true},
 	} {
-		root := t.TempDir()
 		source := "\ufeff@MAIN\nTRYGOTOLIST\nFUNC " + test.prefix + "%ARGS%\nENDFUNC\nRETURN\n$item_A\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine, World: "closed"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, source, model.Config{Engine: test.engine, World: "closed"})
 		if got := hasDiagnostic(result, "ERA204", 3); got != test.missing {
 			t.Fatalf("%s %q: %+v", test.engine, test.prefix, result.Diagnostics)
 		}

@@ -36,12 +36,7 @@ func TestRuntimeGuardedEvaluationPreservesAbstractState(t *testing.T) {
 			if test.engine == "" {
 				result = analyzeSource(t, test.source, model.Config{})
 			} else {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(test.source), 0o600)
-				analyzed, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				analyzed := analyzeSource(t, test.source, model.Config{Engine: test.engine, Proofs: true})
 				result = analyzed
 			}
 			if test.fault {
@@ -183,12 +178,7 @@ ENDIF
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(test.source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, test.source, model.Config{Engine: testEngineEM})
 			if hasDiagnostic(result, "ERA200", test.line) {
 				t.Fatalf("nested call state was applied after the outer transfer: %#v", result.Diagnostics)
 			}
@@ -197,13 +187,8 @@ ENDIF
 }
 
 func TestNestedCallCanCreateCharacterBeforeArgumentCheck(t *testing.T) {
-	root := t.TempDir()
 	source := "@MUTATE\n#FUNCTION\nADDVOIDCHARA\nRETURNF 0\n@MAIN\nDELALLCHARA\nADDCOPYCHARA MUTATE()\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 	if hasDiagnostic(result, "ERA156", 7) || hasDiagnostic(result, "ERA178", 7) {
 		t.Fatalf("argument check used pre-call character state: %#v", result.Diagnostics)
 	}

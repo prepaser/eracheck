@@ -25,14 +25,9 @@ func TestBraceFormProductionReturnability(t *testing.T) {
 			{"duplicate target", stopTarget, "@USER_1\nRETURN\n", false},
 		} {
 			t.Run(target+"/"+test.name, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@USER_1\nQUIT\n@USER_2\nRETURN\n" + test.extra +
 					"@MAIN\n#DIMS USER_TARGET\n#DIM USER_ID\n" + test.setup + "\nCALLFORM " + target + "\nPRINTL observed\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-				result, err := Analyze(root)
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeMain(t, []byte(source), 0o644, Options{})
 				line := strings.Count(source[:strings.Index(source, "PRINTL observed")], "\n") + 1
 				if got := hasDiagnostic(result, "ERA200", line); got != test.unreachable {
 					t.Fatalf("unreachable = %v, want %v: %#v", got, test.unreachable, result.Diagnostics)

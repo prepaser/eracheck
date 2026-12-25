@@ -3,7 +3,6 @@ package integration
 import (
 	model "github.com/prepaser/eracheck/internal/model"
 
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -29,12 +28,7 @@ func assertBranchChoiceOrigin(t *testing.T, source string) {
 			current = strings.Replace(current, "#DIM IDX\n", "#DIM IDX\n#DIM VALUE\n", 1)
 			current = strings.Replace(current, "LOCAL=", "VALUE=", 1)
 		}
-		root := t.TempDir()
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(current), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, current, model.Config{Proofs: true})
 		assertNoUnexpectedErrors(t, result)
 		line := strings.Count(current[:strings.Index(current, "IF PICK(")], "\n") + 1
 		if got := hasDiagnostic(result, "ERA200", line); got != certified {
@@ -69,12 +63,7 @@ func TestSelectedBranchRefBoundaries(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			prefix := "@MAIN(ARG)\n#DIM TABLE," + test.dims + "\n" + test.setup + "\n"
 			source := prefix + "IF " + test.call + " != 7\nPRINTL body\nENDIF\n@F(" + test.header + ")\n#FUNCTION\n#DIM REF USER_A," + test.ref + "\nIF " + test.condition + "\nRETURNF " + test.yes + "\nELSE\nRETURNF " + test.no + "\nENDIF\n"
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Proofs: true})
 			if test.name == "invalid formal extent" {
 				if !hasAnyDiagnostic(result, "ERA170") {
 					t.Fatalf("invalid REF extent was accepted: %#v", result.Diagnostics)

@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -16,13 +15,8 @@ func TestAnalyzeTracksLiteralReplace(t *testing.T) {
 		{"unknown-source", `VALUE '= REPLACE(ARGS, "ab", "X")`, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIMS VALUE\n" + test.assignment + "\nIF VALUE == \"XcXc\"\nPRINTL live replace\nENDIF\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, Options{})
 			lines := diagnosticLines(result.Diagnostics, "ERA200")
 			if !slices.Equal(lines, test.want) {
 				t.Fatalf("ERA200 lines = %v, diagnostics = %#v", lines, result.Diagnostics)
@@ -42,12 +36,7 @@ func TestAnalyzeCurrentAlignmentRequiresTrustedLineage(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(test.source), 0o644)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(test.source), 0o644, Options{})
 			lines := diagnosticLines(result.Diagnostics, "ERA200")
 			if !slices.Equal(lines, test.want) {
 				t.Fatalf("ERA200 lines = %v, diagnostics = %#v", lines, result.Diagnostics)

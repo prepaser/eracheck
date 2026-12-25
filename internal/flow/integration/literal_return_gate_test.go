@@ -5,7 +5,6 @@ import (
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 
-	"path/filepath"
 	"testing"
 )
 
@@ -210,11 +209,6 @@ RETURNF 0
 
 func analyzeLiteralReturnGate(t *testing.T, source string) flowreport.Result {
 	t.Helper()
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	return result
 }

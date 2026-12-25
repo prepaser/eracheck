@@ -110,13 +110,8 @@ func TestHTMLStringLinesProgressControlsContinuation(t *testing.T) {
 		{"spaced break", `"<br >"`, "0", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_Z\nUSER_Z=0\nSKIPDISP 0\nUSER_N=HTML_STRINGLINES(" + test.markup + "," + test.width + ")\nPRINTV 1/USER_Z\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 			if got := hasDiagnostic(result, "ERA178", 6); got != test.stalls {
 				t.Errorf("nonprogress diagnostic = %t, want %t: %#v", got, test.stalls, result.Diagnostics)
 			}
@@ -128,13 +123,8 @@ func TestHTMLStringLinesProgressControlsContinuation(t *testing.T) {
 }
 
 func TestHTMLStringLinesInvalidEntityWaitsForWidth(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM USER_Z\nUSER_Z=0\nSKIPDISP 0\nPRINTV HTML_STRINGLINES(\"&bogus;\",1/USER_Z)\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 	if hasDiagnostic(result, "ERA178", 5) || !hasDiagnostic(result, "ERA146", 5) {
 		t.Fatalf("width evaluation must precede entity decoding: %#v", result.Diagnostics)
 	}

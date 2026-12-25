@@ -57,12 +57,7 @@ func TestCharacterCountLineageRejectsAmbiguousTransitions(t *testing.T) {
 
 func assertCharacterCountLineage(t *testing.T, function, body string, line int, want bool, errorLine int) {
 	t.Helper()
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte("@"+function+"\n"+body+"\nENDIF\n"), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte("@"+function+"\n"+body+"\nENDIF\n"), 0o644, Options{})
 	if errorLine != 0 {
 		assertNoUnexpectedErrors(t, result, "ERA156")
 		if !hasDiagnostic(result, "ERA156", errorLine) {

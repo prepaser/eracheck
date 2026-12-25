@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -31,12 +30,7 @@ func TestBranchRefArithmeticCertifiedLeaf(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			function := "@F(USER_REF,ARG)\n#FUNCTION\n#DIM REF USER_REF," + test.ref + "\nIF ARG==0\nRETURNF " + test.value + "\nELSE\nRETURNF 99\nENDIF\n"
 			prefix := function + "@MAIN\n#DIM TABLE," + test.dims + "\n" + test.setup
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(prefix+"IF F(TABLE,0)!="+test.result+"\nPRINTL body\nENDIF\n"), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, prefix+"IF F(TABLE,0)!="+test.result+"\nPRINTL body\nENDIF\n", model.Config{Proofs: true})
 			assertNoUnexpectedErrors(t, result, "ERA138")
 			if got := hasDiagnostic(result, "ERA200", strings.Count(prefix, "\n")+1); got != test.want {
 				t.Fatalf("condition=%v, want %v: %#v", got, test.want, result.Diagnostics)

@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -20,12 +19,7 @@ func TestCertifiedSummaryPrecisionRegressions(t *testing.T) {
 		{"folded-condition", "@MAIN\n#DIM USER_A\nIF user_a<0 && USER_A>0\nPRINTL impossible\nENDIF\nRETURN\n", 4, "ERA200"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(test.source), 0o600)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, test.source, Options{})
 			assertNoUnexpectedErrors(t, result, "ERA138", "ERA146")
 			if !hasDiagnostic(result, test.code, test.line) {
 				t.Fatalf("expected %s at %d: %+v", test.code, test.line, result.Diagnostics)

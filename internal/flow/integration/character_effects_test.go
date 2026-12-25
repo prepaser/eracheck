@@ -24,13 +24,8 @@ func TestCharacterCollectionChangesPreserveStaticPrivateScalar(t *testing.T) {
 }
 
 func TestAbstractFlowDoesNotInventCharacterCountAfterUncertainAddition(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nDELALLCHARA\nADDCHARA FLAG:0\nIF CHARANUM == 1\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	assertNoCharacterCountDiagnostic(t, r, 4)
 }
 

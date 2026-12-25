@@ -2,7 +2,6 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -28,13 +27,8 @@ func TestForHeaderFirstFailure(t *testing.T) {
 	for _, tc := range cases {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 			t.Run(tc.name+"/"+engine, func(t *testing.T) {
-				dir := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_A,4\n#DIM USER_Z\n#DIM USER_I\nSKIPDISP 0\nUSER_Z=0\nUSER_I=4\nPRINTL before\n%s\n%sNEXT\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n", tc.header, tc.body)
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				found := false
 				for _, diagnostic := range result.Diagnostics {
 					if diagnostic.Code != "ERA138" && diagnostic.Code != "ERA146" {

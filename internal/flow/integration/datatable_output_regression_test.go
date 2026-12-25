@@ -84,13 +84,8 @@ func TestDataTableColumnNamesReferenceConstruction(t *testing.T) {
 	} {
 		for _, level := range []string{"light", "full"} {
 			t.Run(test.selector+"/"+level, func(t *testing.T) {
-				dir := t.TempDir()
 				source := "@MAIN\n#DIMS USER_OUT,1\n#DIM USER_Z\nUSER_Z=0\nDT_RELEASE \"d\"\nDT_CREATE \"d\"\nDT_COLUMN_ADD \"d\",\"label\",1\nDT_COLUMN_NAMES \"d\",USER_OUT" + test.selector + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: "emuera-em", AnalysisLevel: level})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: level})
 				if got := hasDiagnostic(result, "ERA178", 8); got != test.want {
 					t.Fatalf("ERA178 = %v, want %v: %+v", got, test.want, result.Diagnostics)
 				}
@@ -117,13 +112,8 @@ func TestDataTableNamedColumnTypeValidation(t *testing.T) {
 	} {
 		for _, level := range []string{"light", "full"} {
 			t.Run(test.name+"/"+level, func(t *testing.T) {
-				dir := t.TempDir()
 				source := "@MAIN\nDT_RELEASE \"d\"\n" + test.setup + "RETURN\n"
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: "emuera-em", AnalysisLevel: level})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: level})
 				line := 2 + strings.Count(test.setup, "\n")
 				if got := hasDiagnostic(result, "ERA178", line); got != test.want {
 					t.Fatalf("ERA178 = %v, want %v: %+v", got, test.want, result.Diagnostics)

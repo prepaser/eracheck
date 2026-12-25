@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -20,13 +19,8 @@ func TestNestedParseFailuresUseTheirOwnPositions(t *testing.T) {
 			{`1/0+(1+"x"?0#ABS("y"))`, "invalid operator", []string{"ABS", "ERA146"}},
 		} {
 			t.Run(engine+"/"+tc.expression, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\n#DIM USER_A,3\nPRINTV " + tc.expression + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				found := false
 				for _, d := range result.Diagnostics {
 					found = found || strings.Contains(d.Message, tc.want)
@@ -54,13 +48,8 @@ func TestRawFormattedOperatorParsePrecedesReduction(t *testing.T) {
 			`USER_S = {1+"a"}`,
 		} {
 			t.Run(engine+"/"+statement, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\n#DIMS USER_S\n" + statement + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				found := false
 				for _, d := range result.Diagnostics {
 					if d.Line == 3 && d.Code == "ERA159" && strings.Contains(d.Message, "invalid operator") {

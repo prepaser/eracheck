@@ -3,7 +3,6 @@ package integration
 import (
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 
-	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -54,12 +53,7 @@ func TestEmptyCaseComparisonReportsItsCause(t *testing.T) {
 
 func analyzeCaseOverlap(t *testing.T, body string) flowreport.Result {
 	t.Helper()
-	dir := t.TempDir()
 	source := "@MAIN\nSELECTCASE VALUE\n" + body + "\nENDSELECT\n"
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	return result
 }

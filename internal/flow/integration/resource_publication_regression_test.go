@@ -1,14 +1,12 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
 )
 
 func TestDataTableFromXMLPublishesPresentState(t *testing.T) {
-	dir := t.TempDir()
 	source := `@MAIN
 #DIM OUT
 #DIM DIVISOR
@@ -17,11 +15,7 @@ DT_FROMXML "t", "<xs:schema id='NewDataSet' xmlns='' xmlns:xs='http://www.w3.org
 OUT = DT_CELL_GET("t", 0, "id", ABS(1 / DIVISOR))
 RETURN
 `
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 	if !hasDiagnostic(result, "ERA146", 6) {
 		t.Fatalf("missing DT_FROMXML late-argument diagnostic: %+v", result.Diagnostics)
 	}

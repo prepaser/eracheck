@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -40,13 +39,8 @@ func TestFormattedRuntimeFailureOrder(t *testing.T) {
 		{"printv selected logical", "PRINTV (USER_Z||GETBIT(USER_N,64))+1/USER_Z", []string{"ERA178"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_Z\nUSER_N=1\nUSER_Z=0\nSKIPDISP 0\n" + test.command + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 			var codes []string
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Line == 7 && (diagnostic.Code == "ERA146" || diagnostic.Code == "ERA178") {

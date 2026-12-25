@@ -150,13 +150,8 @@ func TestInputConstructorCanBeCachedAcrossLoopVisits(t *testing.T) {
 func TestInputConstructionFaultPrecedesSkipGuard(t *testing.T) {
 	for _, input := range []string{"INPUTS {1/0},0", "INPUTS before {1/0} after,0", "TINPUT 1/0,0"} {
 		t.Run(input, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\nSKIPDISP 1\n" + input + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: testEngineEM, Proofs: true})
 			if !hasDiagnostic(result, "ERA146", 3) || hasDiagnostic(result, "ERA215", 3) {
 				t.Fatalf("input construction must fail before the skip guard: %+v", result.Diagnostics)
 			}

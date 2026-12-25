@@ -130,13 +130,8 @@ func TestFormattedCallBindsNumericActuals(t *testing.T) {
 			{"skip", "PRINTFORM {USER_F(0)}", true, false},
 		} {
 			t.Run(engine+"/"+test.name, func(t *testing.T) {
-				root := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_N\nSKIPDISP %d\n%s\nSKIPDISP 0\nUSER_N=0\nPRINTV 1/USER_N\nRETURN\n@USER_F(USER_A)\n#FUNCTION\n#DIM USER_A\nRETURNF 1/USER_A\n", boolInt(test.skip), test.operation)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
 				if hasDiagnostic(result, "ERA146", 4) != test.fail || hasDiagnostic(result, "ERA146", 7) == test.fail {
 					t.Fatalf("diagnostics = %+v", result.Diagnostics)
 				}
@@ -179,13 +174,8 @@ func TestDynamicFormContextualActuals(t *testing.T) {
 		for _, operation := range []string{"CALLFORM", "TRYCALLFORM"} {
 			for _, value := range []int{0, 1} {
 				t.Run(fmt.Sprintf("%s/%s/%d", engine, operation, value), func(t *testing.T) {
-					root := t.TempDir()
 					source := fmt.Sprintf("@MAIN\n#DIMS USER_TARGET\n#DIM USER_Z\nSKIPDISP 0\nUSER_TARGET '= \"USER_F\"\n%s %%USER_TARGET%%,%d\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F(USER_A)\n#DIM USER_A\n#DIM USER_R\nUSER_R=1/USER_A\nRETURN\n", operation, value)
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
 					if hasDiagnostic(result, "ERA146", 6) != (value == 0) || hasDiagnostic(result, "ERA146", 8) != (value == 1) {
 						t.Fatalf("diagnostics = %+v", result.Diagnostics)
 					}

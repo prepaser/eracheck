@@ -3,7 +3,6 @@ package integration
 import (
 	model "github.com/prepaser/eracheck/internal/model"
 
-	"path/filepath"
 	"testing"
 )
 
@@ -19,12 +18,7 @@ func TestOperandSyntax(t *testing.T) {
 		{"raw conditional marker", "@MAIN\nPRINTL \\@literal\n", "ERA159", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(test.source), 0o644)
-			result, err := AnalyzeWithOptions(dir, model.Config{World: "closed"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(test.source), 0o644, model.Config{World: "closed"})
 			found := false
 			for _, diagnostic := range result.Diagnostics {
 				found = found || diagnostic.Code == test.code

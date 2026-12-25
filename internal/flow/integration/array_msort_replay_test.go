@@ -2,7 +2,6 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -33,13 +32,8 @@ func TestArrayMSortSequentialDivision(t *testing.T) {
 		{"constant", "#DIM CONST USER_X = 0", "#DIMS USER_NAMES,1", `ARRAYMSORTEX(TOSTR(1/(USER_X-1)),USER_NAMES,++USER_X,1)`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := fmt.Sprintf("@MAIN\n%s\n%s\nUSER_X=0\nPRINTV %s\nRETURN\n", tc.decl, tc.list, tc.expr)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: "emuera-em"})
 			found := false
 			for _, d := range result.Diagnostics {
 				found = found || d.Code == "ERA146"

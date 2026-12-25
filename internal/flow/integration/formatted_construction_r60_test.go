@@ -2,7 +2,6 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -16,13 +15,8 @@ func TestFormattedConcatenationConstructionBeforeRuntime(t *testing.T) {
 				for _, z := range []int{0, 1} {
 					for _, divisor := range []int{0, 1} {
 						t.Run(fmt.Sprintf("%s/%s/q%d/z%d/d%d", engine, level, q, z, divisor), func(t *testing.T) {
-							root := t.TempDir()
 							source := fmt.Sprintf("@MAIN\n#DIM USER_Z\n#DIM USER_Q\nUSER_Z=%d\nUSER_Q=%d\nSKIPDISP 0\nPRINTS @\"{1/USER_Z}\"+(USER_Q?@\"safe\"#@\"{1/%d}\")\nRETURN\n", z, q, divisor)
-							mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-							result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: level})
-							if err != nil {
-								t.Fatal(err)
-							}
+							result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: level})
 							var actual []string
 							for _, diagnostic := range result.Diagnostics {
 								if diagnostic.Line == 7 && diagnostic.Code == "ERA146" {
@@ -52,13 +46,8 @@ func TestFormattedConcatenationLiteralConstruction(t *testing.T) {
 		`PRINTV STRLENS(@"{1/USER_Z}"),STRLENS(@"{1/0}")`,
 	} {
 		t.Run(statement, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_Z\nUSER_Z=0\nSKIPDISP 0\n" + statement + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 			var actual []string
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Line == 5 && diagnostic.Code == "ERA146" {

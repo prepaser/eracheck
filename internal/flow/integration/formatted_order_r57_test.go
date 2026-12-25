@@ -89,13 +89,8 @@ func TestOutputAfterCompletingOperand(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 				t.Run(engine, func(t *testing.T) {
-					root := t.TempDir()
 					source := "@MAIN\n#DIM USER_N\n#DIM USER_Z\n#DIMS USER_S,2\nUSER_N=1\nUSER_Z=0\nUSER_S:0 '= \"ok\"\nPRINTV " + test.prefix + ",1/USER_Z\nRETURN\n"
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 					if got := hasDiagnostic(result, "ERA146", 8); got != test.want {
 						t.Fatalf("ERA146 = %v, want %v: %+v", got, test.want, result.Diagnostics)
 					}
@@ -116,13 +111,8 @@ func TestCommonOutputFirstFailure(t *testing.T) {
 		{"later construction builtin", "GETBIT(USER_N,64),SQRT(-1)", nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_Z\nUSER_N=1\nUSER_Z=0\nSKIPDISP 0\nPRINTV " + test.expression + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "common", World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "common", World: "closed", AnalysisLevel: "full"})
 			var actual []string
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Line == 7 {

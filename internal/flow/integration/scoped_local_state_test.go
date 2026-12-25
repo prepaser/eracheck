@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -18,12 +17,7 @@ IF LOCAL == 0
 PRINTL dead
 ENDIF
 `
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, Options{})
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" && (diagnostic.Line == 4 || diagnostic.Line == 9) {
 			t.Fatalf("qualified local alias retained a stale fact: %+v", result.Diagnostics)
@@ -49,12 +43,7 @@ func TestQualifiedLocalFactsAreInvalidatedByCallee(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			source := "@MAIN\n" + test.local + "@A " + test.assign + " " + test.initial + "\n" + test.call + "\nIF " + test.check + "\nPRINTL dead\nENDIF\nRETURN\n" + test.header + "\n" + test.callee + "\nRETURN\n"
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, Options{})
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA200" && diagnostic.Line == 4 {
 					t.Fatalf("callee-local write retained stale qualified fact: %+v", result.Diagnostics)
@@ -76,12 +65,7 @@ RETURN
 LOCAL@MAIN = 1
 RETURN
 `
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, Options{})
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 4 {
 			t.Fatalf("qualified helper write retained caller fact: %+v", result.Diagnostics)
@@ -99,13 +83,8 @@ func TestQualifiedLocalSurvivesReadOnlyCallee(t *testing.T) {
 		{"unrelated local", "LOCAL@A = 7", "LOCAL@A != 7", `LOCALS '= "x"` + "\nRETURN"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n" + test.set + "\nCALL A\nIF " + test.condition + "\nPRINTL impossible\nENDIF\nRETURN\n@A\n" + test.body + "\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, Options{})
 			if !hasDiagnostic(result, "ERA200", 4) && !hasDiagnostic(result, "ERA200", 5) {
 				t.Fatalf("unmodified qualified local was discarded: %+v", result.Diagnostics)
 			}
@@ -125,12 +104,7 @@ RETURN
 RETURN
 LOCAL@A = 1
 `
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, Options{})
 	if !hasDiagnostic(result, "ERA200", 4) && !hasDiagnostic(result, "ERA200", 5) {
 		t.Fatalf("unreachable scoped-local write discarded a preserved fact: %+v", result.Diagnostics)
 	}
@@ -148,12 +122,7 @@ RETURN
 RETURN
 TRYCALLLIST
 `
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, Options{})
 	if !hasDiagnostic(result, "ERA200", 4) && !hasDiagnostic(result, "ERA200", 5) {
 		t.Fatalf("unreachable unsupported operation discarded a preserved fact: %+v", result.Diagnostics)
 	}

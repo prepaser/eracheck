@@ -96,13 +96,8 @@ func TestMutatingActualPreservesUnrelatedGlobal(t *testing.T) {
 }
 
 func TestSkippedFormattedCallPreservesPrivateFact(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM USER_T\n#DIM USER_Z\n#DIMS USER_S\nUSER_T=0\nUSER_Z=0\nUSER_S=\\@USER_T?{USER_F()}#none\\@\nPRINTV 1/USER_Z\nRETURN\n@USER_F()\n#FUNCTION\nUSER_Z=1\nRETURNF 0\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 	if !hasDiagnostic(result, "ERA146", 8) {
 		t.Fatalf("missing private zero divisor: %+v", result.Diagnostics)
 	}

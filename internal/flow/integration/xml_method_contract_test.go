@@ -96,13 +96,8 @@ func TestXMLLiteralRuntimeControlsRemainClean(t *testing.T) {
 	}
 	for _, call := range tests {
 		t.Run(call, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n" + call + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if hasDiagnostic(result, "ERA178", 3) {
 				t.Fatalf("control produced ERA178: %+v", result.Diagnostics)
 			}
@@ -117,13 +112,8 @@ func TestXMLKnownMalformedInputsDoNotDuplicateXPathDiagnostics(t *testing.T) {
 	}
 	for _, call := range tests {
 		t.Run(call, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n" + call + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			for _, diagnostic := range result.Diagnostics {
 				if strings.Contains(diagnostic.Message, "invalid XPath") {
 					t.Fatalf("unreachable XPath diagnostic: %+v", result.Diagnostics)

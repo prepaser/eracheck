@@ -208,20 +208,13 @@ func TestSummaryDataflowCallAndReturnBoundaries(t *testing.T) {
 				}
 				return
 			}
-			assertUnifiedSummaryDataflowParity(t, function, states)
+			program := compileSummaryProgram(function, states, newSummaryExpressionCache())
+			got := summaryDataflow(function, program, states, make([]bool, len(function.CFG.Nodes)), Compile(function.CFG))
+			want := summaryDataflowResult{effects: summaryEffectEngine, reachable: []bool{true, false, false, false}}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("unexpected state after non-returning call: %#v", got)
+			}
 		})
-	}
-}
-
-func assertUnifiedSummaryDataflowParity(t *testing.T, function SummaryFunction, states map[string]summaryState) {
-	t.Helper()
-	expressions := newSummaryExpressionCache()
-	program := compileSummaryProgram(function, states, expressions)
-	compiled := Compile(function.CFG)
-	got := summaryDataflow(function, program, states, make([]bool, len(function.CFG.Nodes)), compiled)
-	want := referenceSummaryDataflow(function, program, states, make([]bool, len(function.CFG.Nodes)), compiled, expressions)
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("unified flow differs from reference\n got: %#v\nwant: %#v", got, want)
 	}
 }
 

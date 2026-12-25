@@ -213,7 +213,6 @@ RETURNF "/r"
 }
 
 func TestNestedResourceMethodsPreserveResult(t *testing.T) {
-	root := t.TempDir()
 	source := `@MAIN
 #DIM USER_N
 MAP_CREATE "m"
@@ -224,11 +223,7 @@ PRINTL preserved
 ENDIF
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 	assertNoUnexpectedErrors(t, result)
 	if !slices.ContainsFunc(result.Diagnostics, func(diagnostic Diagnostic) bool {
 		return diagnostic.Code == "ERA200" && diagnostic.Line == 6 && strings.HasPrefix(diagnostic.Message, "condition is provably true")

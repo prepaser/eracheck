@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -33,14 +32,9 @@ func TestReadOnlyRefExpressionPreservesReachingFacts(t *testing.T) {
 		{"uncertain destination", "TABLE:0=7", "LOCAL=F(TABLE,0)", "RETURNF USER_A:ARG", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			prefix := "@MAIN(ARG)\n#DIM TABLE,2\n#DIM OTHER,2\n#DIM VALUE\n" + test.setup + "\n" + test.statement + "\n"
 			source := prefix + "IF TABLE:0 != 7\nPRINTL body\nENDIF\n@F(USER_A,ARG)\n#FUNCTION\n#DIM REF USER_A,0\n" + test.body + "\n@UNKNOWN(USER_REF)\n#FUNCTION\n#DIM REF USER_REF,0\nUSER_REF:0=RAND:2\nRETURNF 0\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Proofs: true})
 			assertNoUnexpectedErrors(t, result)
 			line := strings.Count(prefix, "\n") + 1
 			got := false
@@ -58,14 +52,9 @@ func TestReadOnlyRefExpressionPreservesReachingFacts(t *testing.T) {
 
 func TestBranchRefPreservationRankTwo(t *testing.T) {
 	for _, statement := range []string{"VALUE=F(TABLE,0)", "VALUE=F(TABLE,0)+F(TABLE,1)"} {
-		root := t.TempDir()
 		prefix := "@MAIN\n#DIM TABLE,2,2\n#DIM VALUE\nTABLE:1:0=7\n" + statement + "\n"
 		source := prefix + "IF TABLE:1:0!=7\nPRINTL body\nENDIF\n@F(USER_A,ARG)\n#FUNCTION\n#DIM REF USER_A,0,0\nIF ARG==0\nRETURNF USER_A:0:0\nELSE\nRETURNF USER_A:1:1\nENDIF\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, source, model.Config{Proofs: true})
 		assertNoUnexpectedErrors(t, result)
 		if !hasDiagnostic(result, "ERA200", strings.Count(prefix, "\n")+1) {
 			t.Fatalf("rank-two fact not preserved across %s: %#v", statement, result.Diagnostics)

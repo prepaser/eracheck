@@ -2,7 +2,6 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -23,13 +22,8 @@ func TestDivisionMutationDoesNotCertifySnapshotCondition(t *testing.T) {
 	} {
 		for _, engine := range []string{"common", testEngineEM, testEngine1824} {
 			t.Run(engine+"/"+test.condition, func(t *testing.T) {
-				root := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_X\nUSER_X = %d\nIF %s\nPRINTL branch\nENDIF\nRETURN\n", test.initial, test.condition)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine})
 				found := false
 				for _, diagnostic := range result.Diagnostics {
 					if diagnostic.Code != "ERA200" {

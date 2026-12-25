@@ -2,7 +2,6 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -27,12 +26,7 @@ func TestConditionalCountLineage(t *testing.T) {
 			source.WriteString(test.tail)
 			line := strings.Count(source.String(), "\n") + 1
 			source.WriteString("IF VALUE >= 6 && FLAG:9\nPRINTL branch\nENDIF\n")
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source.String()), 0o644)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source.String()), 0o644, Options{})
 			if got := era200Lines(result)[line]; got != test.want {
 				t.Fatalf("got %v, want %v: %+v", got, test.want, result.Diagnostics)
 			}

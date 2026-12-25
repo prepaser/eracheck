@@ -25,12 +25,7 @@ func TestReadonlyBuiltinsRejectDirectMutation(t *testing.T) {
 	for _, name := range names {
 		fmt.Fprintf(&source, "%s = 0\n", name)
 	}
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source.String()), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source.String()), 0o644, Options{})
 	seen := map[string]bool{}
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA216" {
@@ -76,13 +71,8 @@ ENDIF
 }
 
 func TestAbstractFlowTracksIncrement(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM USER_X\nUSER_X = 0\nUSER_X ++\nIF USER_X\nPRINTL reachable\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := AnalyzeWithOptions(d, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, model.Config{})
 	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Code != "ERA200" || r.Diagnostics[0].Line != 5 {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -197,7 +187,6 @@ USER_S '= GETCONFIGS("Font name")
 }
 
 func TestRejectedAssignmentsDoNotFeedAbstractFlow(t *testing.T) {
-	d := t.TempDir()
 	s := `@MAIN
 #DIM CONST LOCKED = 0
 LOCKED = 1
@@ -209,11 +198,7 @@ IF CHARANUM < 0
 PRINTL invalid continuation
 ENDIF
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA200" && (diagnostic.Line == 4 || diagnostic.Line == 8) {
 			t.Fatalf("rejected assignment contaminated flow: %+v", r.Diagnostics)
@@ -222,7 +207,6 @@ ENDIF
 }
 
 func TestRejectedNamedMutationDoesNotProduceExactSuccess(t *testing.T) {
-	d := t.TempDir()
 	s := `@MAIN
 #DIM CONST LOCKED = 0
 IF SETVAR("LOCKED", 1)
@@ -232,11 +216,7 @@ IF SETVAR(DYNAMIC_NAME, 1)
 PRINTL uncertain continuation
 ENDIF
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA200" && (diagnostic.Line == 3 || diagnostic.Line == 6) {
 			t.Fatalf("uncertified SETVAR produced exact success: %+v", r.Diagnostics)
@@ -1437,13 +1417,8 @@ func TestCaseComparisonRangesDriveOverlap(t *testing.T) {
 }
 
 func TestCaseComparisonThresholdPartitionsAreNotOverlapWarnings(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nSELECTCASE VALUE\nCASE IS > 170\nCASE IS > 84\nCASE IS < 2\nCASE IS < 5\nENDSELECT\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA133" {
 			t.Fatalf("%+v", r.Diagnostics)
@@ -1452,13 +1427,8 @@ func TestCaseComparisonThresholdPartitionsAreNotOverlapWarnings(t *testing.T) {
 }
 
 func TestCaseComparisonReportsOnlyFullyShadowedThresholds(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nSELECTCASE VALUE\nCASE IS < 20\nPRINTL first\nCASE IS < 35\nPRINTL second\nCASE IS < 15\nPRINTL third\nENDSELECT\nSELECTCASE VALUE\nCASE IS > 2\nPRINTL fourth\nCASE IS > 7\nENDSELECT\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	lines := diagnosticLines(r.Diagnostics, "ERA133")
 	if want := []int{7, 13}; !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
@@ -1479,13 +1449,8 @@ func TestCaseComparisonFullShadowUsesPriorIntervalUnion(t *testing.T) {
 }
 
 func TestCaseComparisonDoesNotShadowDynamicSibling(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nSELECTCASE VALUE\nCASE IS != 0\nCASE IS >= 1, DYNAMIC\nENDSELECT\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA133" {
 			t.Fatalf("%+v", r.Diagnostics)

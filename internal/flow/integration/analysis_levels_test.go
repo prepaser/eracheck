@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -25,13 +24,8 @@ func TestSourceResultUsesStableEmptyOutputAndUniqueFunctionCount(t *testing.T) {
 }
 
 func TestMediumAnalysisInvalidatesUnknownCallEffects(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM USER_X\nUSER_X = 0\nCALL UNKNOWN,USER_X\nPRINTV 1 / USER_X\nRETURN\n@UNKNOWN(USER_REF)\n#DIM REF USER_REF,0\nUSER_REF = 1\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-	result, err := AnalyzeWithOptions(root, model.Config{AnalysisLevel: "medium"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, model.Config{AnalysisLevel: "medium"})
 	assertNoUnexpectedErrors(t, result)
 	if hasDiagnostic(result, "ERA146", 5) {
 		t.Fatalf("unknown call preserved an uncertified value: %#v", result.Diagnostics)

@@ -3,7 +3,6 @@ package integration
 import (
 	model "github.com/prepaser/eracheck/internal/model"
 
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,12 +59,7 @@ func TestConcreteCFGOracleRejectsReachableERA200(t *testing.T) {
 func verifyConcreteCFGProgram(t *testing.T, program concreteCFGProgram) {
 	t.Helper()
 	source, printLines := program.Source()
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), source, 0o600)
-	result, err := AnalyzeWithOptions(dir, program.options)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, source, 0o600, program.options)
 	reachable := program.ReachablePrints()
 	if got := program.ReachablePrintNames(reachable); !slices.Equal(got, program.wantReachable) {
 		t.Fatalf("concrete reachability = %v, want %v", got, program.wantReachable)

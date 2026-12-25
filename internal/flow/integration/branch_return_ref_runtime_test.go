@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -21,12 +20,7 @@ IF F(TABLE,0) != 7
 PRINTL impossible
 ENDIF
 `
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, Options{})
 	assertNoUnexpectedErrors(t, result)
 	if !hasDiagnostic(result, "ERA200", 12) {
 		t.Fatalf("selected REF element was not folded: %#v", result.Diagnostics)
@@ -49,12 +43,7 @@ IF F(TABLE,0) != 7
 PRINTL maybe
 ENDIF
 `
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, Options{})
 	assertNoUnexpectedErrors(t, result)
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" {

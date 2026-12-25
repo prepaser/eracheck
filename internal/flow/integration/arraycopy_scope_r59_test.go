@@ -58,13 +58,8 @@ func TestArrayCopyComputedNamesWithConfiguredSize(t *testing.T) {
 func TestArrayCopyComputedNamesUseEventOccurrence(t *testing.T) {
 	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 		t.Run(engine, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@EVENTCOMEND\n#DIM USER_A,2,3\n#DIMS USER_NAME\nUSER_NAME '= \"USER_A\"\nARRAYCOPY USER_NAME,\"FLAG\"\nRETURN\n@EVENTCOMEND\n#DIM USER_A,3\n#DIMS USER_NAME\nUSER_NAME '= \"USER_A\"\nARRAYCOPY USER_NAME,\"FLAG\"\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA156" && diagnostic.Line == 11 {
 					t.Fatalf("diagnostic from another event occurrence: %+v", result.Diagnostics)

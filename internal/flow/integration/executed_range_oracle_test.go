@@ -2,7 +2,6 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -115,12 +114,7 @@ func TestExecutedRangeRejectsUncertifiedLabelEntry(t *testing.T) {
 
 func assertExecutedRangeOracle(t *testing.T, source string, want map[int]bool) {
 	t.Helper()
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result, "ERA138", "ERA146", "ERA164")
 	got := map[int]bool{}
 	for _, diagnostic := range result.Diagnostics {

@@ -50,12 +50,7 @@ func TestNestedAggregateProofBindingIsOrderIndependent(t *testing.T) {
 func TestLocalSizeAggregateKeepsDeclarationAuthority(t *testing.T) {
 	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 		t.Run(engine, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#LOCALSIZE 3\nLOCAL:0 = 0\nLOCAL:1 = 0\nPRINTV 1 / SUMARRAY(LOCAL,0,2)\n"), 0o644)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte("@MAIN\n#LOCALSIZE 3\nLOCAL:0 = 0\nLOCAL:1 = 0\nPRINTV 1 / SUMARRAY(LOCAL,0,2)\n"), 0o644, model.Config{Engine: engine, AnalysisLevel: "full"})
 			if !hasDiagnostic(result, "ERA146", 5) {
 				t.Fatalf("missing division diagnostic for LOCAL array: %+v", result.Diagnostics)
 			}
@@ -65,12 +60,7 @@ func TestLocalSizeAggregateKeepsDeclarationAuthority(t *testing.T) {
 
 func TestAggregatePrecisionThroughAnalyze(t *testing.T) {
 	source := "@MAIN\n#DIM USER_A,3\n#DIM VALUE\nUSER_A:0 = 1\nUSER_A:1 = 2\nUSER_A:2 = 3\nVALUE = USER_A:SUMARRAY(USER_A, 0, 3)\n"
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA138" && diagnostic.Line == 7 {

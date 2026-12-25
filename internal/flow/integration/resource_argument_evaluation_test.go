@@ -49,13 +49,8 @@ func TestResourceArgumentEvaluation(t *testing.T) {
 
 func TestXMLSetValidPathEvaluatesValue(t *testing.T) {
 	for _, path := range []string{`/r`, `/r/child`, `/missing`} {
-		root := t.TempDir()
 		source := "@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\nXML_DOCUMENT 1, \"<r/>\"\nUSER_N = XML_SET(1, \"" + path + "\", TOSTR(1 / USER_ZERO))\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
 		if hasAnyDiagnostic(result, "ERA178") || !hasDiagnostic(result, "ERA146", 6) {
 			t.Fatalf("valid path %q did not evaluate the value: %+v", path, result.Diagnostics)
 		}
@@ -127,13 +122,8 @@ func TestXMLByNameEagerArgumentSurvivesNamedLifecycle(t *testing.T) {
 			`USER_N = XML_DOCUMENT("named", "<root/>")`,
 			`USER_N = XML_RELEASE("named")`,
 		} {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_ZERO\n" + lifecycle + "\nUSER_ZERO = 0\n" + method + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "medium", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "medium", Proofs: true})
 			assertNoUnexpectedErrors(t, result, "ERA146")
 			if !hasDiagnostic(result, "ERA146", 6) {
 				t.Fatalf("%s with lifecycle %q: missing ERA146: %+v", method, lifecycle, result.Diagnostics)
@@ -236,13 +226,8 @@ func TestGraphicsLateArgumentsUseAuthenticatedState(t *testing.T) {
 		`GFILLRECTANGLE(0, 0, 0, ABS(1 / USER_ZERO), 1)`,
 		`GCLEAR(0, ABS(1 / USER_ZERO))`,
 	} {
-		root := t.TempDir()
 		source := "@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\nGCREATE 0, 1, 1\nUSER_N = " + expression + "\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "medium", Proofs: true})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "medium", Proofs: true})
 		if !hasDiagnostic(result, "ERA146", 6) {
 			t.Fatalf("%s: missing ERA146: %+v", expression, result.Diagnostics)
 		}
@@ -250,13 +235,8 @@ func TestGraphicsLateArgumentsUseAuthenticatedState(t *testing.T) {
 }
 
 func TestGraphicsStateSurvivesReadonlyNumericCall(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM USER_N\n#DIM USER_COLOR\n#DIM USER_ZERO\nUSER_ZERO = 0\nGCREATE 0, 1, 1\nUSER_COLOR = RAND(3) + 1\nUSER_N = GFILLRECTANGLE(0, 0, 0, USER_COLOR, ABS(1 / USER_ZERO))\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "medium", Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "medium", Proofs: true})
 	if !hasDiagnostic(result, "ERA146", 8) {
 		t.Fatalf("missing ERA146 after readonly numeric call: %+v", result.Diagnostics)
 	}

@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -22,12 +21,7 @@ func TestRuntimeFactLineageRefinesSourceGuardedScalarEdges(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(test.source), 0o644)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(test.source), 0o644, Options{})
 			if !era200Lines(result)[test.line] {
 				t.Fatalf("missing refined condition diagnostic at %d: %#v", test.line, result.Diagnostics)
 			}
@@ -46,12 +40,7 @@ func TestLineageRefinementRetainsUnauthenticatedBoundaries(t *testing.T) {
 		{"character branches", "@MAIN(ARG)\nADDVOIDCHARA\nTARGET = 0\nIF ARG\nCFLAG:TARGET:816 = 1\nELSE\nCFLAG:TARGET:816 = 2\nENDIF\nIF CFLAG:TARGET:816 == 1\nPRINTL first\nELSEIF CFLAG:TARGET:816 == 2\nPRINTL second\nENDIF\n", 11},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(test.source), 0o644)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(test.source), 0o644, Options{})
 			if era200Lines(result)[test.line] {
 				t.Fatalf("uncertified boundary reported: %+v", result.Diagnostics)
 			}

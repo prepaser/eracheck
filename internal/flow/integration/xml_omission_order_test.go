@@ -35,13 +35,8 @@ func TestXMLLiteralProofAndOmissionOrder(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_X\nUSER_X = 0\nUSER_N = " + test.call + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", Proofs: true})
 			for _, code := range test.want {
 				if !hasDiagnostic(result, code, 5) {
 					t.Errorf("missing %s: %+v", code, result.Diagnostics)
@@ -135,15 +130,10 @@ func TestXMLGetEmptySelectionWithKnownStringOperands(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n" + test.declarations
 			line := strings.Count(source, "\n") + 1
 			source += "USER_N = XML_GET(" + test.document + ", " + test.path + ", , 1)\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", Proofs: true})
 			if !hasDiagnostic(result, "ERA178", line) {
 				t.Fatalf("missing omitted-output diagnostic: %+v", result.Diagnostics)
 			}
@@ -168,13 +158,8 @@ func TestXMLGetOmittedOutputWithGlobalConstantStyle(t *testing.T) {
 func TestXMLGetRetainedNilStylePrecedesSelector(t *testing.T) {
 	for _, selector := range []string{"0", "1", "USER_S"} {
 		t.Run(selector, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n#DIMS USER_S,2\nUSER_N = XML_GET(\"<r/>\", \"/r\", " + selector + ",,)\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em"})
 			var messages []string
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA178" && diagnostic.Line == 4 {

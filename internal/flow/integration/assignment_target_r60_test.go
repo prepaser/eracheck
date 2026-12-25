@@ -22,13 +22,8 @@ func TestAssignmentTargetRuntimeFailure(t *testing.T) {
 	} {
 		for _, engine := range []string{"emuera-em", "emuera-1824", "common"} {
 			t.Run(tc.name+"/"+engine, func(t *testing.T) {
-				root := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_A,8\n#DIM USER_Z\n#DIM USER_N\nUSER_Z=%d\nUSER_N=0\n%s\nPRINTV 1/USER_N\nRETURN\n", tc.divisor, tc.assignment)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				if hasDiagnostic(result, "ERA146", 7) != tc.wantTarget || hasDiagnostic(result, "ERA146", 8) != tc.wantFollowing {
 					t.Fatalf("incorrect failure order: %+v", result.Diagnostics)
 				}
@@ -74,13 +69,8 @@ func TestAssignmentTargetRuntimeBounds(t *testing.T) {
 	} {
 		for _, engine := range []string{"emuera-em", "emuera-1824", "common"} {
 			t.Run(tc.name+"/"+engine, func(t *testing.T) {
-				root := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_A,8\n#DIM USER_I\n#DIM USER_Z\nUSER_I=%d\nUSER_Z=0\nUSER_A:USER_I=0\nPRINTV 1/USER_Z\nRETURN\n", tc.index)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				if hasDiagnostic(result, "ERA138", 7) != tc.wantBounds || hasDiagnostic(result, "ERA146", 8) != tc.wantFollowing {
 					t.Fatalf("incorrect failure order: %+v", result.Diagnostics)
 				}
@@ -100,13 +90,8 @@ func TestAssignmentTargetConstructionBoundsPrecedeRHS(t *testing.T) {
 	} {
 		for _, engine := range []string{"emuera-em", "emuera-1824", "common"} {
 			t.Run(tc.name+"/"+engine, func(t *testing.T) {
-				root := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_A,8\n#DIM USER_Z\nUSER_Z=0\nUSER_A:%s=1/USER_Z\nRETURN\n", tc.index)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				if hasDiagnostic(result, "ERA138", 5) != tc.wantBounds || hasDiagnostic(result, "ERA146", 5) != tc.wantDivision {
 					t.Fatalf("incorrect construction order: %+v", result.Diagnostics)
 				}
@@ -128,13 +113,8 @@ func TestAssignmentTargetConstantFailurePrecedesRHS(t *testing.T) {
 	} {
 		for _, engine := range []string{"emuera-em", "emuera-1824", "common"} {
 			t.Run(tc.name+"/"+engine, func(t *testing.T) {
-				root := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_A,8\nUSER_A:%s=%s\nRETURN\n", tc.index, tc.rhs)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				if hasDiagnostic(result, "ERA138", 3) != tc.wantBounds || hasDiagnostic(result, "ERA146", 3) != tc.wantDivision {
 					t.Fatalf("incorrect construction order: %+v", result.Diagnostics)
 				}
@@ -146,13 +126,8 @@ func TestAssignmentTargetConstantFailurePrecedesRHS(t *testing.T) {
 func TestAssignmentTargetRuntimeBoundsFollowRHSConstruction(t *testing.T) {
 	for _, engine := range []string{"emuera-em", "emuera-1824", "common"} {
 		t.Run(engine, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_A,8\n#DIM USER_I\nUSER_I=8\nUSER_A:USER_I=1/0\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 			if hasDiagnostic(result, "ERA138", 5) || !hasDiagnostic(result, "ERA146", 5) {
 				t.Fatalf("incorrect construction order: %+v", result.Diagnostics)
 			}

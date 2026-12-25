@@ -3,7 +3,6 @@ package integration
 import (
 	model "github.com/prepaser/eracheck/internal/model"
 
-	"path/filepath"
 	"testing"
 )
 
@@ -16,12 +15,7 @@ func TestCommonEventClassificationRequiresSharedSpelling(t *testing.T) {
 		{name: "uppercase is shared", function: "EVENTFIRST", wantEventError: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@"+test.function+"\n#PRI\nCALLEVENT EVENTSHOP\nRETURN\n@MAIN\nRETURN\n"), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "common", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, "@"+test.function+"\n#PRI\nCALLEVENT EVENTSHOP\nRETURN\n@MAIN\nRETURN\n", model.Config{Engine: "common", AnalysisLevel: "full"})
 			eventError := hasDiagnostic(result, "ERA156", 3)
 			modifierError := hasDiagnostic(result, "ERA181", 2)
 			if eventError != test.wantEventError || modifierError {

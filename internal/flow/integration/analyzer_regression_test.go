@@ -208,13 +208,8 @@ func TestExpressionCallExecutionControlsRecursion(t *testing.T) {
 		{"RETURNF RAND:2 && USER_F()", true},
 	} {
 		t.Run(tc.body, func(t *testing.T) {
-			dir := t.TempDir()
 			source := "@MAIN\nPRINTV USER_F()\nRETURN\n@USER_F()\n#FUNCTION\n" + tc.body + "\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, Options{})
 			actual := slices.ContainsFunc(result.Diagnostics, func(d Diagnostic) bool { return d.Code == "ERA205" })
 			if actual != tc.want {
 				t.Fatalf("ERA205 = %t, want %t: %+v", actual, tc.want, result.Diagnostics)

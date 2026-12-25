@@ -76,12 +76,7 @@ IF SPRITECREATED("I")
 PRINTL live
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 	if slices.ContainsFunc(result.Diagnostics, func(diagnostic Diagnostic) bool {
 		return diagnostic.Code == "ERA200" && diagnostic.Line == 6
 	}) {
@@ -103,12 +98,7 @@ ENDIF
 `
 	for _, options := range []model.Config{{}, {Engine: testEngineEM}, {Engine: testEngine1824}} {
 		t.Run(options.Engine, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(dir, options)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, options)
 			if slices.ContainsFunc(result.Diagnostics, func(diagnostic Diagnostic) bool {
 				return diagnostic.Code == "ERA200" && diagnostic.Line == 8
 			}) {

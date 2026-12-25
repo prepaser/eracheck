@@ -20,6 +20,7 @@ const (
 	Info  = analyzer.Info
 )
 
+type Options = model.Config
 type Diagnostic = analyzer.Diagnostic
 type Result = analyzer.Result
 
@@ -46,8 +47,13 @@ func mustWriteFile(t testing.TB, path string, data []byte, permission fs.FileMod
 
 func analyzeSource(t *testing.T, source string, options analyzer.Options) analyzer.Result {
 	t.Helper()
+	return analyzeMain(t, []byte(source), 0o600, options)
+}
+
+func analyzeMain(t *testing.T, data []byte, mode fs.FileMode, options analyzer.Options) analyzer.Result {
+	t.Helper()
 	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
+	mustWriteFile(t, filepath.Join(root, testMainFile), data, mode)
 	result, err := analyzer.AnalyzeWithOptions(root, options)
 	if err != nil {
 		t.Fatal(err)

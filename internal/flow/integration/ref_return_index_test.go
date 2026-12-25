@@ -84,12 +84,7 @@ func TestReadOnlyRefIndexCoordinatesAreCallSpecific(t *testing.T) {
 		}
 	}
 	source.WriteString("@F(USER_A,ARG:0,ARG:1)\n#FUNCTION\n#DIM REF USER_A,0,0\nRETURNF USER_A:ARG:(ARG:1)\n")
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source.String()), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source.String(), Options{})
 	assertNoUnexpectedErrors(t, result)
 	for _, line := range lines {
 		if !hasDiagnostic(result, "ERA200", line) {
@@ -104,13 +99,8 @@ func TestReadOnlyRefIndexCoordinatesAreCallSpecific(t *testing.T) {
 }
 
 func TestReadOnlyRefCallsUseSeparatePreservationEvidence(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM TABLE,2\nTABLE:0=7\nTABLE:1=8\nIF F(TABLE,0)!=7\nPRINTL body\nENDIF\nIF F(TABLE,1)!=8\nPRINTL body\nENDIF\n@F(USER_A,ARG)\n#FUNCTION\n#DIM REF USER_A,0\nRETURNF USER_A:ARG\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, Options{})
 	assertNoUnexpectedErrors(t, result)
 	if !hasDiagnostic(result, "ERA200", 5) || !hasDiagnostic(result, "ERA200", 8) {
 		t.Fatalf("certified REF preservation missing: %#v", result.Diagnostics)
@@ -118,14 +108,9 @@ func TestReadOnlyRefCallsUseSeparatePreservationEvidence(t *testing.T) {
 }
 
 func TestReadOnlyRefReturnRejectsCalleeMutation(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM TABLE,3\nTABLE:2 = 7\nIF F(TABLE,1) != 7\nPRINTL body\nENDIF\n" +
 		"@F(USER_A,ARG)\n#FUNCTION\n#DIM REF USER_A,0\nUSER_A:ARG = 9\nRETURNF USER_A:ARG\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Proofs: true})
 	assertNoUnexpectedErrors(t, result)
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 4 && diagnostic.Message != "condition is provably true from abstract data flow" {

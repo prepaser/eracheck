@@ -108,19 +108,9 @@ func (t *FactWideningTracker) Small(
 	node int,
 	previous, candidate *floweval.SmallStateView,
 ) *floweval.SmallStateView {
-	out := candidate.CloneAbstractState().(*floweval.SmallStateView)
-	for _, fact := range candidate.Facts() {
-		if at, ok := previous.Find(fact.ID); ok {
-			current := previous.Facts()[at].Value
-			if widened := t.Value(
-				node, candidate.Arena.Interner.Name(fact.ID), current, fact.Value,
-			); widened != fact.Value {
-				out.SetFact(
-					flowstate.NewFactKey(candidate.Arena.Interner.Name(fact.ID)),
-					widened,
-				)
-			}
-		}
-	}
-	return out
+	// Merge supplies a fresh join, so only its backing facts may be shared.
+	candidate.SmallStateStorage = previous.SmallStateStorage.Widen(candidate.SmallStateStorage, func(name string, current, next flowvalue.Value) flowvalue.Value {
+		return t.Value(node, name, current, next)
+	})
+	return candidate
 }

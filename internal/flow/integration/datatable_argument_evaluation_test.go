@@ -5,20 +5,14 @@ import (
 
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func analyzeDataTableArgumentFixture(t *testing.T, body string) flowreport.Result {
 	t.Helper()
-	root := t.TempDir()
 	source := "@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\n" + body + "\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full", Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full", Proofs: true})
 	return result
 }
 

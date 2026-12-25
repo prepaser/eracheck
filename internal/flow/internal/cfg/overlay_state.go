@@ -66,13 +66,16 @@ func pruneAbstractState(state flowstate.State, liveness *AbstractLiveness, node 
 	if liveness == nil || node >= len(liveness.live) {
 		return
 	}
+	dead := func(name string) bool {
+		index, known := liveness.factIndex(name)
+		return known && liveness.live[node][index/64]&(uint64(1)<<(index%64)) == 0
+	}
+	if small, ok := state.(*floweval.SmallStateView); ok {
+		small.DeleteMatching(dead)
+		return
+	}
 	state.RangeFacts(func(fact flowstate.FactKey, _ flowvalue.Value) bool {
-		base, ok := livenessFactBase(liveness.policy, fact.Name)
-		if !ok {
-			return true
-		}
-		index, known := liveness.index[base]
-		if known && liveness.live[node][index/64]&(uint64(1)<<(index%64)) == 0 {
+		if dead(fact.Name) {
 			state.DeleteFact(fact)
 		}
 		return true

@@ -22,13 +22,8 @@ func TestFormattedPrintOperandCompletion(t *testing.T) {
 			{"earlier mutation", `STRLENS(@"{++USER_Z}")`, nil},
 		} {
 			t.Run(engine+"/"+tc.name, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\n#DIM USER_N\n#DIM USER_B\n#DIM USER_Z\n#DIMS USER_S\nUSER_N=1\nUSER_B=64\nUSER_Z=0\nUSER_S '= \"safe\"\nSKIPDISP 0\nPRINTV " + tc.prefix + ",1/USER_Z\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				var actual []string
 				for _, diagnostic := range result.Diagnostics {
 					if diagnostic.Line == 11 {

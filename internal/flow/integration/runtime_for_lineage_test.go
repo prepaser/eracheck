@@ -23,13 +23,8 @@ func TestCertifiedRangeConditionsThroughAnalyze(t *testing.T) {
 		{"", "FOR USER_I, 0, 10\nIF ARG\nCONTINUE\nENDIF\nIF USER_I < 0\nPRINTL branch\nENDIF\nNEXT", true},
 		{"", "FOR USER_I, 0, 10\nSIF ARG\nCONTINUE\nIF USER_I < 0\nPRINTL branch\nENDIF\nNEXT", true},
 	} {
-		dir := t.TempDir()
 		text := "@MAIN(ARG)\n#DIM USER_I\n" + test.prefix + test.source + "\n"
-		mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(text), 0o644)
-		result, err := Analyze(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeMain(t, []byte(text), 0o644, Options{})
 		assertNoUnexpectedErrors(t, result)
 		for index, line := range strings.Split(text, "\n") {
 			if line == "IF USER_I < 0" && era200Lines(result)[index+1] != test.want {
@@ -40,13 +35,8 @@ func TestCertifiedRangeConditionsThroughAnalyze(t *testing.T) {
 }
 
 func TestCertifiedRangeThroughSafeStaticCall(t *testing.T) {
-	dir := t.TempDir()
 	text := "@SAFE\nRETURN\n@MAIN\n#DIM USER_I\nFOR USER_I, 0, 10\nCALL SAFE\nIF USER_I < 0\nPRINTL branch\nENDIF\nNEXT\n"
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(text), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(text), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	for index, line := range strings.Split(text, "\n") {
 		if line == "IF USER_I < 0" && !era200Lines(result)[index+1] {
@@ -172,13 +162,8 @@ NEXT
 }
 
 func TestRangeRejectsCounterRefMutation(t *testing.T) {
-	dir := t.TempDir()
 	text := "@MAIN\n#DIM DYNAMIC USER_I\nFOR USER_I, 0, 10\nCALL MUTATE, USER_I\nIF USER_I < 0\nPRINTL branch\nENDIF\nNEXT\nRETURN\n@MUTATE(USER_REF)\n#DIM REF USER_REF,0\nUSER_REF = -1\nRETURN\n"
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(text), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(text), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	for index, line := range strings.Split(text, "\n") {
 		if line != "IF USER_I < 0" {

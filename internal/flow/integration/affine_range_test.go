@@ -38,13 +38,8 @@ func TestForRangeUsesCounterGuardedExecution(t *testing.T) {
 		{"return prevents later access", "IF I < 0\nRETURN\nENDIF\nVALUES:I = 0", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM VALUES, 3\nFOR I, -1, 4\n" + test.body + "\nNEXT\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, Options{})
 			var count int
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA164" {
@@ -69,13 +64,8 @@ func TestForIndexAfterFirstIterationExit(t *testing.T) {
 		{"SIF USER_I<0\nCONTINUE\nSIF USER_I<0\nBREAK", true},
 	} {
 		t.Run(tc.control, func(t *testing.T) {
-			dir := t.TempDir()
 			source := "@MAIN\n#DIM USER_I\n#DIM USER_A,3\nFOR USER_I,-2,5\n" + tc.control + "\nUSER_A:(-1*USER_I-2)=0\nNEXT\nRETURN\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, Options{})
 			actual := slices.ContainsFunc(result.Diagnostics, func(d Diagnostic) bool { return d.Code == "ERA138" })
 			if actual != tc.want {
 				t.Fatalf("ERA138 = %t, want %t: %+v", actual, tc.want, result.Diagnostics)
@@ -85,13 +75,8 @@ func TestForIndexAfterFirstIterationExit(t *testing.T) {
 }
 
 func TestForRangeDoesNotReachLaterAffineFailureAfterEarlierFault(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM VALUES,3\nFOR I,0,3\nVALUES:(I+1)=0\nVALUES:(I-1)=0\nNEXT\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA164" && diagnostic.Line == 4 {
@@ -123,13 +108,8 @@ func TestForRangeUsesSourceBackedDeclarationDimensions(t *testing.T) {
 }
 
 func TestForRangeUsesLiteralInitializerExtent(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM VALUES = 0, 0, 0\nFOR I, 0, 5\nVALUES:I = 0\nNEXT\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Code != "ERA164" {
 		t.Fatalf("initializer declaration did not produce the certified range diagnostic: %+v", r.Diagnostics)
 	}
@@ -162,13 +142,8 @@ func TestForRangeUsesScopedGlobalDimensionEvidence(t *testing.T) {
 }
 
 func TestForRangeSkipsNonAffineOrOverflowingIndexes(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM VALUES, 3\n#DIM CONST MAX = 9223372036854775807\nFOR I, 0, 3\nVALUES:(1 - I) = 0\nVALUES:(I * 2) = 0\nVALUES:(I + MAX) = 0\nNEXT\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA164" {
 			t.Fatalf("%+v", r.Diagnostics)
@@ -181,12 +156,7 @@ func TestForRangeProofRejectsControlAndCounterMutation(t *testing.T) {
 		"@MAIN\n#DIM USER_FLAG,2\nFOR I, 0, 3\nIF USER_FLAG:0\nUSER_FLAG:I = 0\nENDIF\nNEXT\n",
 		"@MAIN\n#DIM USER_FLAG,2\nFOR I, 0, 3\nI += 1\nUSER_FLAG:I = 0\nNEXT\n",
 	} {
-		d := t.TempDir()
-		mustWriteFile(t, filepath.Join(d, testMainFile), []byte(source), 0o644)
-		r, err := Analyze(d)
-		if err != nil {
-			t.Fatal(err)
-		}
+		r := analyzeMain(t, []byte(source), 0o644, Options{})
 		assertNoUnexpectedErrors(t, r)
 		for _, diagnostic := range r.Diagnostics {
 			if diagnostic.Code == "ERA164" {
@@ -197,7 +167,6 @@ func TestForRangeProofRejectsControlAndCounterMutation(t *testing.T) {
 }
 
 func TestForRangeHonorsShortCircuitAffineGuards(t *testing.T) {
-	d := t.TempDir()
 	s := `@MAIN
 #DIM VALUES, 5
 #DIM ENTRIES, 10
@@ -216,11 +185,7 @@ IF PARTS:(PART_INDEX - 1)
 ENDIF
 NEXT
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	lines := diagnosticLines(r.Diagnostics, "ERA164")
 	if want := []int(nil); !slices.Equal(lines, want) {
 		t.Fatalf("ERA164 lines = %v, want %v: %+v", lines, want, r.Diagnostics)

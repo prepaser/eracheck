@@ -1,14 +1,12 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
 )
 
 func TestGraphicsRuntimeResourceProofTracksEarlierSiblingCalls(t *testing.T) {
-	root := t.TempDir()
 	source := `@MAIN
 GCREATE 0, 10, 10
 USER_VALUE = GDISPOSE(0) + GSETFONT(0, "Arial")
@@ -16,11 +14,7 @@ GCREATE 0, 10, 10
 USER_VALUE = GSETFONT(0, "Arial") + GDISPOSE(0)
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA178" && diagnostic.Line == 3 {
 			t.Fatalf("reported a check reached after an earlier sibling release: %+v", result.Diagnostics)
@@ -36,7 +30,6 @@ RETURN
 }
 
 func TestGraphicsRuntimeResourceProofRespectsSiblingBranchGuards(t *testing.T) {
-	root := t.TempDir()
 	source := `@MAIN
 #DIM USER_CONDITION
 GCREATE 0, 10, 10
@@ -45,11 +38,7 @@ GCREATE 0, 10, 10
 USER_VALUE = USER_CONDITION ? (GDISPOSE(0) + GSETFONT(0, "Arial")) # 0
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 	opposite, same := false, false
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code != "ERA178" {
@@ -67,18 +56,13 @@ RETURN
 }
 
 func TestGraphicsRuntimeResourceProofRejectsConditionalPrefixMutation(t *testing.T) {
-	root := t.TempDir()
 	source := `@MAIN
 #DIM USER_CONDITION
 GCREATE 0, 10, 10
 USER_VALUE = (USER_CONDITION ? GDISPOSE(0) # 0) + GSETFONT(0, "Arial")
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA178" && diagnostic.Line == 4 {
 			t.Fatalf("reported a check after a conditionally executed release: %+v", result.Diagnostics)
@@ -87,7 +71,6 @@ RETURN
 }
 
 func TestGraphicsRuntimeResourceProofUsesNativeBinaryOrder(t *testing.T) {
-	root := t.TempDir()
 	source := `@MAIN
 #DIM USER_N
 GCREATE 0, 10, 10
@@ -96,11 +79,7 @@ GCREATE 0, 10, 10
 USER_N = GDISPOSE(0) / GSETFONT(0, "Arial")
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 	before, after := false, false
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code != "ERA178" {
@@ -118,18 +97,13 @@ RETURN
 }
 
 func TestGraphicsRuntimeResourceProofChecksBeforeLaterActualMutation(t *testing.T) {
-	root := t.TempDir()
 	source := `@MAIN
 #DIM USER_VALUE
 GCREATE 0, 10, 10
 USER_VALUE = GSETFONT(0, GDISPOSE(0))
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 	if !hasDiagnostic(result, "ERA178", 4) {
 		t.Fatalf("resource check was suppressed by a later optional-argument mutation: %+v", result.Diagnostics)
 	}
@@ -148,13 +122,8 @@ func TestRuntimeChecksCarryStateAcrossExpressionOperands(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			for _, level := range []string{"medium", "heavy", "full"} {
-				root := t.TempDir()
 				source := "@MAIN\n#DIM USER_N\n#DIM USER_RESULT\nUSER_N = " + test.value + "\nUSER_RESULT = USER_N" + test.delta + " + (USER_N && XML_REPLACE(\"missing\", \"[\"))\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: level})
 				got := hasDiagnostic(result, "ERA178", 5)
 				if got != test.want {
 					t.Fatalf("%s: ERA178 = %v, want %v: %+v", level, got, test.want, result.Diagnostics)

@@ -68,13 +68,8 @@ func TestCharacterCallPreservationThroughAnalyze(t *testing.T) {
 		{"SWAPCHARA 0, 1\nRETURN", false},
 		{"CALLFORM %ARGS%\nRETURN", false},
 	} {
-		dir := t.TempDir()
 		source := "@MAIN\nCFLAG:0 = 2\nCALL HELPER\nIF CFLAG:0 != 2\nPRINTL branch\nENDIF\nRETURN\n@HELPER\n" + test.body + "\n"
-		mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-		result, err := Analyze(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeMain(t, []byte(source), 0o644, Options{})
 		if got := era200Lines(result)[4]; got != test.want {
 			t.Fatalf("%s: got %v, want %v: %+v", test.body, got, test.want, result.Diagnostics)
 		}
@@ -92,12 +87,7 @@ func TestCommentedElseKeepsFirstUseCharacterState(t *testing.T) {
 	} {
 		source := "@MAIN(ARG)\nIF CFLAG:376 == 0\nCFLAG:376 = 1\n" + test.boundary +
 			"\nIF ARG\nCFLAG:376 = 3\nELSEIF CFLAG:376 < 2 || FLAG:7 == 2\nPRINTL branch\nENDIF\nENDIF\n"
-		dir := t.TempDir()
-		mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-		result, err := Analyze(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeMain(t, []byte(source), 0o644, Options{})
 		if got := era200Lines(result)[7]; got != test.want {
 			t.Fatalf("%s: %v != %v: %+v", test.boundary, got, test.want, result.Diagnostics)
 		}

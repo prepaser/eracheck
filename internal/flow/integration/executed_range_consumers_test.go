@@ -9,13 +9,8 @@ import (
 )
 
 func TestExecutedRangeCertifiesScalarAssignmentReads(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM DYNAMIC USER_I\n#DIM VALUES, 3\n#DIM VALUE\nFOR USER_I, 0, 4\nVALUE = VALUES:USER_I\nNEXT\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	if countDiagnostics(result.Diagnostics, "ERA164") != 1 || !hasDiagnostic(result, "ERA164", 6) {
 		t.Fatalf("diagnostics = %+v", result.Diagnostics)
@@ -47,13 +42,8 @@ func TestExecutedRangeCertifiesStringAndValueOutputReads(t *testing.T) {
 func TestExecutedRangeDoesNotTreatRawPrintAsArrayRead(t *testing.T) {
 	for _, command := range []string{"PRINT", "PRINTL"} {
 		t.Run(command, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM VALUES, 3\nFOR I, 0, 4\n" + command + " VALUES:I\nNEXT\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, Options{})
 			if countDiagnostics(result.Diagnostics, "ERA164") != 0 {
 				t.Fatalf("diagnostics = %+v", result.Diagnostics)
 			}

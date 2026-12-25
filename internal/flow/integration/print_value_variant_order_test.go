@@ -2,7 +2,6 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -21,13 +20,8 @@ func TestPrintValueVariantsHonorFirstFailure(t *testing.T) {
 			{"GETBIT(USER_Z,64),USER_A:USER_N", "ERA178"},
 		} {
 			t.Run(command+"/"+tc.want, func(t *testing.T) {
-				dir := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_Z\n#DIM USER_A,3\n#DIM USER_N\nUSER_Z=0\nUSER_N=99\n%s %s\nRETURN\n", command, tc.operands)
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 				found := false
 				for _, d := range result.Diagnostics {
 					if d.Line != 7 || (d.Code != "ERA146" && d.Code != "ERA138" && d.Code != "ERA178") {

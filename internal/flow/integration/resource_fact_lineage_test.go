@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -56,12 +55,7 @@ func TestResourceFactLineageUsesExactExistenceBranch(t *testing.T) {
 
 func assertResourceFactLineage(t *testing.T, body string, line int, want bool) {
 	t.Helper()
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte("@MAIN\n"+body+"\nENDIF\n"), 0o644)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte("@MAIN\n"+body+"\nENDIF\n"), 0o644, model.Config{Engine: testEngineEM})
 	if got := era200Lines(result)[line]; got != want {
 		t.Fatalf("ERA200 at line %d = %v, want %v: %#v", line, got, want, result.Diagnostics)
 	}

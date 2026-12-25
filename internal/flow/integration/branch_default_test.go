@@ -3,7 +3,6 @@ package integration
 import (
 	model "github.com/prepaser/eracheck/internal/model"
 
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -42,12 +41,7 @@ func TestBranchRefReturnDefaultDoesNotGrantPreservation(t *testing.T) {
 
 func assertBranchDiagnostic(t *testing.T, prefix, condition string, want bool) Result {
 	t.Helper()
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(prefix+condition+"\nPRINTL body\nENDIF\n"), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, prefix+condition+"\nPRINTL body\nENDIF\n", model.Config{Proofs: true})
 	if got := hasDiagnostic(result, "ERA200", strings.Count(prefix, "\n")+1); got != want {
 		t.Fatalf("%s: condition=%v want %v: %#v", condition, got, want, result.Diagnostics)
 	}

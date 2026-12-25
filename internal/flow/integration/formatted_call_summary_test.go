@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -54,12 +53,7 @@ RETURN
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(test.source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, test.source, model.Config{Engine: testEngineEM})
 			if hasDiagnostic(result, "ERA146", test.line) {
 				t.Fatalf("formatted non-returning call left a reachable caller tail: %+v", result.Diagnostics)
 			}
@@ -88,12 +82,7 @@ CALL F
 PRINTV 1 / 0
 RETURN
 `
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 	if !hasDiagnostic(result, "ERA146", 18) {
 		t.Fatalf("multi-entry DATAFORM was treated as definitely non-returning: %+v", result.Diagnostics)
 	}

@@ -16,13 +16,8 @@ func TestXMLGetArgumentMutationsDoNotPreserveStaleValues(t *testing.T) {
 	} {
 		for _, level := range []string{"medium", "full"} {
 			t.Run(level+"/"+call, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\n#DIM USER_I\n#DIM USER_N\nUSER_I = 0\n" + call + "\nUSER_N = 1 / USER_I\nIF USER_I == 0\nPRINTL stale\nENDIF\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
 				if hasAnyDiagnostic(result, "ERA146") {
 					t.Fatalf("XML_GET argument mutation retained a stale value: %+v", result.Diagnostics)
 				}

@@ -3,7 +3,6 @@ package integration
 import (
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 
-	"path/filepath"
 	"testing"
 )
 
@@ -86,11 +85,6 @@ func TestForContinueOnlySkipsStatementsThatFollowIt(t *testing.T) {
 
 func analyzeLoopSummaryFixture(t *testing.T, source string) flowreport.Result {
 	t.Helper()
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	return result
 }

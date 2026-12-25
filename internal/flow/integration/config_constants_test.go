@@ -22,26 +22,16 @@ func TestDerivedConstInitializerRemainsWarning(t *testing.T) {
 }
 
 func TestConstGateRejectsDeadNonconstantOperand(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM CONST OFF = 0\nIF OFF && MUTATE()\nPRINTL dead\nENDIF\n@MUTATE\n#FUNCTION\nRETURNF 1\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := AnalyzeWithOptions(d, model.Config{Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, model.Config{Proofs: true})
 	if r.Warnings != 1 || r.Infos != 0 || r.Diagnostics[0].Code != "ERA200" || r.Diagnostics[0].Proof == nil {
 		t.Fatalf("diagnostics = %+v", r.Diagnostics)
 	}
 }
 
 func TestDuplicateConstCannotProduceConfigGateInfo(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM CONST OFF = 0\n#DIM CONST OFF = 0\nIF OFF\nPRINTL maybe\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA218" {
 			t.Fatalf("duplicate const produced ERA218: %+v", r.Diagnostics)

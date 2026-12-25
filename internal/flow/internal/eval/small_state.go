@@ -14,11 +14,8 @@ import (
 
 type SmallStateView struct {
 	flowstate.SmallStateStorage
-	Authority  *flowcall.Lookup    `json:"-"`
-	NamePolicy pkpolicy.NamePolicy `json:"-"`
+	Authority *flowcall.Lookup `json:"-"`
 }
-
-func (v SmallStateView) IdentifierPolicy() pkpolicy.NamePolicy { return v.NamePolicy }
 
 func (v SmallStateView) LookupSummary(name string) (pksummary.SummaryCallCapability, bool) {
 	return v.Authority.LookupSummary(name)
@@ -37,53 +34,17 @@ func (v SmallStateView) LookupExistCSV() (proofsource.ExistCSVCapability, bool) 
 }
 
 func newSmallState(initial flowvalue.Env, policies ...pkpolicy.NamePolicy) SmallStateView {
-	interner := flowstate.NewFactInterner()
-	interner.Immutable = ImmutableAbstractEnv(initial)
-	arena := &flowstate.SmallStateArena{Interner: interner}
 	var policy pkpolicy.NamePolicy
 	if len(policies) > 0 {
 		policy = policies[0]
 	}
-	view := SmallStateView{
-		SmallStateStorage: flowstate.SmallStateStorage{Arena: arena},
-		NamePolicy:        policy,
-	}
-	for name, value := range initial {
-		if !flowvalue.ImmutableAbstractName(name) {
-			view.SetFact(flowstate.NewFactKey(name), value)
-		}
-	}
-	return view
+	return SmallStateView{SmallStateStorage: flowstate.NewSmallStateStorage(initial, policy)}
 }
 
 func NewSmallStateWithAuthority(initial flowvalue.Env, authority *flowcall.Lookup, policy pkpolicy.NamePolicy) SmallStateView {
 	state := newSmallState(initial, policy)
 	state.Authority = authority
 	return state
-}
-
-func (v SmallStateView) LookupFact(key flowstate.FactKey) (flowvalue.Value, bool) {
-	name := flowvalue.StateFactName(v.NamePolicy, key.Name)
-	return v.Lookup(name)
-}
-
-func (v SmallStateView) RangeFacts(yield func(flowstate.FactKey, flowvalue.Value) bool) {
-	v.SmallStateStorage.RangeFacts(yield)
-}
-
-func (v *SmallStateView) SetFact(key flowstate.FactKey, value flowvalue.Value) {
-	name := flowvalue.StateFactName(v.NamePolicy, key.Name)
-	if name == "" && key.Name != "" {
-		return
-	}
-	if flowvalue.ImmutableAbstractName(name) {
-		return
-	}
-	v.Set(name, value)
-}
-
-func (v *SmallStateView) DeleteFact(key flowstate.FactKey) {
-	v.Delete(flowvalue.StateFactName(v.NamePolicy, key.Name))
 }
 
 func (v *SmallStateView) InvalidateFactFamily(family flowstate.FactFamily) {
@@ -96,10 +57,6 @@ func (v *SmallStateView) InvalidateFactPrefix(prefix string) {
 	v.DeleteMatching(func(name string) bool { return strings.HasPrefix(name, prefix) })
 }
 
-func (v *SmallStateView) ClearMutableFacts() {
-	v.Clear()
-}
-
 func (v *SmallStateView) CloneAbstractState() flowstate.State {
 	copy := *v
 	return &copy
@@ -107,43 +64,30 @@ func (v *SmallStateView) CloneAbstractState() flowstate.State {
 
 func (v *SmallStateView) JoinAbstractState(other flowstate.State) flowstate.State {
 	right, ok := other.(*SmallStateView)
-	if !ok || right.Arena != v.Arena {
-		panic("joining different small-state arenas")
+	if !ok {
+		panic("joining different state backends")
 	}
 	if right.NamePolicy.Revision() != v.NamePolicy.Revision() {
 		panic("joining different name policies")
 	}
-	out := &SmallStateView{
-		SmallStateStorage: v.SmallStateStorage.Join(right.SmallStateStorage),
+	return &SmallStateView{
+		SmallStateStorage: v.SmallStateStorage.Join(&right.SmallStateStorage),
 		Authority:         sameSummaryAuthority(v.Authority, right.Authority),
-		NamePolicy:        v.NamePolicy,
 	}
-	for _, fact := range v.Facts() {
-		if _, found := right.Find(fact.ID); found {
-			continue
-		}
-		name := v.Arena.Interner.Name(fact.ID)
-		if alias, ok := flowstate.MatchingWriteAlias(right, name, fact.Value); ok {
-			out.Set(name, flowvalue.JoinValue(fact.Value, alias))
-		}
-	}
-	return out
 }
 
 func (v *SmallStateView) WidenAbstractState(other flowstate.State) flowstate.State {
 	right, ok := other.(*SmallStateView)
-	if !ok || right.Arena != v.Arena {
-		panic("widening different small-state arenas")
+	if !ok {
+		panic("widening different state backends")
 	}
 	if right.NamePolicy.Revision() != v.NamePolicy.Revision() {
 		panic("widening different name policies")
 	}
-	out := &SmallStateView{
-		SmallStateStorage: v.SmallStateStorage.Widen(right.SmallStateStorage),
-		NamePolicy:        right.NamePolicy,
+	return &SmallStateView{
+		SmallStateStorage: v.SmallStateStorage.Widen(right.SmallStateStorage, nil),
+		Authority:         sameSummaryAuthority(v.Authority, right.Authority),
 	}
-	out.Authority = sameSummaryAuthority(v.Authority, right.Authority)
-	return out
 }
 
 func (v *SmallStateView) EqualAbstractState(other flowstate.State) bool {

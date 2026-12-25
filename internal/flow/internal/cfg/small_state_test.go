@@ -50,6 +50,7 @@ func TestSmallStateFamiliesWidenAndTable(t *testing.T) {
 	}, nil, pkpolicy.NamePolicy{})
 	next := base.CloneAbstractState().(*floweval.SmallStateView)
 	next.SetFact(flowstate.NewFactKey("X"), flowvalue.Interval(-1, 2))
+	before := next.MaterializeAbstractState()
 	widened := base.WidenAbstractState(next).(*floweval.SmallStateView)
 	value, ok := widened.LookupFact(flowstate.NewFactKey("X"))
 	if !ok || value.Min != flowir.IntMin() || value.Max != flowir.IntMax() {
@@ -78,6 +79,9 @@ func TestSmallStateFamiliesWidenAndTable(t *testing.T) {
 	widened.ClearMutableFacts()
 	if got := widened.MaterializeAbstractState(); len(got) != 1 {
 		t.Fatalf("clear mutable = %#v", got)
+	}
+	if !flowvalue.EqualEnv(before, next.MaterializeAbstractState()) {
+		t.Fatal("widening or pruning mutated the input snapshot")
 	}
 }
 

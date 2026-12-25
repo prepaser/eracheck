@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -22,12 +21,7 @@ func TestFormattedCompletionAndEventOccurrence(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 				t.Run(engine, func(t *testing.T) {
-					root := t.TempDir()
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte(test.source), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeSource(t, test.source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 					if got := hasDiagnostic(result, test.code, test.line); got != test.want {
 						t.Fatalf("%s = %v, want %v: %+v", test.code, got, test.want, result.Diagnostics)
 					}

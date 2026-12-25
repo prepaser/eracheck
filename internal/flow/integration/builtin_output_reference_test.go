@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -24,13 +23,8 @@ func TestBuiltinOutputUsesWholeArray(t *testing.T) {
 		{"xml by name", "XML_RELEASE \"doc\"\nXML_DOCUMENT \"doc\",\"<root/>\"\nXML_GET_BYNAME \"doc\",\"/root\",USER_S:1,4", "0", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
 			source := "@MAIN\n#DIMS USER_S,2\nUSER_S:" + tc.index + " '= \"before\"\n" + tc.commands + "\nIF USER_S:" + tc.index + "==\"before\"\nPRINTL branch\nENDIF\nRETURN\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 			line := 5 + strings.Count(tc.commands, "\n")
 			if got := hasDiagnostic(result, "ERA200", line); got != tc.want {
 				t.Fatalf("ERA200 = %v, want %v: %+v", got, tc.want, result.Diagnostics)

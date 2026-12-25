@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -24,12 +23,7 @@ func TestAnalyzeReadOnlyRefArraySummaryApplication(t *testing.T) {
 			prefix := test.header + "\n" + test.declaration + "\n" + test.write + "\n"
 			line := strings.Count(prefix, "\n") + 1
 			source := prefix + "IF " + test.condition + "\nPRINTL body\nENDIF\n@F(USER_REF)\n#FUNCTION\n#DIM REF USER_REF,0\nRETURNF USER_REF:1\n@OTHER\n#DIM ARR,1\nRETURN\n"
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, model.Config{Proofs: true})
 			assertNoUnexpectedErrors(t, result)
 			found := false
 			for _, diagnostic := range result.Diagnostics {

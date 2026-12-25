@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -24,12 +23,7 @@ func TestCertifiedDefaultArgumentsThroughAnalyze(t *testing.T) {
 			source := test.header + "\n#FUNCTION\n" + test.declarations + "\nRETURNF " + test.expression + "\n@MAIN\n#DIM VALUE\nVALUE = 1\n"
 			line := strings.Count(source, "\n") + 1
 			source += "IF " + test.call + "\nPRINTL branch\nENDIF\n"
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, Options{})
 			if got := era200Lines(result)[line]; got != test.want {
 				t.Fatalf("got %v, want %v: %+v", got, test.want, result.Diagnostics)
 			}
@@ -38,26 +32,16 @@ func TestCertifiedDefaultArgumentsThroughAnalyze(t *testing.T) {
 }
 
 func TestStringDefaultWithCertifiedFormalReturn(t *testing.T) {
-	dir := t.TempDir()
 	source := "@F(ARGS = \"ok\")\n#FUNCTIONS\nRETURNF ARGS\n@MAIN\nIF F() != \"ok\"\nPRINTL branch\nENDIF\n"
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	if !hasDiagnostic(result, "ERA200", 5) {
 		t.Fatalf("certified string formal return was not used: %+v", result.Diagnostics)
 	}
 }
 
 func TestImplicitReturnPathIsNotFlattenedIntoCertifiedDefault(t *testing.T) {
-	dir := t.TempDir()
 	source := "@F(ARG = 1)\n#FUNCTION\nIF ARG\nRETURNF 1\nENDIF\n@MAIN\nIF F(1) != 1\nPRINTL branch\nENDIF\n"
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	if era200Lines(result)[7] {
 		t.Fatalf("implicit return path was certified: %+v", result.Diagnostics)
 	}

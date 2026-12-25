@@ -11,12 +11,7 @@ import (
 
 func analyzeLateArgumentFixture(t *testing.T, source []byte) flowreport.Result {
 	t.Helper()
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), source, 0o600)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 	return result
 }
 

@@ -9,13 +9,8 @@ import (
 )
 
 func TestNestedCallFRestoresCertifiedRefValue(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM USER_X, 1\nUSER_X = 1\nCALLF WRAP, USER_X\nRESULT = 1 / USER_X\nRETURN\n@SET(USER_A)\n#FUNCTION\n#DIM REF USER_A\nUSER_A = 0\nRETURNF 0\n@WRAP(USER_A)\n#FUNCTION\n#DIM REF USER_A\nCALLF SET, USER_A\nRETURNF 0\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: "emuera-em"})
 	assertNoUnexpectedErrors(t, result, "ERA146")
 	if !hasDiagnostic(result, "ERA146", 5) {
 		t.Fatalf("nested CALLF lost the certified REF value: %+v", result.Diagnostics)

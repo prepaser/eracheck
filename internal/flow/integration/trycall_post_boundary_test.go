@@ -110,12 +110,7 @@ func TestDefinitelyPresentOptionalNonReturningCallsStopFollowingDiagnostics(t *t
 				body += "CATCH\nPRINTL catch\nENDCATCH\n"
 			}
 			body += "PRINTV 1 / 0\nRETURN\n"
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@STOP\nWHILE 1\nWEND\n@MAIN\n"+body), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{AnalysisLevel: "full", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, "@STOP\nWHILE 1\nWEND\n@MAIN\n"+body, model.Config{AnalysisLevel: "full", Proofs: true})
 			if countResultDiagnostics(result, "ERA146") != 0 {
 				t.Fatalf("definitely-present %s left an unreachable division diagnostic: %+v", test.name, result.Diagnostics)
 			}
@@ -135,12 +130,7 @@ func TestUncertainTryCallTargetsDoNotRestoreCharacterPost(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(test.source), 0o600)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, test.source, Options{})
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA200" && diagnostic.Line == test.line {
 					t.Fatalf("uncertain target restored character post at line %d: %#v", diagnostic.Line, result.Diagnostics)

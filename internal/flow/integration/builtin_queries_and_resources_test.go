@@ -100,12 +100,7 @@ RETURNF 0
 }
 
 func TestSignZeroPropagatesExactDivisor(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nLOCAL = SIGN(0)\nPRINTV 1 / LOCAL\nRETURN\n"), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, "@MAIN\nLOCAL = SIGN(0)\nPRINTV 1 / LOCAL\nRETURN\n", Options{})
 	if !hasDiagnostic(result, "ERA146", 3) {
 		t.Fatalf("exact zero divisor was missed: %+v", result.Diagnostics)
 	}

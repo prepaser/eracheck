@@ -27,13 +27,8 @@ func TestStringAssignmentEvaluatesOnlyExecutableExpressions(t *testing.T) {
 	for _, test := range cases {
 		for _, level := range []string{"medium", "full"} {
 			t.Run(test.name+"/"+level, func(t *testing.T) {
-				root := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_X\n#DIMS USER_S,3\nUSER_X = 0\n%s\n%s\nRETURN\n", test.assignment, test.tail)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
 				assertNoUnexpectedErrors(t, result, "ERA146")
 				line := 6
 				if test.name == "evaluated_operand_divides_by_zero" {
@@ -50,13 +45,8 @@ func TestStringAssignmentEvaluatesOnlyExecutableExpressions(t *testing.T) {
 func TestRawSystemStringAssignmentsDoNotEvaluateLiteralText(t *testing.T) {
 	for _, target := range []string{"RESULTS", "LOCALS", "ARGS", "LOCALS@MAIN"} {
 		t.Run(target, func(t *testing.T) {
-			root := t.TempDir()
 			source := fmt.Sprintf("@MAIN\n#DIM USER_X\nUSER_X = 0\n%s = TOSTR(++USER_X)\nPRINTV 1/(USER_X-1)\nRETURN\n", target)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: testEngineEM, Proofs: true})
 			assertNoUnexpectedErrors(t, result)
 		})
 	}
@@ -65,13 +55,8 @@ func TestRawSystemStringAssignmentsDoNotEvaluateLiteralText(t *testing.T) {
 func TestStringReferenceMayAliasResult(t *testing.T) {
 	for _, assignment := range []string{"USER_REF = after", `USER_REF '= "after"`} {
 		t.Run(assignment, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\nCALL USER_F(RESULTS)\nRETURN\n@USER_F(USER_REF)\n#DIMS REF USER_REF,0\n#DIM USER_N\nUSER_N = 0\nRESULTS '= \"before\"\n" + assignment + "\nIF RESULTS == \"before\"\nPRINTL branch\nENDIF\nPRINTV 1/USER_N\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: testEngineEM, Proofs: true})
 			assertNoUnexpectedErrors(t, result, "ERA146")
 			if !hasDiagnostic(result, "ERA146", 13) {
 				t.Fatalf("reference write lost an unrelated numeric fact: %+v", result.Diagnostics)
@@ -139,13 +124,8 @@ func TestFormattedStringExpressionDoesNotReplayMutation(t *testing.T) {
 	for _, command := range []string{`PRINTS @"{++USER_X}"`, `USER_S '= @"{++USER_X}"`} {
 		for _, divisor := range []string{"USER_X", "USER_X-2"} {
 			t.Run(command+"/"+divisor, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\n#DIM USER_X\n#DIMS USER_S\nUSER_X = 0\n" + command + "\nPRINTV 1/(" + divisor + ")\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: testEngineEM, Proofs: true})
 				assertNoUnexpectedErrors(t, result)
 			})
 		}

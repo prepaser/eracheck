@@ -40,7 +40,6 @@ RETURN
 }
 
 func TestRuntimeChecksRespectConditionalBuiltinArguments(t *testing.T) {
-	root := t.TempDir()
 	source := `@MAIN
 #DIM USER_RESULT
 GCREATE 0, 10, 10
@@ -48,11 +47,7 @@ USER_RESULT = ALLSAMES(0, 1, GSETFONT(0, "Arial"))
 USER_RESULT = ALLSAMES(0, 0, GSETFONT(0, "Arial"))
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA178" && diagnostic.Line == 4 {
 			t.Fatalf("reported a skipped ALLSAMES argument: %+v", result.Diagnostics)
@@ -68,18 +63,13 @@ RETURN
 }
 
 func TestRuntimeChecksRespectResourceGuardedBuiltinArguments(t *testing.T) {
-	root := t.TempDir()
 	source := `@MAIN
 #DIM USER_RESULT
 GCREATE 0, 10, 10
 USER_RESULT = DT_CELL_GET("missing", 0, "id", GSETFONT(0, "Arial"))
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA178" && diagnostic.Line == 4 {
 			t.Fatalf("reported an argument skipped for a missing DataTable: %+v", result.Diagnostics)

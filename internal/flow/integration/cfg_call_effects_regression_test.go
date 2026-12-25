@@ -81,13 +81,8 @@ RETURN
 		t.Run(test.name, func(t *testing.T) {
 			for _, level := range []string{"medium", "heavy", "full"} {
 				t.Run(level, func(t *testing.T) {
-					root := t.TempDir()
 					source := strings.TrimSuffix(test.source, "RETURN\n") + "RESULT=0\nIF RESULT == 0\nPRINTL control\nENDIF\nRETURN\n"
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: level})
 					assertNoUnexpectedErrors(t, result)
 					conditionLine := strings.Count(test.source[:strings.Index(test.source, "IF ")], "\n") + 1
 					for _, diagnostic := range result.Diagnostics {

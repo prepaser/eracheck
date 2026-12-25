@@ -21,13 +21,8 @@ func TestAuthenticatedVariableFormPreservation(t *testing.T) {
 		{`FORM_TEXT '= "VALUE"` + "\nPRINTV GETVAR(FORM_TEXT)", true},
 		{`FORM_TEXT '= "MISSING"` + "\nPRINTV GETVAR(FORM_TEXT)", false},
 	} {
-		dir := t.TempDir()
 		source := "@MAIN\n#DIM VALUE\n#DIMS FORM_TEXT\n#DIMS TEXT\nVALUE = 1\n" + test.body + "\nIF VALUE != 1\nPRINTL branch\nENDIF\n"
-		mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-		result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 		line := 6 + len(strings.Split(test.body, "\n"))
 		if got := era200Lines(result)[line]; got != test.want {
 			t.Fatalf("%s: got %v want %v: %+v", test.body, got, test.want, result.Diagnostics)

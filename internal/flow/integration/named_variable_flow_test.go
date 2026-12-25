@@ -61,12 +61,7 @@ func TestNamedGetterFeedsCertifiedFailureChecks(t *testing.T) {
 		{`PRINTV VALUES:(GETVAR("INDEX"))`, "ERA138"},
 	} {
 		t.Run(test.code, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(setup+test.command+"\n"), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, setup+test.command+"\n", model.Config{Engine: testEngineEM})
 			if !hasDiagnostic(result, test.code, 7) {
 				t.Fatalf("GETVAR failure was not certified: %#v", result.Diagnostics)
 			}

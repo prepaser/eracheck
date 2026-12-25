@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -26,13 +25,8 @@ func TestSelectedFormattedBuiltinGuards(t *testing.T) {
 		{"earlier zero", `{1/USER_Z}\@USER_Q?%BARSTR(USER_N,0,1)%#ok\@`, []string{"ERA146"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_Q\n#DIM USER_Z\nUSER_N=1\nUSER_Q=1\nUSER_Z=0\nSKIPDISP 0\nPRINTFORM " + test.body + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 			var got []string
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Line == 9 && (diagnostic.Code == "ERA146" || diagnostic.Code == "ERA178") {
@@ -47,13 +41,8 @@ func TestSelectedFormattedBuiltinGuards(t *testing.T) {
 }
 
 func TestOrdinaryFormattedBuiltinGuardBeforeDivision(t *testing.T) {
-	dir := t.TempDir()
 	source := "@MAIN\n#DIM USER_N\n#DIM USER_Z\nUSER_N=1\nUSER_Z=0\nSKIPDISP 0\nPRINTV STRLENS(@\"{GETBIT(USER_N,64)}\"),STRLENS(@\"{1/USER_Z}\")\nRETURN\n"
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 	var got []string
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Line == 7 && (diagnostic.Code == "ERA146" || diagnostic.Code == "ERA178") {

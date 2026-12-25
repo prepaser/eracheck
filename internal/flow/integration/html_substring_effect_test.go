@@ -3,7 +3,6 @@ package integration
 import (
 	model "github.com/prepaser/eracheck/internal/model"
 
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -23,13 +22,8 @@ func TestHTMLSubstringInvalidatesResultsOnEvaluatedPaths(t *testing.T) {
 		{name: "unknown", operation: `LOCAL = FLAG:0 && (HTML_SUBSTRING("new", 2) == "new")`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\nRESULTS '= \"old\"\n" + test.operation + "\nIF RESULTS == \"old\"\nPRINTL yes\nELSE\nPRINTL no\nENDIF\nRETURN\n" + test.helper
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: "emuera-em", Proofs: true})
 			if result.Errors != 0 {
 				t.Fatalf("invalid fixture: %+v", result.Diagnostics)
 			}

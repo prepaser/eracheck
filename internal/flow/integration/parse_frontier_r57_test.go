@@ -106,13 +106,8 @@ func TestOperatorTypeErrorsInExpressions(t *testing.T) {
 		`PRINTS "a"-"b"`,
 	} {
 		t.Run(statement, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_X\n" + statement + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA159" && strings.Contains(diagnostic.Message, "invalid operator") {
 					return

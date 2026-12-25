@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strconv"
 	"testing"
 
@@ -38,13 +37,8 @@ func TestInputRuntimeEvaluationBoundary(t *testing.T) {
 		{"common differing order", "common", `TINPUT 10,0,1/USER_X,"",++USER_X`, 0, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_X\nUSER_X=" + strconv.Itoa(test.initial) + "\nSKIPDISP 0\n" + test.command + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: test.engine, Proofs: true})
 			if got := hasDiagnostic(result, "ERA146", 5); got != test.want {
 				t.Fatalf("ERA146 = %v, want %v: %+v", got, test.want, result.Diagnostics)
 			}

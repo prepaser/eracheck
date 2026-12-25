@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -27,13 +26,8 @@ func TestArrayCopyAndBitConstructionOrder(t *testing.T) {
 	} {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 			t.Run(test.name+"/"+engine, func(t *testing.T) {
-				dir := t.TempDir()
 				source := "@MAIN\n#DIM USER_A,3\n#DIM USER_Z\nUSER_Z=0\n" + test.command + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				var codes []string
 				var messages []string
 				for _, diagnostic := range result.Diagnostics {

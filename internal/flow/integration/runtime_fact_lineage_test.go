@@ -93,13 +93,8 @@ func TestRuntimeFactLineageCertifiesExactArrayJoins(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
 			source := "@MAIN\n#DIM TABLE,2\n" + test.body + "\nIF TABLE:0 != 2\nPRINTL dead\nENDIF\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 			line := strings.Count(source[:strings.Index(source, "IF TABLE:0")], "\n") + 1
 			if got := era200Lines(result)[line]; got != test.want {
 				t.Fatalf("ERA200 = %v, want %v: %#v", got, test.want, result.Diagnostics)
@@ -109,7 +104,6 @@ func TestRuntimeFactLineageCertifiesExactArrayJoins(t *testing.T) {
 }
 
 func TestRuntimeFactLineagePreservesDisjointScalarMutation(t *testing.T) {
-	dir := t.TempDir()
 	source := `@MAIN
 #DIM VALUE
 #DIM OTHER
@@ -123,18 +117,13 @@ IF VALUE != 1
 PRINTL dead
 ENDIF
 `
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	if !era200Lines(result)[10] {
 		t.Fatalf("disjoint scalar mutation lost lineage: %#v", result.Diagnostics)
 	}
 }
 
 func TestRuntimeFactLineagePreservesDifferentBaseDynamicMutation(t *testing.T) {
-	dir := t.TempDir()
 	source := `@MAIN
 #DIM VALUE
 #DIM OTHER,2
@@ -148,18 +137,13 @@ IF VALUE != 1
 PRINTL maybe
 ENDIF
 `
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	if !era200Lines(result)[10] {
 		t.Fatalf("different-base dynamic mutation lost lineage: %#v", result.Diagnostics)
 	}
 }
 
 func TestRuntimeFactLineagePreservesCertifiedConditionCall(t *testing.T) {
-	dir := t.TempDir()
 	source := `@IDENT(ARG)
 #FUNCTION
 RETURNF ARG
@@ -176,24 +160,15 @@ IF VALUE != 1
 PRINTL dead
 ENDIF
 `
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	if !era200Lines(result)[13] {
 		t.Fatalf("certified condition call lost lineage: %#v", result.Diagnostics)
 	}
 }
 
 func TestRuntimeFactLineageCertifiesAdjacentImplicitCharacterWrite(t *testing.T) {
-	dir := t.TempDir()
 	source := "@MAIN\nCFLAG:0 = 2\nIF CFLAG:0 != 2\nPRINTL maybe\nENDIF\n"
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	if !era200Lines(result)[3] {
 		t.Fatalf("source-bound character identity was not certified: %#v", result.Diagnostics)
 	}
@@ -215,13 +190,8 @@ func TestRuntimeFactLineageCertifiesSIFInterval(t *testing.T) {
 		{condition: "VALUE > 1", want: true},
 		{condition: "VALUE > 0", want: false},
 	} {
-		dir := t.TempDir()
 		source := "@MAIN\n#DIM VALUE\nVALUE = 0\nSIF SOURCE:0:0\nVALUE += 1\nIF " + test.condition + "\nPRINTL live\nELSE\nPRINTL alternate\nENDIF\n"
-		mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-		result, err := Analyze(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeMain(t, []byte(source), 0o644, Options{})
 		if got := era200Lines(result)[6]; got != test.want {
 			t.Fatalf("%s ERA200 = %v, want %v: %#v", test.condition, got, test.want, result.Diagnostics)
 		}
@@ -267,14 +237,9 @@ func TestRuntimeFactLineageRejectsUncertainJoinedBranchValue(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
 			source := "@MAIN\n#DIM VALUE\nVALUE = 0\nIF FLAG:0\n" + test.body +
 				"\nENDIF\nIF VALUE != 1\nPRINTL maybe\nENDIF\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, Options{})
 			if lines := era200Lines(result); len(lines) != 0 {
 				t.Fatalf("uncertain branch value produced ERA200: %#v", result.Diagnostics)
 			}

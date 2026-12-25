@@ -27,7 +27,6 @@ func (c *smallCFG) Run(initial flowvalue.Env) (States, bool) {
 	if len(c.propagation.nodes) == 0 {
 		return smallStateTable(nil, nil), false
 	}
-	// Building the initial arena also copies a snapshot for every insertion.
 	if preferFacts(len(c.states), len(initial)) {
 		width := 0
 		for key := range initial {
@@ -52,7 +51,7 @@ func (c *smallCFG) Resume(work []int) (States, bool) {
 		if !c.reached[at] {
 			return work
 		}
-		if preferFacts(len(c.states), len(c.states[at].Facts())) {
+		if preferFacts(len(c.states), c.states[at].MutableLen()) {
 			promote = true
 			return nil
 		}
@@ -92,9 +91,12 @@ func (c *smallCFG) PropagateEdges(
 	edges := c.propagation.edges[at]
 	for edge := 0; edge < edges.Len(); edge++ {
 		next := edges.At(edge)
-		candidate, feasible := refineAbstractStateEdge(
-			c.propagation.nodes, at, next, transferred.CloneAbstractState(),
-		)
+		// The last edge owns the transfer output. Earlier edges need separate snapshots.
+		out := transferred
+		if edge+1 < edges.Len() {
+			out = transferred.CloneAbstractState()
+		}
+		candidate, feasible := refineAbstractStateEdge(c.propagation.nodes, at, next, out)
 		if !feasible {
 			continue
 		}

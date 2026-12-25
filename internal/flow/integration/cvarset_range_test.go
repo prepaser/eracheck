@@ -20,12 +20,7 @@ func TestCVarSetCharacterRangeRequiresProvenCount(t *testing.T) {
 		{"mutation", "DELALLCHARA\n", "USER_I++, 0", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte("@MAIN\n#DIM USER_I\n"+test.prefix+"CVARSET CFLAG, 0, 1, "+test.args+"\nRETURN\n"), 0o644)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte("@MAIN\n#DIM USER_I\n"+test.prefix+"CVARSET CFLAG, 0, 1, "+test.args+"\nRETURN\n"), 0o644, Options{})
 			got := false
 			for _, diagnostic := range result.Diagnostics {
 				got = got || diagnostic.Code == "ERA156"

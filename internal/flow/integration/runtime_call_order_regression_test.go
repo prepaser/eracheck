@@ -106,12 +106,7 @@ func TestMethodLoadReductionThroughAnalyze(t *testing.T) {
 		`USER_N = MAP_SET("missing", "k", STRFORM(TOSTR(1 / 0)))`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_N\n"+source+"\nRETURN\n"), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, "@MAIN\n#DIM USER_N\n"+source+"\nRETURN\n", model.Config{Engine: testEngineEM})
 			assertNoUnexpectedErrors(t, result, "ERA146")
 			if !hasDiagnostic(result, "ERA146", 3) {
 				t.Fatalf("load reduction fault omitted: %#v", result.Diagnostics)

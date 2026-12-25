@@ -3,7 +3,6 @@ package integration
 import (
 	"fmt"
 	"math"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -44,12 +43,7 @@ func TestExecutedRangeFailureOrderConcreteOracle(t *testing.T) {
 			line += 7
 		}
 	}
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source.String()), 0o644)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source.String()), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result, "ERA138", "ERA146", "ERA164")
 	seen := 0
 	for _, diagnostic := range result.Diagnostics {

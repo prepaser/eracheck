@@ -27,13 +27,8 @@ func TestRepeatedFormattedCompletionState(t *testing.T) {
 		{"first failure", `STRLENS(@"{1/USER_Z}"),STRLENS(@"{1/USER_Z}"),GETBIT(USER_N,USER_B)`, []string{"ERA146"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_Z\n#DIM USER_B\nUSER_N=1\nUSER_Z=0\nUSER_B=64\nSKIPDISP 0\nPRINTV " + tc.statement + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 			var got []string
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Line == 9 {

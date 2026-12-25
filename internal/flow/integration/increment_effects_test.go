@@ -135,13 +135,8 @@ func TestSignedPostfixOutputUpdatesState(t *testing.T) {
 				{"!=", false},
 			} {
 				t.Run(test.name+"/"+engine+"/"+branch.operator, func(t *testing.T) {
-					root := t.TempDir()
 					source := fmt.Sprintf("@MAIN\n#DIM USER_X\n#DIM USER_Z\nUSER_X=0\nUSER_Z=0\nSKIPDISP 0\nPRINTV %s\nIF USER_X %s %d\nPRINTV 1/USER_Z\nENDIF\nRETURN\n", test.expression, branch.operator, test.value)
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, AnalysisLevel: "full"})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeSource(t, source, model.Config{Engine: engine, AnalysisLevel: "full"})
 					assertNoUnexpectedErrors(t, result, "ERA146")
 					if got := hasDiagnostic(result, "ERA146", 9); got != branch.want {
 						t.Fatalf("division diagnostic = %t, want %t: %+v", got, branch.want, result.Diagnostics)

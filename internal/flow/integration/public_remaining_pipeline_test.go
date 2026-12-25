@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -46,11 +45,6 @@ func TestSelfComparisonCannotRefineImpossibleBranch(t *testing.T) {
 
 func analyzeBytes(t *testing.T, data []byte, options model.Config) Result {
 	t.Helper()
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), data, 0o600)
-	result, err := AnalyzeWithOptions(root, options)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, data, 0o600, options)
 	return result
 }
