@@ -362,10 +362,6 @@ func (s *functionSummarySCCSolver) BuildComponentPlans(
 		for index, value := range summary.RefValues {
 			s.candidates[name].refValues[index] = value
 		}
-		if s.branchRequests[name] {
-			summary.BranchPlan = buildBranchReturnPlan(plans[name], s.contexts[name].function, s.namePolicy)
-			s.summaries[name] = summary
-		}
 		if s.returnRegionPlans != nil && s.returnRegionGates != nil {
 			if previous, requested := (*s.returnRegionPlans)[flowir.StateName(s.namePolicy, pkpolicy.NameFunctions, name)]; requested {
 				plan := buildReturnRegionsPlan(plans[name], s.contexts[name].function)
@@ -750,6 +746,9 @@ func (s *functionSummarySCCSolver) CertifyComponent(
 	for _, name := range component {
 		summary := s.summaries[name]
 		applySummaryVerification(&summary, name, certified[name], s.namePolicy)
+		if summary.Certified&flowcall.SummaryCertifiedBranchReturn != 0 {
+			summary.BranchPlan = buildBranchReturnPlan(plans[name], s.contexts[name].function, s.namePolicy)
+		}
 		summary.SourceRevision = revisions[name]
 		s.summaries[name] = summary
 		s.UpdateNonReturningTarget(name, summary)
@@ -800,10 +799,7 @@ func applySummaryVerification(summary *flowcall.Summary, name string, verificati
 	summary.CertifiedPost = flowcall.PostValueCertification{}
 	summary.LiteralGate = gate.LiteralReturnGate{}
 	summary.ParameterizedGate = gate.ParameterizedReturnGate{}
-	summary.BranchReturn = gate.BranchReturnGate{}
-	if verification.BranchReturn.Name() == "" {
-		summary.BranchPlan = nil
-	}
+	summary.BranchPlan = nil
 	summary.PureFunction = gate.PureFunctionToken{}
 	summary.PostTokens = append(summary.PostTokens[:0], verification.PostTokens...)
 	summary.PreservationToken = verification.Preservation
@@ -941,7 +937,7 @@ func applySummaryVerifiedGates(summary *flowcall.Summary, verification pksummary
 		summary.ParameterizedGate = verification.ParameterizedReturn
 	}
 	if verification.BranchReturn.Name() != "" {
-		summary.BranchReturn = verification.BranchReturn
+		summary.Certified |= flowcall.SummaryCertifiedBranchReturn
 	}
 	if verification.PureFunction.Name() != "" {
 		summary.PureFunction = verification.PureFunction

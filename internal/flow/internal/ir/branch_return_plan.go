@@ -9,15 +9,6 @@ import (
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
 
-func RefIndexForFunction(f Function) int {
-	for index, ref := range f.ParamRefs {
-		if ref {
-			return index
-		}
-	}
-	return -1
-}
-
 func FormalSlotIndexID(arena *Arena, id model.ExprID, parameters []string) (int, bool) {
 	if arena == nil || !arena.Contains(id) {
 		return -1, false

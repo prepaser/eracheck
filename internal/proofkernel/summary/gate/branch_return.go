@@ -144,9 +144,9 @@ func (g BranchReturnGate) Evaluate(actuals []pkvalue.Value) (pkvalue.Value, bool
 	return g.EvaluateWithRefs(actuals, nil)
 }
 
-// EvaluateWithRefs evaluates exact numeric actuals and exact REF element
-// values. REF entries are keyed by formal element suffix.
-func (g BranchReturnGate) EvaluateWithRefs(actuals []pkvalue.Value, refs map[int]map[string]pkvalue.Value) (pkvalue.Value, bool) {
+type BranchRefLookup func(parameter int, suffix string) (pkvalue.Value, bool)
+
+func (g BranchReturnGate) EvaluateWithRefs(actuals []pkvalue.Value, lookup BranchRefLookup) (pkvalue.Value, bool) {
 	if g.name == "" || g.program == nil || g.program.root == nil {
 		return pkvalue.Unknown(), false
 	}
@@ -154,7 +154,7 @@ func (g BranchReturnGate) EvaluateWithRefs(actuals []pkvalue.Value, refs map[int
 	if !ok {
 		return pkvalue.Unknown(), false
 	}
-	value, ok := g.program.evaluate(g.program.root, actuals, refs)
+	value, ok := g.program.evaluate(g.program.root, actuals, lookup)
 	if !ok || !value.Constant() || value.Kind != pkvalue.IntegerValue {
 		return pkvalue.Unknown(), false
 	}
@@ -515,24 +515,24 @@ func branchRefCoordinate(expression syntax.Ref, parameters []string, refs []bool
 	return branchScalarFormalIndex(target, parameters, refs, policy) >= 0
 }
 
-func (p *branchReturnProgram) evaluate(node *branchReturnNode, actuals []pkvalue.Value, refs map[int]map[string]pkvalue.Value) (pkvalue.Value, bool) {
+func (p *branchReturnProgram) evaluate(node *branchReturnNode, actuals []pkvalue.Value, lookup BranchRefLookup) (pkvalue.Value, bool) {
 	if node == nil {
 		return pkvalue.Unknown(), false
 	}
 	if node.value.Valid() {
-		return p.evaluateExpression(node.value, actuals, refs)
+		return p.evaluateExpression(node.value, actuals, lookup)
 	}
-	condition, ok := p.evaluateExpression(node.condition, actuals, refs)
+	condition, ok := p.evaluateExpression(node.condition, actuals, nil)
 	if !ok || !condition.Constant() {
 		return pkvalue.Unknown(), false
 	}
 	if condition.Min != 0 {
-		return p.evaluate(node.whenTrue, actuals, refs)
+		return p.evaluate(node.whenTrue, actuals, lookup)
 	}
-	return p.evaluate(node.whenFalse, actuals, refs)
+	return p.evaluate(node.whenFalse, actuals, lookup)
 }
 
-func (p *branchReturnProgram) evaluateExpression(expression syntax.Ref, actuals []pkvalue.Value, refs map[int]map[string]pkvalue.Value) (pkvalue.Value, bool) {
+func (p *branchReturnProgram) evaluateExpression(expression syntax.Ref, actuals []pkvalue.Value, lookup BranchRefLookup) (pkvalue.Value, bool) {
 	if !expression.Valid() {
 		return pkvalue.Unknown(), false
 	}
@@ -548,7 +548,7 @@ func (p *branchReturnProgram) evaluateExpression(expression syntax.Ref, actuals 
 		return actuals[index], true
 	case syntax.Array:
 		if index, ok := branchRefFormalIndex(expression, p.parameters, p.refParameters, p.refDimensions, p.policy); ok {
-			if refs == nil || index < 0 {
+			if lookup == nil || index < 0 {
 				return pkvalue.Unknown(), false
 			}
 			var suffix strings.Builder
@@ -560,7 +560,7 @@ func (p *branchReturnProgram) evaluateExpression(expression syntax.Ref, actuals 
 				suffix.WriteByte(':')
 				suffix.WriteString(strconv.Itoa(coordinate.Min))
 			}
-			value, ok := refs[index][suffix.String()]
+			value, ok := lookup(index, suffix.String())
 			return value, ok && value.Constant()
 		}
 		target, _ := p.policy.Normalize(pkpolicy.NameVariables, expression.Symbol())
@@ -576,30 +576,30 @@ func (p *branchReturnProgram) evaluateExpression(expression syntax.Ref, actuals 
 		}
 		return pkvalue.Unknown(), false
 	case syntax.Unary:
-		value, ok := p.evaluateExpression(expression.Child(node.Left), actuals, refs)
+		value, ok := p.evaluateExpression(expression.Child(node.Left), actuals, lookup)
 		return branchUnary(expression.Symbol(), value, ok)
 	case syntax.Binary:
-		left, ok := p.evaluateExpression(expression.Child(node.Left), actuals, refs)
+		left, ok := p.evaluateExpression(expression.Child(node.Left), actuals, lookup)
 		if !ok {
 			return pkvalue.Unknown(), false
 		}
 		if value, done := syntax.ShortCircuit(expression.Symbol(), left); done {
 			return value, true
 		}
-		right, ok := p.evaluateExpression(expression.Child(node.Right), actuals, refs)
+		right, ok := p.evaluateExpression(expression.Child(node.Right), actuals, lookup)
 		if !ok {
 			return pkvalue.Unknown(), false
 		}
 		return branchBinary(expression.Symbol(), left, right)
 	case syntax.Conditional:
-		condition, ok := p.evaluateExpression(expression.Child(node.Left), actuals, refs)
+		condition, ok := p.evaluateExpression(expression.Child(node.Left), actuals, lookup)
 		if !ok || !condition.Constant() {
 			return pkvalue.Unknown(), false
 		}
 		if condition.Min != 0 {
-			return p.evaluateExpression(expression.Child(node.Right), actuals, refs)
+			return p.evaluateExpression(expression.Child(node.Right), actuals, lookup)
 		}
-		return p.evaluateExpression(expression.Child(node.Third), actuals, refs)
+		return p.evaluateExpression(expression.Child(node.Third), actuals, lookup)
 	default:
 		return pkvalue.Unknown(), false
 	}
@@ -624,42 +624,6 @@ func branchParameterIndex(parameters []string, name string, refs []bool, policie
 		}
 	}
 	return -1
-}
-
-func branchRefArithmeticLeaf(expression syntax.Ref, parameters []string, refs []bool, dimensions [][]int) (syntax.Ref, bool, bool) {
-	if !expression.Valid() {
-		return syntax.Ref{}, false, false
-	}
-	node := expression.Node()
-	switch node.Kind {
-	case syntax.Integer, syntax.Identifier:
-		return syntax.Ref{}, false, true
-	case syntax.Array:
-		if _, ref := branchRefFormalIndex(expression, parameters, refs, dimensions); ref {
-			return expression, true, true
-		}
-		return syntax.Ref{}, false, true
-	case syntax.Unary:
-		if expression.Symbol() != "+" && expression.Symbol() != "-" {
-			return syntax.Ref{}, false, false
-		}
-		return branchRefArithmeticLeaf(expression.Child(node.Left), parameters, refs, dimensions)
-	case syntax.Binary:
-		if expression.Symbol() != "+" && expression.Symbol() != "-" && expression.Symbol() != "*" {
-			return syntax.Ref{}, false, false
-		}
-		left, leftFound, leftOK := branchRefArithmeticLeaf(expression.Child(node.Left), parameters, refs, dimensions)
-		right, rightFound, rightOK := branchRefArithmeticLeaf(expression.Child(node.Right), parameters, refs, dimensions)
-		if !leftOK || !rightOK || leftFound && rightFound {
-			return syntax.Ref{}, false, false
-		}
-		if leftFound {
-			return left, true, true
-		}
-		return right, rightFound, true
-	default:
-		return syntax.Ref{}, false, false
-	}
 }
 
 type BranchSourceNode struct {
@@ -707,13 +671,6 @@ func CompileBranchReturn(s BranchSource, authorization summaryauth.GateAuthoriza
 	ev := s.Evidence
 	ev.Helpers = append([]ParameterizedGateHelperEvidence(nil), ev.Helpers...)
 	return BranchReturnGate{name: s.Name, evidence: ev, program: p}
-}
-
-func (g BranchReturnGate) NormalizeActuals(actuals []pkvalue.Value) ([]pkvalue.Value, bool) {
-	if g.name == "" || g.program == nil {
-		return nil, false
-	}
-	return g.program.normalizeActuals(actuals)
 }
 
 func (g BranchReturnGate) RefIndex() int {
@@ -812,54 +769,6 @@ func branchRefIndexFormalOffset(expression syntax.Ref, parameters []string, refs
 		}
 	}
 	return -1, 0, false
-}
-
-func (g BranchReturnGate) SelectedRef(actuals []pkvalue.Value) (int, string, bool) {
-	if g.name == "" || g.program == nil {
-		return -1, "", false
-	}
-	p := g.program
-	var ok bool
-	actuals, ok = p.normalizeActuals(actuals)
-	if !ok {
-		return -1, "", false
-	}
-	node := p.root
-	for node != nil && node.condition.Valid() {
-		condition, ok := p.evaluateExpression(node.condition, actuals, nil)
-		if !ok || !condition.Constant() || condition.Kind != pkvalue.IntegerValue {
-			return -1, "", false
-		}
-		if condition.Min != 0 {
-			node = node.whenTrue
-		} else {
-			node = node.whenFalse
-		}
-	}
-	if node == nil || !node.value.Valid() {
-		return -1, "", false
-	}
-	leaf, found, valid := branchRefArithmeticLeaf(node.value, p.parameters, p.refParameters, p.refDimensions)
-	if !valid {
-		return -1, "", false
-	}
-	if !found {
-		return -1, "", true
-	}
-	parameter, ref := branchRefFormalIndex(leaf, p.parameters, p.refParameters, p.refDimensions)
-	if !ref {
-		return -1, "", false
-	}
-	var suffix strings.Builder
-	for index := range int(leaf.Node().Count) {
-		value, ok := p.evaluateExpression(leaf.Arg(index), actuals, nil)
-		if !ok || !value.Constant() || value.Kind != pkvalue.IntegerValue || value.Min < 0 {
-			return -1, "", false
-		}
-		suffix.WriteByte(':')
-		suffix.WriteString(strconv.Itoa(value.Min))
-	}
-	return parameter, suffix.String(), true
 }
 
 func (g BranchReturnGate) Projection() evidence.BranchReturnProjection {

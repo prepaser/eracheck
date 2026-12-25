@@ -373,25 +373,15 @@ func refReturnApplicationCompletes(runtime *summaryApplicationContext, node uint
 		}
 	}
 	args := make([]summaryApplicationArgument, len(actuals))
-	values := append([]value2.Value(nil), actuals...)
 	for index := range args {
-		args[index].value = values[index]
+		args[index].value = actuals[index]
 		if index < len(state.RefParameters) && state.RefParameters[index] {
-			values[index] = engine.Unknown()
 			witness := context.Witnesses[node]
 			args[index].witness = &witness
 		}
 	}
 	if capability.HasBranchReturn() {
-		normalized, valid := capability.BranchReturnActuals(values)
-		if !valid {
-			return false
-		}
-		refs, valid := branchReturnWitnessFacts(runtime, capability, args, normalized)
-		if !valid {
-			return false
-		}
-		value, valid := capability.BranchReturnWithRefs(normalized, refs)
+		value, valid := applyBranchReturn(runtime, capability, args)
 		return valid && value.Constant()
 	}
 	var value value2.Value
@@ -498,24 +488,9 @@ func applyCertifiedSummary(context *summaryApplicationContext, name string, actu
 			return engine.Unknown(), false
 		}
 	}
-	values := make([]value2.Value, len(actuals))
-	for index, actual := range actuals {
-		values[index] = actual.value
-		if index < len(state.RefParameters) && state.RefParameters[index] {
-			values[index] = engine.Unknown()
-		}
-	}
 	if bundle.HasBranchReturn() {
-		if normalized, branchOK := bundle.BranchReturnActuals(values); branchOK {
-			refs, refsOK := branchReturnWitnessFacts(context, bundle, actuals, normalized)
-			if refsOK {
-				if value, ok := bundle.BranchReturnWithRefs(normalized, refs); ok {
-					return value, true
-				}
-			}
-			if value, ok := bundle.BranchReturn(normalized); ok {
-				return value, true
-			}
+		if value, ok := applyBranchReturn(context, bundle, actuals); ok {
+			return value, true
 		}
 	}
 	if state.Fields&engine.SummaryReturnValue != 0 && state.ReturnKnown {
@@ -557,56 +532,60 @@ func applyCertifiedSummary(context *summaryApplicationContext, name string, actu
 	return value, ok
 }
 
-func branchReturnWitnessFacts(context *summaryApplicationContext, cap engine.SummaryCallCapability, actuals []summaryApplicationArgument, values []value2.Value) (map[int]map[string]value2.Value, bool) {
-	c := context.Certificate
+func applyBranchReturn(context *summaryApplicationContext, cap engine.SummaryCallCapability, actuals []summaryApplicationArgument) (value2.Value, bool) {
+	values := make([]value2.Value, len(actuals))
+	for i, actual := range actuals {
+		values[i] = actual.value
+	}
 	index := cap.BranchReturnRefIndex()
 	if index < 0 {
-		return nil, true
+		return cap.BranchReturn(values, nil)
 	}
 	if index >= len(actuals) || actuals[index].witness == nil {
-		return nil, false
+		return engine.Unknown(), false
 	}
-	actualsAtSite := actuals[index].witness.Site.Actuals
-	if index >= len(actualsAtSite) {
-		return nil, false
+	witness := actuals[index].witness
+	if index >= len(witness.Site.Actuals) {
+		return engine.Unknown(), false
 	}
-	actual := actualsAtSite[index]
+	actual := witness.Site.Actuals[index]
 	if actual.Name == "" || (actual.Kind != CallSiteActualName && actual.Kind != CallSiteActualWholeArray) {
-		return nil, false
+		return engine.Unknown(), false
 	}
-	selected, suffix, ok := cap.SelectedBranchRef(values)
-	if !ok {
-		return nil, false
-	}
-	if selected < 0 {
-		return nil, true
-	}
-	if selected != index {
-		return nil, false
-	}
-	declaration, ok := actuals[index].witness.Declarations[index]
+	values[index] = engine.Unknown()
+	return cap.BranchReturn(values, func(parameter int, suffix string) (value2.Value, bool) {
+		if parameter != index {
+			return engine.Unknown(), false
+		}
+		return branchReturnFact(context, witness, index, actual.Name, suffix)
+	})
+}
+
+func branchReturnFact(context *summaryApplicationContext, witness *SummaryActualWitness, index int, name, suffix string) (value2.Value, bool) {
+	c := context.Certificate
+	declaration, ok := witness.Declarations[index]
 	if !ok || !concreteSummaryArrayDeclaration(declaration) {
-		return nil, false
+		return engine.Unknown(), false
 	}
 	dimensions := proofsource.DeclarationDimensions(declaration)
 	if !validSummaryArraySuffix(suffix, dimensions) || c.Facts == nil {
-		return nil, false
+		return engine.Unknown(), false
 	}
-	base, baseOK := c.NamePolicy.Normalize(policy2.NameVariables, actual.Name)
+	base, baseOK := c.NamePolicy.Normalize(policy2.NameVariables, name)
 	if !baseOK || base == "" {
-		return nil, false
+		return engine.Unknown(), false
 	}
-	name := "$ARRAY:" + base + suffix
-	fact, exists := actuals[index].witness.Facts[name]
+	name = "$ARRAY:" + base + suffix
+	fact, exists := witness.Facts[name]
 	if !exists || fact.Auth == "" || !fact.Value.Constant() || fact.Value.Kind != value2.IntegerValue {
-		return nil, false
+		return engine.Unknown(), false
 	}
 	stateFact, present := c.Facts.Lookup(name)
 	if !present || stateFact != fact {
-		return nil, false
+		return engine.Unknown(), false
 	}
 	context.facts[name] = true
-	return map[int]map[string]value2.Value{index: {suffix: fact.Value}}, true
+	return fact.Value, true
 }
 
 func SummaryRefActualRankMatches(state engine.CapabilityState, witness SummaryActualWitness, parameter int) bool {

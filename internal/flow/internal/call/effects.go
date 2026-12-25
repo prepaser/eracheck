@@ -49,7 +49,6 @@ type Summary struct {
 	MayReturn         bool                               `json:"-"`
 	LiteralGate       gate.LiteralReturnGate             `json:"-"`
 	ParameterizedGate gate.ParameterizedReturnGate       `json:"-"`
-	BranchReturn      gate.BranchReturnGate              `json:"-"`
 	BranchPlan        *BranchPlan                        `json:"-"`
 	PureFunction      gate.PureFunctionToken             `json:"-"`
 	Certified         summaryCertification               `json:"-"`
@@ -91,6 +90,7 @@ const (
 	SummaryCertifiedParameterizedGate
 	SummaryCertifiedCharacterCount
 	SummaryCertifiedResourcePost
+	SummaryCertifiedBranchReturn
 )
 
 type PostValueCertification struct {

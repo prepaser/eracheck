@@ -50,8 +50,8 @@ func TestBranchReturnFillsTrailingExplicitConstantDefaults(t *testing.T) {
 		})
 	}
 	bundle := SummaryCallCapability{Capability: verified.Capability, Revision: SummaryFunctionRevision(function)}
-	if actuals, ok := bundle.BranchReturnActuals(nil); !ok || len(actuals) != 2 || actuals[0] != Constant(3) || actuals[1] != Constant(4) {
-		t.Fatalf("normalized actuals=%v/%v", actuals, ok)
+	if got, ok := bundle.BranchReturn(nil, nil); !ok || got != Constant(4) {
+		t.Fatalf("default branch result=%v/%v", got, ok)
 	}
 }
 
@@ -66,10 +66,10 @@ func TestBranchReturnDoesNotSynthesizeMandatoryRefActual(t *testing.T) {
 	if verified.BranchReturn.Name() != "F" {
 		t.Fatal("mandatory REF branch return was not certified")
 	}
-	if _, ok := verified.BranchReturn.EvaluateWithRefs(nil, map[int]map[string]value2.Value{0: {":0": Constant(5)}}); ok {
+	if _, ok := verified.BranchReturn.EvaluateWithRefs(nil, branchElement(":0", 5)); ok {
 		t.Fatal("mandatory REF actual was synthesized")
 	}
-	if _, ok := verified.BranchReturn.EvaluateWithRefs([]value2.Value{Unknown()}, map[int]map[string]value2.Value{0: {":0": Constant(5)}}); !ok {
+	if _, ok := verified.BranchReturn.EvaluateWithRefs([]value2.Value{Unknown()}, branchElement(":0", 5)); !ok {
 		t.Fatal("explicit REF actual was rejected")
 	}
 }

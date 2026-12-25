@@ -33,18 +33,20 @@ func (c *Certificate) CaptureSelectedBranchFact(arena *flowir.Arena, source mode
 		}
 		values[index] = KernelProofValue(value)
 	}
-	selected, suffix, ok := bundle.SelectedBranchRef(values)
-	if !ok || selected != parameter {
-		return
-	}
-	fact := flowvalue.AbstractArrayPrefix + flowir.Key(name) + suffix
-	value, exists := c.State.LookupFact(flowstate.NewFactKey(fact))
-	if !exists || !value.IsConstant() || value.Kind != flowvalue.IntervalValue {
-		return
-	}
-	if witness.Facts == nil {
-		witness.Facts = map[string]pkexpr.Fact{}
-	}
-	witness.Facts[fact] = pkexpr.Fact{Value: KernelProofValue(value), Auth: ProofFactAuthentication(value)}
-	c.AddFact(fact, value)
+	bundle.BranchReturn(values, func(selected int, suffix string) (pkvalue.Value, bool) {
+		if selected != parameter {
+			return pkvalue.Unknown(), false
+		}
+		fact := flowvalue.AbstractArrayPrefix + flowir.Key(name) + suffix
+		value, exists := c.State.LookupFact(flowstate.NewFactKey(fact))
+		if !exists || !value.IsConstant() || value.Kind != flowvalue.IntervalValue {
+			return pkvalue.Unknown(), false
+		}
+		if witness.Facts == nil {
+			witness.Facts = map[string]pkexpr.Fact{}
+		}
+		witness.Facts[fact] = pkexpr.Fact{Value: KernelProofValue(value), Auth: ProofFactAuthentication(value)}
+		c.AddFact(fact, value)
+		return witness.Facts[fact].Value, true
+	})
 }

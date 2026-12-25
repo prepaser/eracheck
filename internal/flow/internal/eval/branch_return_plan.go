@@ -10,57 +10,11 @@ import (
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 
-	"strconv"
 	"strings"
 
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
-
-func BranchRefSlotFlow(arena *flowir.Arena, id model.ExprID, f flowir.Function) (int, string, bool) {
-	if arena == nil || !arena.Contains(id) {
-		return -1, "", false
-	}
-	node := arena.NodeAt(id)
-	if node.Kind != model.ExprArray || node.Count == 0 || int(node.Count) > 2 {
-		return -1, "", false
-	}
-	policy := arena.ArenaPolicy()
-	base := flowir.StateName(policy, pkpolicy.NameVariables, arena.SymbolValue(node.Symbol()))
-	var suffix strings.Builder
-	dynamic := false
-	for offset := range int(node.Count) {
-		index := arena.NodeAt(arena.ArgumentAt(int(node.Left) + offset))
-		if index.Kind == model.ExprInteger {
-			if index.Integer() < 0 {
-				return -1, "", false
-			}
-			suffix.WriteByte(':')
-			suffix.WriteString(strconv.Itoa(index.Integer()))
-			continue
-		}
-		if slot, _, ok := flowcertificate.RefFormalCoordinate(arena, arena.ArgumentAt(int(node.Left)+offset), f.ParamTargets); !ok || slot >= len(f.ParamRefs) || f.ParamRefs[slot] {
-			return -1, "", false
-		}
-		dynamic = true
-	}
-	for index, ref := range f.ParamRefs {
-		if !ref || index >= len(f.ParamTargets) {
-			continue
-		}
-		formal := flowir.StateName(policy, pkpolicy.NameVariables, f.ParamTargets[index])
-		if colon := strings.IndexByte(formal, ':'); colon >= 0 {
-			formal = formal[:colon]
-		}
-		if formal == base && index < len(f.ParamDims) && len(f.ParamDims[index]) == int(node.Count) {
-			if dynamic {
-				return index, ":", true
-			}
-			return index, suffix.String(), true
-		}
-	}
-	return -1, "", false
-}
 
 func evaluateBranchReturnCall(p *flowcall.BranchPlan, call abstractCallIR, state Context) (flowvalue.Value, []pkvalue.Value, bool) {
 	if call.arena == nil || len(call.args) > len(p.Parameters) {

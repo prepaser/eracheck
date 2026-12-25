@@ -4,6 +4,7 @@ import (
 	"fmt"
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
+	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 
 	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
@@ -113,8 +114,8 @@ func propagateAbstractCFGSmallTableWithOptions(
 	invocations map[flowir.Location][]flowcall.SummaryInvocation,
 	options AbstractCFGPropagationOptions,
 ) States {
-	runner := newSmallCFG(newAbstractCFGPropagation(nodes, edges, effects, invocations, options))
-	table, promote := runner.Run(initial)
+	runner := snapshotCFG{propagation: newAbstractCFGPropagation(nodes, edges, effects, invocations, options)}
+	table, promote := runner.run(initial, flowreport.AnalysisBackendSmall)
 	if promote {
 		panic("forced small state exceeded its budget")
 	}
@@ -129,8 +130,8 @@ func propagateAbstractCFGOverlayTableWithOptions(
 	invocations map[flowir.Location][]flowcall.SummaryInvocation,
 	options AbstractCFGPropagationOptions,
 ) States {
-	runner := newOverlayCFG(newAbstractCFGPropagation(nodes, edges, effects, invocations, options))
-	table, promote := runner.Run(initial)
+	runner := snapshotCFG{propagation: newAbstractCFGPropagation(nodes, edges, effects, invocations, options)}
+	table, promote := runner.run(initial, flowreport.AnalysisBackendOverlay)
 	if promote {
 		panic("forced overlay state exceeded its budget")
 	}

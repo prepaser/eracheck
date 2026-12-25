@@ -22,20 +22,6 @@ type States struct {
 	NamePolicy pkpolicy.NamePolicy `json:"-"`
 }
 
-func smallStateTable(
-	states []*floweval.SmallStateView,
-	reached []bool,
-	authority ...*flowcall.Lookup,
-) States {
-	table := States{smalls: states, reached: reached, authority: FirstSummaryAuthority(authority)}
-	for _, state := range states {
-		if state != nil {
-			state.Authority = table.authority
-		}
-	}
-	return table
-}
-
 func mapStateTable(states []flowvalue.Env, authority ...*flowcall.Lookup) States {
 	return States{maps: states, authority: FirstSummaryAuthority(authority)}
 }
@@ -49,14 +35,6 @@ func factStateTable(
 	return States{
 		facts: states, reached: reached, interner: interner, authority: FirstSummaryAuthority(authority),
 	}
-}
-
-func overlayStateTable(
-	states []floweval.OverlayStateView,
-	reached []bool,
-	authority ...*flowcall.Lookup,
-) States {
-	return States{overlays: states, reached: reached, authority: FirstSummaryAuthority(authority)}
 }
 
 func FirstSummaryAuthority(values []*flowcall.Lookup) *flowcall.Lookup {

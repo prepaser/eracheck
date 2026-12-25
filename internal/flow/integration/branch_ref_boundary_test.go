@@ -44,6 +44,7 @@ func TestSelectedBranchRefBoundaries(t *testing.T) {
 	}{
 		{"true", "2", "TABLE:0=7", "F(TABLE,0)", "USER_A,ARG", "0", "ARG==0", "USER_A:0", "USER_A:1", true},
 		{"false", "2", "TABLE:1=7", "F(TABLE,1)", "USER_A,ARG", "0", "ARG==0", "USER_A:0", "USER_A:1", true},
+		{"scalar division skips REF", "2", "TABLE:0=6", "F(TABLE,0)", "USER_A,ARG", "0", "ARG==0", "14 / 2", "USER_A:1", true},
 		{"invalid formal extent", "3", "TABLE:2=7", "F(TABLE,0)", "USER_A,ARG", "1", "ARG==0", "USER_A:2", "USER_A:0", false},
 		{"formal coordinate", "3", "TABLE:2=7", "F(TABLE,0,2)", "USER_A,ARG:0,ARG:1", "0", "ARG==0", "USER_A:(ARG:1)", "USER_A:0", true},
 		{"rank two", "2,3", "TABLE:1:2=7", "F(TABLE,0,2)", "USER_A,ARG:0,ARG:1", "0,0", "ARG==0", "USER_A:1:(ARG:1)", "USER_A:0:0", true},

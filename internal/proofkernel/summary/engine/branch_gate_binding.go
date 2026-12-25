@@ -8,32 +8,18 @@ import (
 	value "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
-func (c SummaryCallCapability) BranchReturn(actuals []value.Value) (value.Value, bool) {
-	return c.BranchReturnWithRefs(actuals, nil)
-}
-func (c SummaryCallCapability) BranchReturnWithRefs(actuals []value.Value, refs map[int]map[string]value.Value) (value.Value, bool) {
+func (c SummaryCallCapability) BranchReturn(actuals []value.Value, lookup gate.BranchRefLookup) (value.Value, bool) {
 	if !c.validRevision() {
 		return Unknown(), false
 	}
-	return c.Capability.branchReturn.EvaluateWithRefs(actuals, refs)
+	return c.Capability.branchReturn.EvaluateWithRefs(actuals, lookup)
 }
-func (c SummaryCallCapability) BranchReturnActuals(actuals []value.Value) ([]value.Value, bool) {
-	if !c.validRevision() {
-		return nil, false
-	}
-	return c.Capability.branchReturn.NormalizeActuals(actuals)
-}
+
 func (c SummaryCallCapability) BranchReturnRefIndex() int {
 	if !c.validRevision() {
 		return -1
 	}
 	return c.Capability.branchReturn.RefIndex()
-}
-func (c SummaryCallCapability) SelectedBranchRef(actuals []value.Value) (int, string, bool) {
-	if !c.validRevision() {
-		return -1, "", false
-	}
-	return c.Capability.branchReturn.SelectedRef(actuals)
 }
 
 func authenticateBranchReturn(function SummaryFunction) gate.BranchReturnGate {

@@ -10,7 +10,6 @@ import (
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
-	pksummary "github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
 	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
@@ -31,11 +30,12 @@ func evalCertifiedBranchReturn(call abstractCallIR, state Context, name string) 
 	if !ok {
 		return flowvalue.Value{}, false
 	}
-	refs, ok := branchReturnActualFacts(call, state, plan, bundle, actuals)
-	if !ok {
-		return flowvalue.Value{}, false
-	}
-	value, ok := bundle.BranchReturnWithRefs(actuals, refs)
+	value, ok := bundle.BranchReturn(actuals, func(parameter int, suffix string) (pkvalue.Value, bool) {
+		if parameter != plan.RefIndex {
+			return pkvalue.Unknown(), false
+		}
+		return branchReturnActualFact(call, state, parameter, suffix)
+	})
 	if !ok {
 		return flowvalue.Value{}, false
 	}
@@ -46,39 +46,22 @@ func evalCertifiedBranchReturn(call abstractCallIR, state Context, name string) 
 	return flowValue, true
 }
 
-// The kernel selects its own REF leaf; flow's path is evaluated independently.
-func branchReturnActualFacts(call abstractCallIR, state Context, plan *flowcall.BranchPlan, bundle pksummary.SummaryCallCapability, actuals []pkvalue.Value) (map[int]map[string]pkvalue.Value, bool) {
-	if plan == nil || plan.RefIndex < 0 {
-		return nil, true
-	}
-	if call.arena == nil || plan.RefIndex >= len(call.args) || state.Reader == nil {
-		return nil, false
-	}
-	parameter, suffix, ok := bundle.SelectedBranchRef(actuals)
-	if !ok {
-		return nil, false
-	}
-	if parameter < 0 {
-		return nil, true
-	}
-	if parameter != plan.RefIndex {
-		return nil, false
-	}
+func branchReturnActualFact(call abstractCallIR, state Context, parameter int, suffix string) (pkvalue.Value, bool) {
 	id := call.args[parameter]
 	if !call.arena.Contains(id) {
-		return nil, false
+		return pkvalue.Unknown(), false
 	}
 	node := call.arena.NodeAt(id)
 	if node.Kind != model.ExprName && (node.Kind != model.ExprArray || node.Count != 0) {
-		return nil, false
+		return pkvalue.Unknown(), false
 	}
 	name := flowir.StateName(state.Policy(), pkpolicy.NameVariables, call.arena.SymbolValue(node.Symbol()))
 	if name == "" {
-		return nil, false
+		return pkvalue.Unknown(), false
 	}
 	value, found := state.Reader.LookupFact(flowstate.NewFactKey(flowvalue.AbstractArrayPrefix + name + suffix))
 	if !found || !value.IsConstant() || value.Kind != flowvalue.IntervalValue {
-		return nil, false
+		return pkvalue.Unknown(), false
 	}
-	return map[int]map[string]pkvalue.Value{parameter: {suffix: flowcertificate.KernelProofValue(value)}}, true
+	return flowcertificate.KernelProofValue(value), true
 }

@@ -21,7 +21,7 @@ import (
 )
 
 func (v runtimeFactLineageVerifier) RefExpressionPreservation(node flowcfg.Node, invocation flowcall.SummaryInvocation, summary flowcall.Summary, previous []pklineage.RuntimeExpressionCallPreservationWitness) *pklineage.RuntimeRefExpressionPreservationWitness {
-	if v.proof == nil || (!slices.Contains(summary.ReturnRefs, true) && summary.BranchReturn.Name() == "") {
+	if v.proof == nil || (!slices.Contains(summary.ReturnRefs, true) && summary.Certified&flowcall.SummaryCertifiedBranchReturn == 0) {
 		return nil
 	}
 	bundle := pksummary.SummaryCallCapability{Capability: summary.Capability, Revision: summary.SourceRevision, Debug: summary.Capability.Debug()}

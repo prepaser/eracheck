@@ -68,7 +68,7 @@ func TestSmallStateFamiliesWidenAndTable(t *testing.T) {
 	if count != 2 {
 		t.Fatalf("remaining facts = %#v", widened.MaterializeAbstractState())
 	}
-	table := smallStateTable([]*floweval.SmallStateView{widened}, []bool{true})
+	table := States{smalls: []*floweval.SmallStateView{widened}, reached: []bool{true}}
 	if _, reached := table.Reader(0); !reached || table.Len() != 1 {
 		t.Fatal("small state table did not expose a reached state")
 	}

@@ -190,25 +190,6 @@ func factOperandSupported(operand flowir.OperandIR) bool {
 	return visit(operand.Expression)
 }
 
-func transferAbstractFact(
-	node Node,
-	state flowstate.FactState,
-	interner *flowstate.FactInterner,
-	effects map[string]flowcall.Summary,
-	invocations []flowcall.SummaryInvocation,
-	authority *flowcall.Lookup,
-	runtime *flowcertificate.SourceAuthorities,
-) flowstate.FactState {
-	result := transferAbstractState(
-		node,
-		floweval.FactStateView{State: &state, Interner: interner, Authority: authority, NamePolicy: interner.NamePolicy},
-		effects,
-		invocations,
-		runtime,
-	)
-	return *result.(floweval.FactStateView).State
-}
-
 func transferAbstractState(
 	node Node,
 	state flowstate.State,

@@ -7,6 +7,12 @@ import (
 	value "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
+func branchElement(suffix string, n int) func(int, string) (value.Value, bool) {
+	return func(index int, key string) (value.Value, bool) {
+		return Constant(n), index == 0 && key == suffix
+	}
+}
+
 func branchRefFunction(rank int, returnSource string) SummaryFunction {
 	declaration := "#DIM REF OUT"
 	if rank == 1 {
@@ -31,12 +37,12 @@ func TestBranchReturnGateReadsExactReadonlyRefElement(t *testing.T) {
 		t.Fatal("readonly rank-one REF branch was not certified")
 	}
 	if got, ok := verified.BranchReturn.EvaluateWithRefs(
-		[]value.Value{Unknown(), Constant(0)}, map[int]map[string]value.Value{0: {":0": Constant(7)}},
+		[]value.Value{Unknown(), Constant(0)}, branchElement(":0", 7),
 	); !ok || got != Constant(7) {
 		t.Fatalf("selected REF element = %v/%v, want 7/true", got, ok)
 	}
 	if _, ok := verified.BranchReturn.EvaluateWithRefs(
-		[]value.Value{Unknown(), Constant(0)}, map[int]map[string]value.Value{0: {":1": Constant(9)}},
+		[]value.Value{Unknown(), Constant(0)}, branchElement(":1", 9),
 	); ok {
 		t.Fatal("missing selected REF element was certified")
 	}
@@ -48,7 +54,7 @@ func TestBranchReturnGateReadsReadonlyRankTwoRefElement(t *testing.T) {
 		t.Fatal("readonly rank-two REF branch was not certified")
 	}
 	if got, ok := verified.BranchReturn.EvaluateWithRefs(
-		[]value.Value{Unknown(), Constant(1)}, map[int]map[string]value.Value{0: {":0:1": Constant(11)}},
+		[]value.Value{Unknown(), Constant(1)}, branchElement(":0:1", 11),
 	); !ok || got != Constant(11) {
 		t.Fatalf("selected rank-two REF element = %v/%v, want 11/true", got, ok)
 	}
@@ -65,12 +71,12 @@ func TestBranchReturnGateReadsSelectedElementAcrossDifferentReturns(t *testing.T
 		t.Fatal("different REF returns were not certified")
 	}
 	if got, ok := verified.BranchReturn.EvaluateWithRefs(
-		[]value.Value{Unknown(), Constant(0)}, map[int]map[string]value.Value{0: {":0": Constant(7)}},
+		[]value.Value{Unknown(), Constant(0)}, branchElement(":0", 7),
 	); !ok || got != Constant(7) {
 		t.Fatalf("true branch REF element = %v/%v, want 7/true", got, ok)
 	}
 	if got, ok := verified.BranchReturn.EvaluateWithRefs(
-		[]value.Value{Unknown(), Constant(1)}, map[int]map[string]value.Value{0: {":1": Constant(9)}},
+		[]value.Value{Unknown(), Constant(1)}, branchElement(":1", 9),
 	); !ok || got != Constant(9) {
 		t.Fatalf("false branch REF element = %v/%v, want 9/true", got, ok)
 	}
@@ -83,7 +89,7 @@ func TestBranchReturnGateResolvesFormalRefCoordinate(t *testing.T) {
 		t.Fatal("formal REF coordinate was not certified")
 	}
 	if got, ok := verified.BranchReturn.EvaluateWithRefs(
-		[]value.Value{Unknown(), Constant(0)}, map[int]map[string]value.Value{0: {":0": Constant(13)}},
+		[]value.Value{Unknown(), Constant(0)}, branchElement(":0", 13),
 	); !ok || got != Constant(13) {
 		t.Fatalf("formal REF coordinate = %v/%v, want 13/true", got, ok)
 	}
@@ -103,7 +109,7 @@ func TestBranchReturnGateSupportsSingleRefArithmetic(t *testing.T) {
 			t.Fatalf("supported REF expression %q did not receive a gate", test.source)
 		}
 		got, ok := verified.BranchReturn.EvaluateWithRefs(
-			[]value.Value{Unknown(), Constant(0)}, map[int]map[string]value.Value{0: {":0": Constant(7)}},
+			[]value.Value{Unknown(), Constant(0)}, branchElement(":0", 7),
 		)
 		if !ok || got != Constant(test.want) {
 			t.Fatalf("REF expression %q = %v/%v, want %d/true", test.source, got, ok, test.want)

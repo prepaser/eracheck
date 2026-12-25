@@ -301,7 +301,7 @@ func (v runtimeFactLineageVerifier) VerifyStatementMutationPreservation(
 func (v runtimeFactLineageVerifier) StatementHasRefInvocation(node flowcfg.Node) bool {
 	for _, invocation := range v.invocations[node.Location()] {
 		summary := v.effects[invocation.Target]
-		if slices.Contains(summary.ReturnRefs, true) || summary.BranchReturn.Name() != "" && (pksummary.SummaryCallCapability{Capability: summary.Capability, Revision: summary.SourceRevision, Debug: summary.Capability.Debug()}).HasRefParameters() {
+		if slices.Contains(summary.ReturnRefs, true) || summary.Certified&flowcall.SummaryCertifiedBranchReturn != 0 && (pksummary.SummaryCallCapability{Capability: summary.Capability, Revision: summary.SourceRevision, Debug: summary.Capability.Debug()}).HasRefParameters() {
 			return true
 		}
 	}

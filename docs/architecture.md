@@ -182,6 +182,8 @@ An activation guard allows the runtime to skip an operand. For `GETKEY` and `GET
 
 The kernel independently discovers calls, assignments, mutation targets, returns and implicit returns from the function source. Analyzer call/effect claims are comparison inputs, not authority. Unknown calls, aliases, dynamic resource keys, partial writes, unsupported built-ins and conflicted contracts widen the affected category and never fabricate a post-state. Independently certified post-state is applied only after pre-call dependencies are checked and overlapping effects are invalidated.
 
+For exact branch returns, Flow builds a plan from its typed CFG only after the kernel certifies the function. Each side selects a path independently and the results must agree. The kernel requests a REF element during evaluation only if the selected return reads it. The proof must bind that element to the call site, array declaration and incoming fact.
+
 ### CFG and diagnostic claims
 
 The kernel reconstructs a conservative source CFG and preserves fallthrough for incomplete syntax, unknown conditions, ambiguous jumps and unverified non-returning calls. It independently verifies condition, divisor, index, resource, character and unreachable-region claims when the analyzer submits a source-certified flow claim. Direct syntax, loading, declaration and contract diagnostics are emitted by their owning stage and are not described as kernel-certified merely because they use one of these codes. A flow candidate is emitted only after its relevant claim and source witness pass verification. Verification failure suppresses the candidate; it is not converted to a lower-confidence severity.
@@ -214,7 +216,7 @@ Profile output directories must be outside the corpus. Corpus fingerprints rejec
 
 The analyzer does not silently disable an independently verified diagnostic to meet a wall-time target. If a backend or optimization cannot preserve exact diagnostics and proof shape, the conservative path remains in use. See [frontend boundaries](frontend.md#runtime-loading-and-validation) for loading-specific limits.
 
-A cloned overlay skips an empty layer without inheriting later edits. A layer containing only deletion markers remains significant. The depth and materialization limits apply to the retained parent.
+Small and overlay states share one propagation loop. The last successor can take ownership of a small snapshot. Overlay siblings each need a clone because earlier clones may still read the parent layer. A cloned overlay skips an empty layer without inheriting later edits. A layer containing only deletion markers remains significant. The depth and materialization limits apply to the retained parent.
 
 Backend selection considers graph size, branching, liveness and distinct storage locations, including indexed writes. If computed selectors grow the map beyond the estimated copy budget, propagation restarts with shared facts. CFG replay uses the same state representation. A function with unsupported transfers materializes a temporary map only at the relevant nodes.
 

@@ -5,7 +5,7 @@ import (
 
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 
-	floweval "github.com/prepaser/eracheck/internal/flow/internal/eval"
+	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
@@ -21,7 +21,7 @@ func buildBranchReturnPlan(plan functionSemanticPlan, f flowir.Function, policy 
 		return nil
 	}
 	refIndex, ok := branchReturnReference(f)
-	if !ok || !branchReturnBodyValid(plan, f) {
+	if !ok || !branchReturnBodyValid(plan, f, refIndex) {
 		return nil
 	}
 	return &flowcall.BranchPlan{
@@ -48,7 +48,7 @@ func branchReturnReference(f flowir.Function) (int, bool) {
 	return refIndex, true
 }
 
-func branchReturnBodyValid(plan functionSemanticPlan, f flowir.Function) bool {
+func branchReturnBodyValid(plan functionSemanticPlan, f flowir.Function, ref int) bool {
 	hasCondition := false
 	for _, node := range plan.flow.Nodes[:len(plan.flow.Nodes)-1] {
 		if node.Source < 0 || int(node.Source) >= plan.source.LineCount() {
@@ -59,7 +59,7 @@ func branchReturnBodyValid(plan functionSemanticPlan, f flowir.Function) bool {
 		switch st.Command {
 		case "IF", "ELSEIF", "SIF", "RETURNF":
 			isReturn := st.Command == "RETURNF"
-			if !branchReturnExpressionFlow(ir.CachedExpression(), f, isReturn) {
+			if !branchReturnExpressionFlow(ir.CachedExpression(), f, ref, isReturn) {
 				return false
 			}
 			hasCondition = hasCondition || !isReturn
@@ -90,11 +90,11 @@ func branchReturnDefaults(f flowir.Function, refIndex int) []flowvalue.Value {
 	return defaults
 }
 
-func branchReturnExpressionFlow(operand flowir.OperandIR, f flowir.Function, allowRef bool) bool {
+func branchReturnExpressionFlow(operand flowir.OperandIR, f flowir.Function, ref int, allowRef bool) bool {
 	if operand.Arena == nil || !operand.Parsed || !operand.Arena.Contains(operand.Expression) {
 		return false
 	}
-	if allowRef && floweval.BranchRefArithmeticFlow(operand, f) {
+	if allowRef && ref >= 0 && branchRefArithmetic(operand, f, ref) {
 		return true
 	}
 	policy := operand.Arena.ArenaPolicy()
@@ -121,8 +121,8 @@ func branchReturnExpressionFlow(operand flowir.OperandIR, f flowir.Function, all
 		case model.ExprName:
 			return parameters[flowir.StateName(policy, pkpolicy.NameVariables, operand.Arena.SymbolValue(node.Symbol()))]
 		case model.ExprArray:
-			if index, _, ok := floweval.BranchRefSlotFlow(operand.Arena, id, f); ok {
-				return allowRef && id == operand.Expression && index == flowir.RefIndexForFunction(f)
+			if branchRefSlot(operand.Arena, id, f, ref) {
+				return false
 			}
 			index, ok := flowir.FormalSlotIndexID(operand.Arena, id, f.ParamTargets)
 			return ok && index >= 0 && (index >= len(f.ParamRefs) || !f.ParamRefs[index])
@@ -142,4 +142,66 @@ func branchReturnExpressionFlow(operand flowir.OperandIR, f flowir.Function, all
 		}
 	}
 	return visit(operand.Expression)
+}
+
+func branchRefArithmetic(operand flowir.OperandIR, f flowir.Function, ref int) bool {
+	var visit func(model.ExprID) (int, bool)
+	visit = func(id model.ExprID) (int, bool) {
+		if operand.Arena == nil || !operand.Arena.Contains(id) {
+			return 0, false
+		}
+		node := operand.Arena.NodeAt(id)
+		switch node.Kind {
+		case model.ExprInteger:
+			return 0, true
+		case model.ExprArray:
+			return 1, branchRefSlot(operand.Arena, id, f, ref)
+		case model.ExprUnary:
+			op := operand.Arena.SymbolValue(node.Symbol())
+			count, ok := visit(node.Left)
+			return count, ok && count == 0 && (op == "+" || op == "-")
+		case model.ExprBinary:
+			op := operand.Arena.SymbolValue(node.Symbol())
+			if op != "+" && op != "-" && op != "*" {
+				return 0, false
+			}
+			left, leftOK := visit(node.Left)
+			right, rightOK := visit(node.Right)
+			return left + right, leftOK && rightOK && left+right <= 1
+		default:
+			return 0, false
+		}
+	}
+	count, ok := visit(operand.Expression)
+	return ok && count == 1
+}
+
+func branchRefSlot(arena *flowir.Arena, id model.ExprID, f flowir.Function, ref int) bool {
+	if ref < 0 || ref >= len(f.ParamTargets) {
+		return false
+	}
+	node := arena.NodeAt(id)
+	if int(node.Count) != len(f.ParamDims[ref]) {
+		return false
+	}
+	policy := arena.ArenaPolicy()
+	base := flowir.StateName(policy, pkpolicy.NameVariables, arena.SymbolValue(node.Symbol()))
+	formal, _, _ := strings.Cut(flowir.StateName(policy, pkpolicy.NameVariables, f.ParamTargets[ref]), ":")
+	if base != formal {
+		return false
+	}
+	for offset := range int(node.Count) {
+		coord := arena.ArgumentAt(int(node.Left) + offset)
+		index := arena.NodeAt(coord)
+		if index.Kind == model.ExprInteger {
+			if index.Integer() < 0 {
+				return false
+			}
+			continue
+		}
+		if slot, _, ok := flowcertificate.RefFormalCoordinate(arena, coord, f.ParamTargets); !ok || slot >= len(f.ParamRefs) || f.ParamRefs[slot] {
+			return false
+		}
+	}
+	return true
 }

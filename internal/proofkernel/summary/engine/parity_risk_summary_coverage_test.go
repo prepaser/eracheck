@@ -27,8 +27,8 @@ func TestRiskCoverageBranchReturnNilAndRefGuards(t *testing.T) {
 	if bundle.BranchReturnRefIndex() != -1 || bundle.HasRefParameters() || !bundle.HasBranchReturn() {
 		t.Fatal("scalar branch capability classification is wrong")
 	}
-	if actuals, ok := bundle.BranchReturnActuals([]value2.Value{String("x")}); ok || actuals != nil {
-		t.Fatalf("string branch actuals = %#v/%v", actuals, ok)
+	if got, ok := bundle.BranchReturn([]value2.Value{String("x")}, nil); ok || got != Unknown() {
+		t.Fatalf("string branch result = %#v/%v", got, ok)
 	}
 }
 

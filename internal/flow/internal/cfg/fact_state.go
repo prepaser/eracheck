@@ -64,6 +64,32 @@ func (c abstractCFGPropagation) InvocationsAt(
 	return []flowcall.SummaryInvocation{floweval.InvocationForExactCall(current, c.effects)}
 }
 
+func (c *abstractCFGPropagation) transfer(at int, state flowstate.State) flowstate.State {
+	node := c.nodes[at]
+	invocations := c.InvocationsAt(at, state)
+	var skip SkipDisplayState
+	if at < len(c.skipDisplay) {
+		skip = c.skipDisplay[at]
+	}
+	out, constructed := constructionTransfer(node, c.metadataCycles, at, state, c.effects, invocations, c.runtimeProof, skip)
+	if !constructed {
+		mode := outputTransfer(c.nodes, at, c.skipDisplay, state, c.effects)
+		if mode == preserveSkippedOutput || mode == widenSkippedOutput {
+			out = state.CloneAbstractState()
+			if mode == widenSkippedOutput {
+				out.ClearMutableFacts()
+			}
+		} else {
+			out = transferAbstractState(node, state, c.effects, invocations, c.runtimeProof)
+			if mode == joinSkippedOutput {
+				out = state.JoinAbstractState(out)
+			}
+		}
+	}
+	preserveCFGFacts(c.hooks, at, node, state, out)
+	return out
+}
+
 type factCFGStates struct {
 	interner *flowstate.FactInterner
 	states   []flowstate.FactState
@@ -200,35 +226,8 @@ func (c *nativeFactCFG) Resume(work []int) {
 			return c.transferMap(i, work)
 		}
 		view := floweval.FactStateView{State: &c.facts.states[i], Interner: c.facts.interner, Authority: c.propagation.authority, NamePolicy: c.propagation.namePolicy}
-		currentInvocations := c.propagation.InvocationsAt(i, view)
-		var skip SkipDisplayState
-		if i < len(c.propagation.skipDisplay) {
-			skip = c.propagation.skipDisplay[i]
-		}
-		if state, ok := constructionTransfer(c.propagation.nodes[i], c.propagation.metadataCycles, i, view, c.propagation.effects, currentInvocations, c.propagation.runtimeProof, skip); ok {
-			preserveCFGFacts(c.propagation.hooks, i, c.propagation.nodes[i], view, state)
-			transferred := *state.(floweval.FactStateView).State
-			return c.PropagateEdges(i, transferred, work)
-		}
-		mode := outputTransfer(c.propagation.nodes, i, c.propagation.skipDisplay, view, c.propagation.effects)
-		var transferred flowstate.FactState
-		if mode == preserveSkippedOutput || mode == widenSkippedOutput {
-			transferred = c.facts.states[i].Clone()
-			if mode == widenSkippedOutput {
-				view := floweval.FactStateView{State: &transferred, Interner: c.facts.interner, Authority: c.propagation.authority, NamePolicy: c.propagation.namePolicy}
-				view.ClearMutableFacts()
-			}
-		} else {
-			transferred = transferAbstractFact(c.propagation.nodes[i], c.facts.states[i], c.facts.interner,
-				c.propagation.effects, currentInvocations, c.propagation.authority, c.propagation.runtimeProof)
-			if mode == joinSkippedOutput {
-				transferred = floweval.JoinFactViews(c.facts.interner, c.facts.states[i], transferred)
-			}
-		}
-		before := floweval.FactStateView{State: &c.facts.states[i], Interner: c.facts.interner, Authority: c.propagation.authority, NamePolicy: c.propagation.namePolicy}
-		after := floweval.FactStateView{State: &transferred, Interner: c.facts.interner, Authority: c.propagation.authority, NamePolicy: c.propagation.namePolicy}
-		preserveCFGFacts(c.propagation.hooks, i, c.propagation.nodes[i], before, after)
-		return c.PropagateEdges(i, transferred, work)
+		transferred := c.propagation.transfer(i, view)
+		return c.PropagateEdges(i, *transferred.(floweval.FactStateView).State, work)
 	})
 }
 

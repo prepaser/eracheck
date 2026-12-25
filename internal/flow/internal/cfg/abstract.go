@@ -42,6 +42,26 @@ func sharedBackend(nodes []Node) abstractCFGBackendPlan {
 	return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendFact}
 }
 
+const smallStateMaxFacts = 32
+
+func overlayStateCFGSize(nodes, branches int, liveness *AbstractLiveness) bool {
+	if liveness == nil || nodes < 128 || branches < 8 {
+		return false
+	}
+	projectedCloneBytes := int64(nodes) * int64(len(liveness.index)) * 48
+	return projectedCloneBytes >= 2<<20
+}
+
+func cfgBranchCount(edges []flowgraph.EdgeSet) int {
+	branches := 0
+	for _, edge := range edges {
+		if edge.Len() > 1 {
+			branches++
+		}
+	}
+	return branches
+}
+
 func scheduleAbstractCFGBackend(nodes []Node, edges []flowgraph.EdgeSet, liveness *AbstractLiveness) abstractCFGBackendPlan {
 	if len(nodes) < 128 {
 		return abstractCFGBackendPlan{backend: flowreport.AnalysisBackendMap}
@@ -66,12 +86,9 @@ func PropagateAbstractCFGStateTableMeasuredWithOptions(nodes []Node, edges []flo
 	var table States
 	var promote bool
 	switch backend.backend {
-	case flowreport.AnalysisBackendSmall:
-		runner := newSmallCFG(newAbstractCFGPropagation(nodes, edges, effects, invocations, options))
-		table, promote = runner.Run(initial)
-	case flowreport.AnalysisBackendOverlay:
-		runner := newOverlayCFG(newAbstractCFGPropagation(nodes, edges, effects, invocations, options))
-		table, promote = runner.Run(initial)
+	case flowreport.AnalysisBackendSmall, flowreport.AnalysisBackendOverlay:
+		runner := snapshotCFG{propagation: newAbstractCFGPropagation(nodes, edges, effects, invocations, options)}
+		table, promote = runner.run(initial, backend.backend)
 	case flowreport.AnalysisBackendFact, flowreport.AnalysisBackendFactMaterialized:
 		table = propagateAbstractCFGFactNativeTableWithOptions(nodes, edges, initial, effects, invocations, options)
 	default:

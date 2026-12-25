@@ -190,7 +190,7 @@ func runtimeFactPreservationArity(summary flowcall.Summary, invocation flowcall.
 		total = len(summary.ReturnParams)
 	}
 	return len(invocation.Actuals) >= total ||
-		(len(summary.RefParams) == 0 && summary.BranchReturn.Name() == "")
+		(len(summary.RefParams) == 0 && summary.Certified&flowcall.SummaryCertifiedBranchReturn == 0)
 }
 
 func runtimeFactCallPreservationAuthenticated(
