@@ -22,10 +22,9 @@ func TestTryListStateBarrier(t *testing.T) {
 		facts := flowstate.FactStateFromEnv(interner, initial, flowstate.FactState{})
 		small := floweval.NewSmallStateWithAuthority(initial, nil, pkpolicy.NamePolicy{})
 		states := map[string]flowstate.State{
-			"map":     floweval.MapStateView{Values: flowvalue.CloneEnv(initial)},
-			"fact":    floweval.FactStateView{State: &facts, Interner: interner},
-			"overlay": floweval.NewOverlayStateWithAuthority(initial, nil, pkpolicy.NamePolicy{}),
-			"small":   &small,
+			"map":   floweval.MapStateView{Values: flowvalue.CloneEnv(initial)},
+			"fact":  floweval.FactStateView{State: &facts, Interner: interner},
+			"small": &small,
 		}
 		for backend, state := range states {
 			t.Run(command+"/"+backend, func(t *testing.T) {

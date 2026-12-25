@@ -25,11 +25,10 @@ func TestRawStringTransferAcrossStateBackends(t *testing.T) {
 			nodes[0].Evaluated = nodes[0].Scratch.RawStringAssignmentOperands(CfgNodeIR(nodes[0]), false)
 			initial := flowvalue.Env{"USER_X": flowvalue.Constant(0), "USER_N": flowvalue.Constant(5), "RESULTS": flowvalue.StringConstant("before"), "$ARRAY:RESULTS:0": flowvalue.StringConstant("before")}
 			for name, run := range map[string]func() []flowvalue.Env{
-				"map":     func() []flowvalue.Env { return stateBackendMap(nodes, edges, initial, nil, "") },
-				"fact":    func() []flowvalue.Env { return stateBackendFact(nodes, edges, initial, nil, "") },
-				"native":  func() []flowvalue.Env { return stateBackendFactNative(nodes, edges, initial, nil, "") },
-				"small":   func() []flowvalue.Env { return stateBackendSmall(nodes, edges, initial, nil, "") },
-				"overlay": func() []flowvalue.Env { return stateBackendOverlay(nodes, edges, initial, nil, "") },
+				"map":    func() []flowvalue.Env { return stateBackendMap(nodes, edges, initial, nil, "") },
+				"fact":   func() []flowvalue.Env { return stateBackendFact(nodes, edges, initial, nil, "") },
+				"native": func() []flowvalue.Env { return stateBackendFactNative(nodes, edges, initial, nil, "") },
+				"small":  func() []flowvalue.Env { return stateBackendSmall(nodes, edges, initial, nil, "") },
 			} {
 				t.Run(name, func(t *testing.T) {
 					states := run()

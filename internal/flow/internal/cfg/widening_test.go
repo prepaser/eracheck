@@ -54,23 +54,25 @@ func TestFactWideningDoesNotCountUnchangedFacts(t *testing.T) {
 	}
 }
 
-func TestFactAndOverlayWideningParity(t *testing.T) {
+func TestFactAndSmallWideningParity(t *testing.T) {
 	interner := flowstate.NewFactInterner()
 	previousEnv := flowvalue.Env{"X": flowvalue.Interval(0, 1)}
 	previous := flowstate.FactStateFromEnv(interner, previousEnv, flowstate.FactState{})
 	var factTracker FactWideningTracker
 	factCurrent := previous
-	var overlayTracker FactWideningTracker
-	overlayCurrent := floweval.NewOverlayStateWithAuthority(previousEnv, nil, pkpolicy.NamePolicy{})
+	var smallTracker FactWideningTracker
+	smallCurrent := floweval.NewSmallStateWithAuthority(previousEnv, nil, pkpolicy.NamePolicy{})
 	for i := 1; i <= factWideningDelay; i++ {
 		env := flowvalue.Env{"X": flowvalue.Interval(0, i+1)}
 		factNext := flowstate.FactStateFromEnv(interner, env, factCurrent)
 		factCurrent = factTracker.Facts(0, interner, factCurrent, factNext)
-		overlayCurrent = overlayTracker.Overlay(0, overlayCurrent, floweval.NewOverlayStateWithAuthority(env, nil, pkpolicy.NamePolicy{}))
+		smallNext := smallCurrent.CloneAbstractState().(*floweval.SmallStateView)
+		smallNext.SetFact(flowstate.NewFactKey("X"), env["X"])
+		smallCurrent = *smallTracker.Small(0, &smallCurrent, smallNext)
 	}
 	gotFact := factCurrent.Materialize(interner)
-	gotOverlay := overlayCurrent.MaterializeAbstractState()
-	if !flowvalue.EqualEnv(gotFact, gotOverlay) || gotFact["X"].Max != flowir.IntMax() {
-		t.Fatalf("fact=%#v overlay=%#v", gotFact, gotOverlay)
+	gotSmall := smallCurrent.MaterializeAbstractState()
+	if !flowvalue.EqualEnv(gotFact, gotSmall) || gotFact["X"].Max != flowir.IntMax() {
+		t.Fatalf("fact=%#v small=%#v", gotFact, gotSmall)
 	}
 }

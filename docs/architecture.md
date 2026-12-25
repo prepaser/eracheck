@@ -18,6 +18,8 @@ The kernel is organized by verification responsibility. Values, policies, syntax
 
 `source.Catalog` is the canonical copied source index. `source.DeclarationCatalog` owns declaration and function-source authority and maintains its source index; `CompileDeclarationSnapshot` uses a private snapshot, while `CompileDeclarations` retains a reader for freshness checks. `source.FunctionLine`, `source.Revision` and `source.TextDigest` describe and identify source, and `source.FunctionAvailability` binds function lookup to the catalog and policies. A `summary/graph.Context` composes a declaration catalog, a loop context and CFG authority caches. Releasing it invalidates those caches and releases the declaration catalog; releasing a loop context alone clears only its own caches.
 
+Function shadow checks bind each header to the immutable source index when the declaration catalog issues the authority. Later checks verify the same index, source digest, catalog and naming policy. Releasing either catalog invalidates the authority.
+
 Within `summary`, `graph` owns source context, function-source descriptors and hashes, CFG certificates, compiled graphs and authority; `gate` owns return-gate representations; and `completion` verifies normal completion. `engine` normalizes and queries source, interprets raw nodes, solves the mutable summary lattice and owns capabilities, seals and tokens. Transient gate, CFG topology, call and binding authorizations are issued within `summary/internal/authorization`; shared call proofs, FORM tokens and digests remain in `proofkernel/internal/evidence`. `application` checks call and FORM proofs using read-only engine queries; its opaque FORM binding supplies a graph projection while retaining the original proof checks. The root `summary` package coordinates verification through its facade.
 
 Flow separates IR, values, storage, call data, certificates, evaluation, CFG propagation, proof checks and summary solving. Its root package keeps the API and project coordination. See [IR lifetime](#ir-lifetime) for storage and scratch rules.
@@ -204,7 +206,7 @@ All levels use the same proof requirements. Unknown calls remain barriers, and s
 
 For a private source snapshot, an ordinary proof depends on incoming state, outgoing edges, display state, optional target binding and terminal output state. A change schedules the site and its successors. Removed edges also schedule their former destinations so that lost paths are reflected at joins. The work queue and dirty flags belong to that analysis. The work queue marks each affected node once per pass, including nodes reached through a back edge. External hooks and live source readers use a full scan. The [verification scripts](../scripts/execution-verification/README.md) can build a fresh-propagation reference from the same source.
 
-The map, shared fact, small and overlay backends pass a stable transfer input and a separate writable output to preservation hooks. They apply the same uncertainty rule before pruning a branch and refine resource facts at the selected successor.
+The map, shared fact and small backends pass a stable transfer input and a separate writable output to preservation hooks. They apply the same uncertainty rule before pruning a branch and refine resource facts at the selected successor.
 
 Local analysis skips the expression, event and FORM reference tables used only by summaries. It keeps the identities of previously checked calls for deduplication during FORM discovery. The source verifier can look up one statement in an immutable function snapshot without copying the whole body. Header verification still checks every encoded field and the live catalog.
 
@@ -216,7 +218,7 @@ Profile output directories must be outside the corpus. Corpus fingerprints rejec
 
 The analyzer does not silently disable an independently verified diagnostic to meet a wall-time target. If a backend or optimization cannot preserve exact diagnostics and proof shape, the conservative path remains in use. See [frontend boundaries](frontend.md#runtime-loading-and-validation) for loading-specific limits.
 
-Small and overlay states share one propagation loop. The last successor can take ownership of a small snapshot. Overlay siblings each need a clone because earlier clones may still read the parent layer. A cloned overlay skips an empty layer without inheriting later edits. A layer containing only deletion markers remains significant. The depth and materialization limits apply to the retained parent.
+Small states share immutable snapshots. The last successor can take ownership of the transfer output. The map pool clears only slots used in the current pass. At a function boundary it retains up to twice that many maps, with room for at least 128. If a pass requested a map for more than 256 entries, the pool discards all leased maps at that boundary. A lease expires on release or reset, even if another function later reuses its slot.
 
 Backend selection considers graph size, branching, liveness and distinct storage locations, including indexed writes. If computed selectors grow the map beyond the estimated copy budget, propagation restarts with shared facts. CFG replay uses the same state representation. A function with unsupported transfers materializes a temporary map only at the relevant nodes.
 

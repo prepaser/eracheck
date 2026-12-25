@@ -137,13 +137,13 @@ func (s *AbstractCFGSession) start() States {
 	s.cycles = cfg.metadataCycles
 	size := len(s.nodes)
 	switch s.plan.backend {
-	case flowreport.AnalysisBackendSmall, flowreport.AnalysisBackendOverlay:
-		runner := snapshotCFG{propagation: cfg}
+	case flowreport.AnalysisBackendSmall:
+		runner := smallCFG{propagation: cfg}
 		s.resume = func(work []int, skip []SkipDisplayState, cycles *metadataCycleIndex) States {
 			runner.propagation.skipDisplay, runner.propagation.metadataCycles = skip, cycles
 			return s.finish(runner.resume(work))
 		}
-		return s.finish(runner.run(s.initial, s.plan.backend))
+		return s.finish(runner.run(s.initial))
 	case flowreport.AnalysisBackendFact, flowreport.AnalysisBackendFactMaterialized:
 		runner := nativeFactCFG{propagation: cfg, facts: newFactCFGStates(size, flowstate.NewFactInterner())}
 		s.resume = func(work []int, skip []SkipDisplayState, cycles *metadataCycleIndex) States {

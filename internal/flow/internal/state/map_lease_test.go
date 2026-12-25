@@ -54,6 +54,7 @@ func TestMapStateLeaseResetInvalidatesOutstandingLease(t *testing.T) {
 
 	reused := scratch.AcquireMapState(flowvalue.Env{"NEW": flowvalue.Constant(2)})
 	defer reused.Release()
+	mustPanicMapLease(t, func() { lease.State() })
 	values := reused.State()
 	if len(values) != 1 || !values["NEW"].IsConstant() {
 		t.Fatalf("state after reset = %#v", values)
@@ -63,14 +64,36 @@ func TestMapStateLeaseResetInvalidatesOutstandingLease(t *testing.T) {
 	}
 }
 
+func TestMapPoolDropsSurplusAfterSmallerFunction(t *testing.T) {
+	pool := &MapStatePool{}
+	for range 1024 {
+		pool.AcquireEmptyMapState(1)
+	}
+	pool.Reset()
+	pool.AcquireEmptyMapState(1)
+	pool.Reset()
+	if len(pool.mapLeaseStates) >= 1024 {
+		t.Fatal("pool retained the large function's maps")
+	}
+	pool.Release()
+	pool.AcquireEmptyMapState(4096)
+	pool.Reset()
+	if len(pool.mapLeaseStates) != 0 {
+		t.Fatal("pool retained an oversized map")
+	}
+}
+
 func TestMapStateLeaseReleaseMapStatesInvalidatesOutstandingLease(t *testing.T) {
 	scratch := &MapStatePool{}
 	lease := scratch.AcquireMapState(flowvalue.Env{"X": flowvalue.Constant(1)})
 	scratch.Release()
 	mustPanicMapLease(t, func() { lease.State() })
-	if scratch.mapLeaseStates != nil || scratch.mapLeaseActive != nil || scratch.mapLeaseFree != nil {
+	if scratch.mapLeaseStates != nil || scratch.mapLeaseFree != nil {
 		t.Fatalf("released lease pool remains: %#v", scratch)
 	}
+	next := scratch.AcquireEmptyMapState(0)
+	defer next.Release()
+	mustPanicMapLease(t, func() { lease.State() })
 }
 
 func metricUint(metrics *flowreport.Metrics, name string) uint64 {

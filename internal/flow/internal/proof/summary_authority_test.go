@@ -66,7 +66,6 @@ func TestSummaryAuthorityMissingThroughEveryReader(t *testing.T) {
 	readers := []flowstate.Reader{
 		mapStateView{}, integerFactReader{}, floweval.FactStateView{State: &facts, Interner: interner},
 		floweval.NewSmallStateWithAuthority(nil, nil, pkpolicy.NamePolicy{}),
-		floweval.NewOverlayStateWithAuthority(nil, nil, pkpolicy.NamePolicy{}),
 		fallbackStateReader{},
 		chainedStateReader{readers: []flowstate.Reader{nil, mapStateView{}}},
 		&floweval.RecordingStateReader{Source: mapStateView{}},

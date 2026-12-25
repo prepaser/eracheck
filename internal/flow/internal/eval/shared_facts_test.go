@@ -11,10 +11,9 @@ import (
 func TestReferencedFactsAreVisibleInEveryStateBackend(t *testing.T) {
 	initial := flowvalue.WithReferencedAbstractFacts(flowvalue.Env{"X": flowvalue.Constant(2)}, flowvalue.Env{"$CONTEXT:FUNCTION": flowvalue.StringConstant("MAIN")}, flowvalue.Env{"$FUNC:F": flowvalue.Constant(1), "$FUNC:OTHER": flowvalue.Constant(3)}, map[string]bool{"F": true})
 	readers := map[string]flowstate.Reader{
-		"map":     MapStateView{Values: flowvalue.CloneEnv(initial)},
-		"fact":    evalFactView(initial),
-		"overlay": newOverlayState(initial),
-		"small":   newSmallState(initial),
+		"map":   MapStateView{Values: flowvalue.CloneEnv(initial)},
+		"fact":  evalFactView(initial),
+		"small": newSmallState(initial),
 	}
 	for name, reader := range readers {
 		t.Run(name, func(t *testing.T) {

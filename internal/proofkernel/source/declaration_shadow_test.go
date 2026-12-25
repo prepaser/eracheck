@@ -100,6 +100,28 @@ func TestFunctionShadowAuthorityRequiresVisibleFunctionNames(t *testing.T) {
 	}
 }
 
+func TestFunctionShadowAuthorityExpiresWithSourceIndex(t *testing.T) {
+	names := declarationPolicy()
+	reader := declarationReader{paths: []string{"MAIN.ERB"}, files: [][]Line{{
+		{ID: 1, Line: 1, Text: "@ABS(ARG)", Active: true},
+		{ID: 2, Line: 2, Text: "#FUNCTION", Active: true},
+	}}}
+	for _, catalog := range []*DeclarationCatalog{CompileDeclarations(reader, names), CompileDeclarationSnapshot(reader, names)} {
+		shadow, ok := catalog.IssueFunctionShadowAuthority()
+		if !ok || !shadow.ValidFor(names) || !shadow.Shadows("ABS", names) {
+			t.Fatal("missing function shadow")
+		}
+		catalog.SourceIndex().Release()
+		if shadow.ValidFor(names) {
+			t.Fatal("released source index still validates its shadows")
+		}
+		if _, ok := catalog.IssueFunctionShadowAuthority(); ok {
+			t.Fatal("released source index issued a new shadow")
+		}
+		catalog.Release()
+	}
+}
+
 func TestFunctionShadowAuthorityRespectsHeaderPlacement(t *testing.T) {
 	policy := declarationPolicy()
 	for _, test := range []struct {
@@ -174,13 +196,13 @@ func TestFunctionShadowAuthorityBlocksOnlyCultureAmbiguousAliases(t *testing.T) 
 	if !ok {
 		t.Fatal("culture-ambiguous header disabled the whole shadow authority")
 	}
-	if !authority.shadows("SIGN", policy) {
+	if !authority.Shadows("SIGN", policy) {
 		t.Fatal("stable possible alias was not blocked")
 	}
-	if authority.shadows("sign", policy) {
+	if authority.Shadows("sign", policy) {
 		t.Fatal("exact reference was incorrectly folded")
 	}
-	if !authority.shadows("ASSET", policy) {
+	if !authority.Shadows("ASSET", policy) {
 		t.Fatal("unrelated function shadow was lost")
 	}
 }

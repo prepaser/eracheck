@@ -14,10 +14,6 @@ func (v FactStateView) LookupERDCapability(variable string, dimension int, expli
 	return v.Authority.LookupERDCapability(variable, dimension, explicit)
 }
 
-func (v OverlayStateView) LookupERDCapability(variable string, dimension int, explicit bool) (proofsource.ERDNameCapability, bool) {
-	return v.Authority.LookupERDCapability(variable, dimension, explicit)
-}
-
 func (v SmallStateView) LookupERDCapability(variable string, dimension int, explicit bool) (proofsource.ERDNameCapability, bool) {
 	return v.Authority.LookupERDCapability(variable, dimension, explicit)
 }

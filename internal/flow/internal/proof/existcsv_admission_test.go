@@ -51,10 +51,9 @@ func TestExistCSVAuthorityBackendParity(t *testing.T) {
 	interner := flowstate.NewFactInterner()
 	facts := flowstate.FactStateFromEnv(interner, flowvalue.Env{}, flowstate.FactState{})
 	fact := floweval.FactStateView{State: &facts, Interner: interner, Authority: authority}
-	overlay := floweval.NewOverlayStateWithAuthority(flowvalue.Env{}, authority, base.NamePolicy)
 	small := floweval.NewSmallStateWithAuthority(flowvalue.Env{}, authority, base.NamePolicy)
 	readers := []flowstate.Reader{
-		base, fact, overlay, small,
+		base, fact, small,
 		fallbackStateReader{primary: integerFactReader{}, fallback: base},
 		chainedStateReader{readers: []flowstate.Reader{integerFactReader{}, base}},
 		&floweval.RecordingStateReader{Source: base},

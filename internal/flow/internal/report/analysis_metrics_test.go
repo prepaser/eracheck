@@ -10,7 +10,6 @@ func TestAnalysisMetricsRecordsBackendAndFallbacks(t *testing.T) {
 	)
 	metrics.RecordBackend(AnalysisBackendFact, 7, FactFallbackNone)
 	metrics.RecordBackend(AnalysisBackendMap, 3, FactFallbackNone)
-	metrics.RecordBackend(AnalysisBackendOverlay, 5, FactFallbackNone)
 	metrics.RecordBackend(AnalysisBackendSmall, 11, FactFallbackNone)
 	metrics.RejectProof()
 	metrics.RecordShadowMismatch()
@@ -29,11 +28,10 @@ func TestAnalysisMetricsRecordsBackendAndFallbacks(t *testing.T) {
 	metrics.RecordProofPreClaimSuppressed(ProofOutOfBounds, ProofPreClaimLineage)
 	metrics.RecordProofSuppressed(ProofOutOfBounds, ProofSuppressedVerification)
 
-	if metrics.CfgFunctions != 5 || metrics.CfgNodes != 68 ||
+	if metrics.CfgFunctions != 4 || metrics.CfgNodes != 63 ||
 		metrics.hybridFunctions != 1 || metrics.hybridNodes != 42 ||
 		metrics.factFunctions != 1 || metrics.factNodes != 7 ||
 		metrics.mapFunctions != 1 || metrics.mapNodes != 3 ||
-		metrics.overlayFunctions != 1 || metrics.overlayNodes != 5 ||
 		metrics.smallFunctions != 1 || metrics.smallNodes != 11 {
 		t.Fatalf("backend metrics = %+v", metrics)
 	}

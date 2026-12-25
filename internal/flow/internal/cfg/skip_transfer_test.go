@@ -34,9 +34,6 @@ func TestSkipOutputTransferAcrossBackends(t *testing.T) {
 				"small": func(n []Node, e []flowgraph.EdgeSet, v flowvalue.Env, o AbstractCFGPropagationOptions) []flowvalue.Env {
 					return propagateAbstractCFGSmallTableWithOptions(n, e, v, nil, nil, o).Borrowed()
 				},
-				"overlay": func(n []Node, e []flowgraph.EdgeSet, v flowvalue.Env, o AbstractCFGPropagationOptions) []flowvalue.Env {
-					return propagateAbstractCFGOverlayTableWithOptions(n, e, v, nil, nil, o).Borrowed()
-				},
 			} {
 				t.Run(name, func(t *testing.T) {
 					states := run(nodes, edges, initial, options)

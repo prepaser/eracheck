@@ -1,10 +1,8 @@
 package cfg
 
 import (
-	"fmt"
 	flowcall "github.com/prepaser/eracheck/internal/flow/internal/call"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
-	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 
 	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
@@ -34,10 +32,6 @@ func stateBackendSmall(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalu
 	return propagateAbstractCFGSmallTableWithOptions(nodes, edges, initial, nil, nil, stateBackendOptions(liveness, functionName)).Borrowed()
 }
 
-func stateBackendOverlay(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.Env, liveness *AbstractLiveness, functionName string) []flowvalue.Env {
-	return propagateAbstractCFGOverlayTableWithOptions(nodes, edges, initial, nil, nil, stateBackendOptions(liveness, functionName)).Borrowed()
-}
-
 func stateBackendFact(nodes []Node, edges []flowgraph.EdgeSet, initial flowvalue.Env, liveness *AbstractLiveness, functionName string) []flowvalue.Env {
 	return propagateAbstractCFGFactWithOptions(nodes, edges, initial, nil, nil, stateBackendOptions(liveness, functionName))
 }
@@ -61,26 +55,6 @@ func stateBackendEqualEnvs(t testingT, left, right []flowvalue.Env) {
 type testingT interface {
 	Helper()
 	Fatalf(string, ...any)
-}
-
-func shadowOverlayStateBackend(
-	nodes []Node,
-	edges []flowgraph.EdgeSet,
-	initial flowvalue.Env,
-	liveness *AbstractLiveness,
-	functionName string,
-) error {
-	mapStates := stateBackendMap(nodes, edges, initial, liveness, functionName)
-	overlayStates := stateBackendOverlay(nodes, edges, initial, liveness, functionName)
-	if len(mapStates) != len(overlayStates) {
-		return fmt.Errorf("abstract state count mismatch: map=%d overlay=%d", len(mapStates), len(overlayStates))
-	}
-	for i := range mapStates {
-		if !flowvalue.EqualEnv(mapStates[i], overlayStates[i]) {
-			return fmt.Errorf("abstract state mismatch at CFG node %d: map=%#v overlay=%#v", i, mapStates[i], overlayStates[i])
-		}
-	}
-	return nil
 }
 
 func stateBackendNode(source string) Node { return testCFGNode(source) }
@@ -114,26 +88,10 @@ func propagateAbstractCFGSmallTableWithOptions(
 	invocations map[flowir.Location][]flowcall.SummaryInvocation,
 	options AbstractCFGPropagationOptions,
 ) States {
-	runner := snapshotCFG{propagation: newAbstractCFGPropagation(nodes, edges, effects, invocations, options)}
-	table, promote := runner.run(initial, flowreport.AnalysisBackendSmall)
+	runner := smallCFG{propagation: newAbstractCFGPropagation(nodes, edges, effects, invocations, options)}
+	table, promote := runner.run(initial)
 	if promote {
 		panic("forced small state exceeded its budget")
-	}
-	return table
-}
-
-func propagateAbstractCFGOverlayTableWithOptions(
-	nodes []Node,
-	edges []flowgraph.EdgeSet,
-	initial flowvalue.Env,
-	effects map[string]flowcall.Summary,
-	invocations map[flowir.Location][]flowcall.SummaryInvocation,
-	options AbstractCFGPropagationOptions,
-) States {
-	runner := snapshotCFG{propagation: newAbstractCFGPropagation(nodes, edges, effects, invocations, options)}
-	table, promote := runner.run(initial, flowreport.AnalysisBackendOverlay)
-	if promote {
-		panic("forced overlay state exceeded its budget")
 	}
 	return table
 }

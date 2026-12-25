@@ -88,22 +88,6 @@ func (t *FactWideningTracker) Facts(
 	})
 }
 
-func (t *FactWideningTracker) Overlay(
-	node int,
-	previous, candidate floweval.OverlayStateView,
-) floweval.OverlayStateView {
-	// Merge hands us the fresh result of JoinAbstractState.
-	candidate.RangeMutable(func(key flowstate.FactKey, next flowvalue.Value) bool {
-		if current, ok := previous.LookupFact(key); ok {
-			if widened := t.Value(node, key.Name, current, next); widened != next {
-				candidate.SetFact(key, widened)
-			}
-		}
-		return true
-	})
-	return candidate
-}
-
 func (t *FactWideningTracker) Small(
 	node int,
 	previous, candidate *floweval.SmallStateView,

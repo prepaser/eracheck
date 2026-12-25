@@ -30,7 +30,7 @@ func TestCFGBackendsPreserveRuntimeHookFacts(t *testing.T) {
 			backends := []backend{
 				{name: "map", kind: flowreport.AnalysisBackendMap},
 				{name: "small", size: 128, branches: 8, facts: 1, live: true, kind: flowreport.AnalysisBackendSmall},
-				{name: "overlay", size: 768, branches: 8, facts: 64, live: true, kind: flowreport.AnalysisBackendOverlay},
+				{name: "wide-map", size: 768, branches: 8, facts: 64, live: true, kind: flowreport.AnalysisBackendMap},
 				{name: "fact", size: 1024, branches: 64, facts: flowstate.FactPageSize, kind: flowreport.AnalysisBackendFact},
 			}
 			run := func(t *testing.T, backend backend) flowcfg.States {
@@ -43,7 +43,7 @@ func TestCFGBackendsPreserveRuntimeHookFacts(t *testing.T) {
 				initial := flowvalue.Env{flowvalue.AbstractEmueraEMProfileFact: flowvalue.Constant(1)}
 				for i := range backend.facts {
 					name := fmt.Sprintf("PAD%d", i)
-					if backend.kind == flowreport.AnalysisBackendOverlay {
+					if backend.name == "wide-map" {
 						initial[name] = flowvalue.Constant(1)
 						sources = append(sources, "PAD = "+name)
 					} else {

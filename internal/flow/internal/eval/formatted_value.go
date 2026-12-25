@@ -140,8 +140,7 @@ func HandleFormattedIncrementAssignment(ir flowir.Statement, state flowstate.Edi
 		return false
 	}
 	if runtime == nil ||
-		runtime.CfgAuthority == nil || !runtime.CfgAuthority.Valid() || runtime.FunctionShadowAuthority == nil ||
-		!runtime.FunctionShadowAuthority.ValidFor(runtime.NamePolicy) || runtime.CfgAuthority.Profile() != runtime.Profile ||
+		runtime.CfgAuthority == nil || runtime.CfgAuthority.Profile() != runtime.Profile ||
 		runtime.CfgAuthority.PolicyRevision() != runtime.NamePolicy.Revision() || !runtime.CfgAuthority.SyntaxMatches(runtime.SyntaxPolicy) ||
 		!engine.ProofFunctionShadowCompatible(graph.CFGCertificate{Authority: runtime.CfgAuthority, NamePolicy: runtime.NamePolicy}, runtime.FunctionShadowAuthority) {
 		return false

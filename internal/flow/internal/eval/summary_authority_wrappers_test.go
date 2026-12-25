@@ -35,11 +35,6 @@ func TestSummaryAuthoritySurvivesStateWrappers(t *testing.T) {
 	assertAuthority(small.JoinAbstractState(small.CloneAbstractState()))
 	assertAuthority(small.WidenAbstractState(small.CloneAbstractState()))
 
-	overlay := NewOverlayStateWithAuthority(flowvalue.Env{"X": flowvalue.Constant(1)}, authority, base.NamePolicy)
-	assertAuthority(overlay.CloneAbstractState())
-	assertAuthority(overlay.JoinAbstractState(overlay))
-	assertAuthority(overlay.WidenAbstractState(overlay))
-
 	assertAuthority(&RecordingStateReader{Source: base})
 	assertAuthority(OverlayStateReader{Parent: base, Values: map[string]flowvalue.Value{}})
 }

@@ -93,7 +93,6 @@ func TestAbstractStateReadersStopIteration(t *testing.T) {
 	readers := map[string]flowstate.Reader{
 		"map":      mapView,
 		"fact":     factView,
-		"overlay":  newOverlayState(initial),
 		"small":    newSmallState(initial),
 		"fallback": evalFallbackReader{primary: evalIntegerReader{"A": 1}, fallback: evalIntegerReader{"B": 2}},
 	}

@@ -95,7 +95,7 @@ func TestAbstractCFGSessionMatchesFullPropagation(t *testing.T) {
 	}{
 		{"map", 48, 2, false, flowreport.AnalysisBackendMap},
 		{"small", 160, 2, false, flowreport.AnalysisBackendSmall},
-		{"overlay", 600, 100, false, flowreport.AnalysisBackendOverlay},
+		{"wide-map", 600, 100, false, flowreport.AnalysisBackendMap},
 		{"fact-wide", 600, 100, false, flowreport.AnalysisBackendFact},
 		{"fact", 1050, 100, false, flowreport.AnalysisBackendFact},
 		{"fact-materialized", 1050, 100, true, flowreport.AnalysisBackendFactMaterialized},
@@ -106,7 +106,7 @@ func TestAbstractCFGSessionMatchesFullPropagation(t *testing.T) {
 			edges := make([]flowgraph.EdgeSet, tc.size)
 			for i := range nodes {
 				source := fmt.Sprintf("USER_X_%d = %d", i%tc.names, i%3)
-				if tc.name == "overlay" {
+				if tc.name == "wide-map" {
 					source = fmt.Sprintf("USER_X_0 = USER_X_%d", i%(tc.names/2))
 				}
 				if i == tc.size/2 {
@@ -126,7 +126,7 @@ func TestAbstractCFGSessionMatchesFullPropagation(t *testing.T) {
 			// One reachable backedge exercises widening rollback.
 			edges[tc.size/3].Add(tc.size/3 - 3)
 			initial := flowvalue.Env{}
-			if tc.name == "overlay" {
+			if tc.name == "wide-map" {
 				for i := range tc.names {
 					initial[fmt.Sprintf("USER_X_%d", i)] = flowvalue.Constant(0)
 				}
@@ -228,7 +228,7 @@ func TestDynamicArrayStatePromotion(t *testing.T) {
 	}{
 		{"map", 7, 0, flowreport.AnalysisBackendMap},
 		{"small", 8, 0, flowreport.AnalysisBackendSmall},
-		{"overlay", 8, 150, flowreport.AnalysisBackendOverlay},
+		{"wide-map", 8, 150, flowreport.AnalysisBackendMap},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var lines []string

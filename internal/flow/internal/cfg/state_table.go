@@ -14,7 +14,6 @@ import (
 type States struct {
 	maps       []flowvalue.Env
 	facts      []flowstate.FactState
-	overlays   []floweval.OverlayStateView
 	smalls     []*floweval.SmallStateView
 	reached    []bool
 	interner   *flowstate.FactInterner
@@ -48,9 +47,6 @@ func (t States) Len() int {
 	if t.maps != nil {
 		return len(t.maps)
 	}
-	if t.overlays != nil {
-		return len(t.overlays)
-	}
 	if t.smalls != nil {
 		return len(t.smalls)
 	}
@@ -66,14 +62,6 @@ func (t States) Reader(index int) (flowstate.Reader, bool) {
 			return nil, false
 		}
 		return floweval.MapStateView{Values: t.maps[index], Authority: t.authority, NamePolicy: t.NamePolicy}, true
-	}
-	if t.overlays != nil {
-		if index >= len(t.reached) || !t.reached[index] {
-			return nil, false
-		}
-		state := t.overlays[index]
-		state.Authority = t.authority
-		return state, true
 	}
 	if t.smalls != nil {
 		if index >= len(t.reached) || !t.reached[index] {
@@ -97,11 +85,6 @@ func (t *States) Clear(index int) {
 		t.maps[index] = nil
 		return
 	}
-	if t.overlays != nil {
-		t.overlays[index] = floweval.OverlayStateView{}
-		t.reached[index] = false
-		return
-	}
 	if t.smalls != nil {
 		t.smalls[index] = nil
 		t.reached[index] = false
@@ -114,9 +97,6 @@ func (t *States) Clear(index int) {
 func (t States) Borrowed() []flowvalue.Env {
 	if t.maps != nil {
 		return t.maps
-	}
-	if t.overlays != nil {
-		return materializeOverlayStates(t.overlays, t.reached)
 	}
 	if t.smalls != nil {
 		return materializeSmallStates(t.smalls, t.reached)
@@ -132,16 +112,6 @@ func (t States) Detached() []flowvalue.Env {
 	for i, state := range t.maps {
 		if state != nil {
 			out[i] = flowvalue.CloneEnv(state)
-		}
-	}
-	return out
-}
-
-func materializeOverlayStates(states []floweval.OverlayStateView, reached []bool) []flowvalue.Env {
-	out := make([]flowvalue.Env, len(states))
-	for i := range states {
-		if i < len(reached) && reached[i] {
-			out[i] = states[i].MaterializeAbstractState()
 		}
 	}
 	return out

@@ -21,7 +21,6 @@ func TestImmutableFactsStayImmutableAcrossBackends(t *testing.T) {
 	}{
 		{name: "map", state: MapStateView{Values: cloneEnv(initial)}},
 		{name: "map access", state: MapTransferAccess(cloneEnv(initial), pkpolicy.NamePolicy{})},
-		{name: "overlay", state: newOverlayState(initial)},
 	}
 	small := newSmallState(initial)
 	backends = append(backends, struct {

@@ -14,7 +14,7 @@ The [verification corpus](../scripts/execution-verification/README.md) stores ge
 | Value-dependent operands | Array command guards and bit writes are encoded separately in state transfer and proof replay. | Compare the reached prefix and resulting state for zero, negative and positive arguments. |
 | Interprocedural effects | Scalar and reference evaluators bind storage and enter callees separately. Re-entering the same function loses even a changed argument. | Compare shared and separate storage, changing recursive inputs and genuinely repeated states. |
 | Conditional compilation | A single change selects an entire file and repeats analysis. | Measure both the number of configurations and the functions actually checked for independent guards. |
-| State ownership | An empty overlay can consume a depth level and force materialization. | Clone and mutate both sides independently, then compare replay results and allocation profiles. |
+| State ownership | A branch can overwrite a sibling's input or retain a map after reset. | Compare sibling states, replay results and allocation across functions of different sizes. |
 
 ## Decision inventory
 
@@ -66,6 +66,6 @@ Run `scripts/check.sh verify`, `scripts/check.sh full` and `scripts/check.sh too
 | Arrays, bits and resources | Evaluation and proof use generated array guards and bit updates. Graphics checks track each resource through its last required lookup. | Each domain still establishes its own availability, type and lifetime. |
 | Calls | A single binding check authenticates finite FORM alternatives and arguments. Terminal failure requires all alternatives. Recursive summaries and concrete REF frames keep separate data for completed returns and effects. | Every candidate and nested argument must be authenticated from source. |
 | Preprocessing | Independent groups share replays. Reverse dependencies select function bodies for reanalysis. Reused results are rebound to the projected IR, including calls and operand ranges. | Compare merged facts and diagnostics with full analysis. Unverified loading, IR or declaration effects require complete analysis. |
-| Propagation | Empty overlays do not consume depth. Wide writes can use paged facts when the projected clone cost is high. | Storage backends must preserve hook results and sibling isolation. |
+| Propagation | Small snapshots and pooled maps can switch to paged facts when the projected copy cost is high. | Storage backends must preserve hook results and sibling isolation. |
 
 The [execution checks](../scripts/execution-verification/README.md) cover call and operand order, conditional alternatives, source-bound audit replay, complete recomputation and storage parity. A matching diagnostic count alone cannot establish that the same source occurrence failed. Compare the code, location and proof.

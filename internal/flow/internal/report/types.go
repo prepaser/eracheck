@@ -6,7 +6,6 @@ const (
 	AnalysisBackendMap AnalysisBackend = iota
 	AnalysisBackendFact
 	AnalysisBackendFactMaterialized
-	AnalysisBackendOverlay
 	AnalysisBackendSmall
 )
 

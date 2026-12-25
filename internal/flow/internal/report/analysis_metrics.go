@@ -78,8 +78,6 @@ type Metrics struct {
 	factNodes                           uint64
 	hybridFunctions                     uint64
 	hybridNodes                         uint64
-	overlayFunctions                    uint64
-	overlayNodes                        uint64
 	smallFunctions                      uint64
 	smallNodes                          uint64
 	fallbacks                           [5]uint64
@@ -163,9 +161,6 @@ func (m *Metrics) RecordBackend(
 	case AnalysisBackendFactMaterialized:
 		m.hybridFunctions++
 		m.hybridNodes += n
-	case AnalysisBackendOverlay:
-		m.overlayFunctions++
-		m.overlayNodes += n
 	case AnalysisBackendSmall:
 		m.smallFunctions++
 		m.smallNodes += n

@@ -10,16 +10,15 @@ import (
 // FunctionShadowAuthority is a source-bound capability for expression
 // function names that take precedence over builtin methods at runtime.
 type FunctionShadowAuthority struct {
-	catalogDigest   string
-	sourceDigest    string
-	policyRevision  string
-	names           []string
-	nameSet         map[string]struct{}
-	sourceHeaders   []Header
-	sourceAuthority []HeaderAuthority
-	catalog         *DeclarationCatalog
-	known           bool
-	seal            string
+	catalogDigest  string
+	sourceDigest   string
+	policyRevision string
+	names          []string
+	nameSet        map[string]struct{}
+	index          *Catalog
+	catalog        *DeclarationCatalog
+	known          bool
+	seal           string
 }
 
 func (c *DeclarationCatalog) IssueFunctionShadowAuthority() (FunctionShadowAuthority, bool) {
@@ -107,25 +106,21 @@ func (c *DeclarationCatalog) IssueFunctionShadowAuthority() (FunctionShadowAutho
 		nameSet[name] = struct{}{}
 	}
 	sort.Strings(ordered)
-	sourceHeaders := make([]Header, 0)
-	sourceAuthority := make([]HeaderAuthority, 0)
-	if c.sourceIndex != nil {
-		for _, name := range ordered {
-			for _, header := range c.sourceIndex.Headers(name) {
-				authority, authorized := c.sourceIndex.IssueHeader(header)
-				if !authorized {
-					return FunctionShadowAuthority{}, false
-				}
-				sourceHeaders = append(sourceHeaders, header)
-				sourceAuthority = append(sourceAuthority, authority)
+	// The index owns immutable headers until Release. Check each binding once.
+	for _, name := range ordered {
+		for _, header := range c.sourceIndex.Headers(name) {
+			if _, ok := c.sourceIndex.IssueHeader(header); !ok {
+				return FunctionShadowAuthority{}, false
 			}
 		}
+	}
+	if c.sourceIndex.SourceDigest() != c.sourceDigest {
+		return FunctionShadowAuthority{}, false
 	}
 	authority := FunctionShadowAuthority{
 		catalogDigest: c.digest, sourceDigest: c.sourceDigest,
 		policyRevision: c.namePolicy.Revision(), names: ordered, nameSet: nameSet,
-		sourceHeaders: sourceHeaders, sourceAuthority: sourceAuthority,
-		catalog: c, known: true,
+		index: c.sourceIndex, catalog: c, known: true,
 	}
 	authority.seal = functionShadowAuthoritySeal(authority)
 	if c.snapshot != nil {
@@ -136,43 +131,25 @@ func (c *DeclarationCatalog) IssueFunctionShadowAuthority() (FunctionShadowAutho
 	return authority, true
 }
 
-func (a FunctionShadowAuthority) validFor(namePolicy policy.NamePolicy) bool {
-	if !a.known || a.seal == "" || a.policyRevision != namePolicy.Revision() {
+func (a FunctionShadowAuthority) ValidFor(namePolicy policy.NamePolicy) bool {
+	c := a.catalog
+	if c == nil || !a.known || a.seal == "" || a.policyRevision != namePolicy.Revision() {
 		return false
 	}
-	if a.catalog == nil {
-		return false
-	}
-	a.catalog.mu.Lock()
-	defer a.catalog.mu.Unlock()
-	if a.catalog.reader == nil || functionNamesOpaque(a.catalog.reader) || a.catalog.digest != a.catalogDigest || a.catalog.sourceDigest != a.sourceDigest || a.catalog.namePolicy.Revision() != a.policyRevision {
-		return false
-	}
-	if len(a.sourceHeaders) != len(a.sourceAuthority) {
-		return false
-	}
-	for index := range a.sourceHeaders {
-		if !a.sourceAuthority[index].Valid(a.sourceHeaders[index]) {
-			return false
-		}
-	}
-	return true
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reader != nil && !functionNamesOpaque(c.reader) && c.digest == a.catalogDigest &&
+		c.sourceDigest == a.sourceDigest && c.namePolicy.Revision() == a.policyRevision &&
+		c.sourceIndex == a.index && a.index.SourceDigest() == a.sourceDigest
 }
 
-func (a FunctionShadowAuthority) shadows(name string, namePolicy policy.NamePolicy) bool {
+func (a FunctionShadowAuthority) Shadows(name string, namePolicy policy.NamePolicy) bool {
 	normalized, ok := namePolicy.Normalize(policy.NameFunctions, name)
 	if !ok {
 		return false
 	}
 	_, ok = a.nameSet[normalized]
 	return ok
-}
-
-func (a FunctionShadowAuthority) ValidFor(namePolicy policy.NamePolicy) bool {
-	return a.validFor(namePolicy)
-}
-func (a FunctionShadowAuthority) Shadows(name string, namePolicy policy.NamePolicy) bool {
-	return a.shadows(name, namePolicy)
 }
 
 func functionShadowAuthoritySeal(a FunctionShadowAuthority) string {

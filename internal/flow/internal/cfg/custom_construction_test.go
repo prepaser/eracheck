@@ -35,9 +35,6 @@ func TestReplaceConstructionAcrossStateBackends(t *testing.T) {
 				"small": func() []flowvalue.Env {
 					return propagateAbstractCFGSmallTableWithOptions(nodes, edges, initial, nil, nil, options).Borrowed()
 				},
-				"overlay": func() []flowvalue.Env {
-					return propagateAbstractCFGOverlayTableWithOptions(nodes, edges, initial, nil, nil, options).Borrowed()
-				},
 			} {
 				t.Run(name, func(t *testing.T) {
 					states := run()

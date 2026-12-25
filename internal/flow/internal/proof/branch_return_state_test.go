@@ -23,7 +23,7 @@ func TestBranchReturnReadersPreserveAuthority(t *testing.T) {
 	readers := []interface {
 		LookupBranchReturn(string) (*flowcall.BranchPlan, bool)
 	}{
-		base, floweval.FactStateView{Authority: table}, floweval.SmallStateView{Authority: table}, floweval.OverlayStateView{Authority: table},
+		base, floweval.FactStateView{Authority: table}, floweval.SmallStateView{Authority: table},
 		&floweval.RecordingStateReader{Source: base}, floweval.OverlayStateReader{Parent: base},
 		fallbackStateReader{primary: base}, fallbackStateReader{primary: integerFactReader{}, fallback: base},
 		chainedStateReader{readers: []flowstate.Reader{integerFactReader{}, base}},

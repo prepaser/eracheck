@@ -1,6 +1,8 @@
 package state
 
 import (
+	"maps"
+
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 )
 
@@ -21,23 +23,16 @@ func (s *MapStatePool) ResetMapStateLeases() {
 	if s == nil {
 		return
 	}
-	for slot, state := range s.mapLeaseStates {
-		clear(state)
-		s.mapLeaseActive[slot] = false
-		s.mapLeaseEpoch[slot]++
+	for _, slot := range s.mapLeaseStates[:s.mapLeaseUsed] {
+		clear(slot.values)
 	}
+	s.mapLeaseUsed = 0
 	s.mapLeaseFree = s.mapLeaseFree[:0]
-	for slot := range s.mapLeaseStates {
-		s.mapLeaseFree = append(s.mapLeaseFree, slot)
-	}
-	s.mapLeaseLive = 0
 }
 
 func (s *MapStatePool) AcquireMapState(source flowvalue.Env) MapStateLease {
 	lease := s.AcquireEmptyMapState(len(source))
-	for name, value := range source {
-		lease.Values[name] = value
-	}
+	maps.Copy(lease.Values, source)
 	return lease
 }
 
@@ -45,28 +40,26 @@ func (s *MapStatePool) AcquireEmptyMapState(size int) MapStateLease {
 	if s == nil {
 		return MapStateLease{Values: make(flowvalue.Env, size), Detached: true}
 	}
-	var slot int
-	reused := false
-	if free := len(s.mapLeaseFree); free > 0 {
-		slot = s.mapLeaseFree[free-1]
-		s.mapLeaseFree = s.mapLeaseFree[:free-1]
-		reused = true
+	// Short functions can bypass fact promotion even with very wide maps.
+	if size > 256 {
+		s.wideLeases = true
+	}
+	index := s.mapLeaseUsed
+	if n := len(s.mapLeaseFree); n > 0 {
+		index = s.mapLeaseFree[n-1]
+		s.mapLeaseFree = s.mapLeaseFree[:n-1]
 	} else {
-		slot = len(s.mapLeaseStates)
-		s.mapLeaseStates = append(s.mapLeaseStates, make(flowvalue.Env, size))
-		s.mapLeaseActive = append(s.mapLeaseActive, false)
-		s.mapLeaseEpoch = append(s.mapLeaseEpoch, 0)
+		s.mapLeaseUsed++
 	}
-	if s.mapLeaseActive[slot] {
-		panic("flow: map state lease slot is already active")
+	reused := index < len(s.mapLeaseStates)
+	if !reused {
+		s.mapLeaseStates = append(s.mapLeaseStates, mapLeaseSlot{values: make(flowvalue.Env, size)})
 	}
-	s.mapLeaseActive[slot] = true
-	s.mapLeaseEpoch[slot]++
-	s.mapLeaseLive++
-	s.MapLeaseMetrics.AcquireMapLease(reused, s.mapLeaseLive)
-	return MapStateLease{
-		scratch: s, Values: s.mapLeaseStates[slot], slot: slot, epoch: s.mapLeaseEpoch[slot],
-	}
+	slot := &s.mapLeaseStates[index]
+	s.nextEpoch++
+	slot.epoch = s.nextEpoch
+	s.MapLeaseMetrics.AcquireMapLease(reused, s.mapLeaseUsed-len(s.mapLeaseFree))
+	return MapStateLease{scratch: s, Values: slot.values, slot: index, epoch: slot.epoch}
 }
 
 func (s *MapStatePool) ReleaseMapState(lease *MapStateLease) {
@@ -80,9 +73,8 @@ func (s *MapStatePool) ReleaseMapState(lease *MapStateLease) {
 		return
 	}
 	clear(lease.Values)
-	s.mapLeaseActive[lease.slot] = false
+	s.mapLeaseStates[lease.slot].epoch = 0
 	s.mapLeaseFree = append(s.mapLeaseFree, lease.slot)
-	s.mapLeaseLive--
 	s.MapLeaseMetrics.ReleaseMapLease()
 	lease.released = true
 }
@@ -112,8 +104,7 @@ func (l *MapStateLease) AssertActive(owner *MapStatePool) {
 		}
 		return
 	}
-	if owner == nil || l.scratch != owner || l.slot < 0 || l.slot >= len(owner.mapLeaseStates) ||
-		!owner.mapLeaseActive[l.slot] || owner.mapLeaseEpoch[l.slot] != l.epoch {
+	if owner == nil || l.scratch != owner || l.slot < 0 || l.slot >= owner.mapLeaseUsed || owner.mapLeaseStates[l.slot].epoch != l.epoch {
 		panic("flow: invalid map state lease ownership")
 	}
 }

@@ -43,7 +43,6 @@ func TestStateBackendsPreserveIncomingFacts(t *testing.T) {
 	results := map[string][]flowvalue.Env{
 		"map":          propagateAbstractCFGMapWithOptions(nodes, edges, initial, nil, nil, options),
 		"small":        propagateAbstractCFGSmallTableWithOptions(nodes, edges, initial, nil, nil, options).Borrowed(),
-		"overlay":      propagateAbstractCFGOverlayTableWithOptions(nodes, edges, initial, nil, nil, options).Borrowed(),
 		"materialized": propagateAbstractCFGFactWithOptions(nodes, edges, initial, nil, nil, options),
 		"native":       propagateAbstractCFGFactNativeTableWithOptions(nodes, edges, initial, nil, nil, options).Borrowed(),
 	}
@@ -75,7 +74,6 @@ func TestStateBackendsRefineResourceEdges(t *testing.T) {
 	results := map[string][]flowvalue.Env{
 		"map":          propagateAbstractCFGMapWithOptions(nodes, edges, nil, nil, nil, options),
 		"small":        propagateAbstractCFGSmallTableWithOptions(nodes, edges, nil, nil, nil, options).Borrowed(),
-		"overlay":      propagateAbstractCFGOverlayTableWithOptions(nodes, edges, nil, nil, nil, options).Borrowed(),
 		"materialized": propagateAbstractCFGFactWithOptions(nodes, edges, nil, nil, nil, options),
 		"native":       propagateAbstractCFGFactNativeTableWithOptions(nodes, edges, nil, nil, nil, options).Borrowed(),
 	}

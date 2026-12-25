@@ -25,7 +25,16 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 	states := make([]flowstate.FactState, n)
 	reached := make([]bool, n)
 	terminal := make(map[int]flowstate.FactState)
-	var edgeInput flowvalue.Env
+	var scratch flowvalue.Env
+	materialize := func(state flowstate.FactState) flowvalue.Env {
+		if scratch == nil {
+			scratch = make(flowvalue.Env)
+		} else {
+			clear(scratch)
+		}
+		state.MaterializeInto(interner, scratch)
+		return scratch
+	}
 	states[0] = flowstate.FactStateFromEnv(interner, e.initial, flowstate.FactState{})
 	reached[0] = true
 	e.work = append(e.work, 0)
@@ -48,13 +57,9 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 			continue
 		}
 		refinement := e.refinementAt(at)
+		var edgeInput flowvalue.Env
 		if refinement.active() {
-			if edgeInput == nil {
-				edgeInput = make(flowvalue.Env)
-			} else {
-				clear(edgeInput)
-			}
-			out.MaterializeInto(interner, edgeInput)
+			edgeInput = materialize(out)
 		}
 		for edge := 0; edge < e.flow.Edges[at].Len(); edge++ {
 			next := e.flow.Edges[at].At(edge)
@@ -91,7 +96,7 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 			}
 			node := e.flow.Nodes[at]
 			if e.SourceCompletion(at, node).Control == execution.Return {
-				e.CollectFlowReturn(at, node, state.Materialize(interner))
+				e.CollectFlowReturn(at, node, materialize(state))
 			}
 		}
 	}
@@ -104,7 +109,7 @@ func (e *summaryFlowExecution) runFacts() summaryFlowResult {
 		if end, ok := terminal[at]; ok {
 			state = end
 		}
-		accumulator.Add(state.Materialize(interner), e.targets)
+		accumulator.Add(materialize(state), e.targets)
 	}
 	if accumulator.paths != 0 {
 		e.result.post = functionPostValues{globals: accumulator.Globals(e.targets.globals), resources: accumulator.Globals(e.targets.resources), refs: accumulator.Refs(e.targets.refs), refElements: accumulator.RefElements(e.targets.refElements)}

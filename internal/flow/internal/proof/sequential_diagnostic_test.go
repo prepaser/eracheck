@@ -77,7 +77,8 @@ func TestSequentialUnsafeCallCacheTracksState(t *testing.T) {
 func TestSequentialDiagnosticSnapshotsAreIndependent(t *testing.T) {
 	key := flowstate.NewFactKey("USER_X")
 	initial := floweval.MapStateView{Values: flowvalue.Env{key.Name: flowvalue.Constant(0)}}
-	for _, base := range []flowstate.Reader{initial, floweval.NewOverlayStateWithAuthority(initial.Values, nil, initial.NamePolicy)} {
+	small := floweval.NewSmallStateWithAuthority(initial.Values, nil, initial.NamePolicy)
+	for _, base := range []flowstate.Reader{initial, &small} {
 		state := cloneSequentialDiagnosticState(base)
 		before := cloneSequentialDiagnosticState(state)
 		state.SetFact(key, flowvalue.Constant(1))

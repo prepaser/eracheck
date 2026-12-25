@@ -1,18 +1,25 @@
 package state
 
 import (
+	"maps"
+
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 )
 
+type mapLeaseSlot struct {
+	values flowvalue.Env
+	epoch  uint64
+}
+
 type MapStatePool struct {
 	mapStates       []flowvalue.Env
 	mapUsed         int
-	mapLeaseStates  []flowvalue.Env
-	mapLeaseActive  []bool
-	mapLeaseEpoch   []uint64
+	mapLeaseStates  []mapLeaseSlot
 	mapLeaseFree    []int
-	mapLeaseLive    int
+	mapLeaseUsed    int
+	wideLeases      bool
+	nextEpoch       uint64
 	MapLeaseMetrics *flowreport.Metrics `json:"-"`
 }
 
@@ -28,9 +35,7 @@ func (s *MapStatePool) CloneMapState(source flowvalue.Env) flowvalue.Env {
 		s.mapStates = append(s.mapStates, out)
 	}
 	s.mapUsed++
-	for name, value := range source {
-		out[name] = value
-	}
+	maps.Copy(out, source)
 	return out
 }
 
@@ -42,7 +47,17 @@ func (s *MapStatePool) Reset() {
 		clear(state)
 	}
 	s.mapUsed = 0
+	// Keep headroom for similar functions and drop surplus maps after a large one.
+	keep := max(128, 2*s.mapLeaseUsed)
 	s.ResetMapStateLeases()
+	if s.wideLeases {
+		keep = 0
+		s.wideLeases = false
+	}
+	if len(s.mapLeaseStates) > keep {
+		clear(s.mapLeaseStates[keep:])
+		s.mapLeaseStates = s.mapLeaseStates[:keep]
+	}
 }
 
 func (s *MapStatePool) Release() {
@@ -52,12 +67,8 @@ func (s *MapStatePool) Release() {
 	clear(s.mapStates)
 	s.mapStates = nil
 	s.mapUsed = 0
-	for _, state := range s.mapLeaseStates {
-		clear(state)
-	}
+	s.ResetMapStateLeases()
+	s.wideLeases = false
 	s.mapLeaseStates = nil
-	s.mapLeaseActive = nil
-	s.mapLeaseEpoch = nil
 	s.mapLeaseFree = nil
-	s.mapLeaseLive = 0
 }
