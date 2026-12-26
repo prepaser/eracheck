@@ -145,13 +145,6 @@ func New(host Host) *Engine {
 
 func NewState(host Host) *State { return New(host) }
 
-func (e *Engine) Facts() *Facts { return &e.facts }
-
-func (e *Engine) LoaderKnownExpression(source string, constants map[string]int) (value int, known, exact bool, fault string) {
-	result := e.evaluate(source, constants, symbols.ScopeKey{})
-	return result.Value, result.Known, result.Exact, result.Fault
-}
-
 // MarkLoaderResourcesUnknown widens resource guards after an uncertain
 // loader expression may have created or released a resource.
 func (e *Engine) MarkLoaderResourcesUnknown() {

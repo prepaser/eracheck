@@ -97,9 +97,6 @@ func (proof DataTableColumnProof) SourceSHA256() string     { return proof.sourc
 func (proof DataTableColumnProof) ExpressionSHA256() string { return proof.expressionSHA256 }
 func (proof DataTableColumnProof) CatalogDigest() string    { return proof.catalogDigest }
 func (proof DataTableColumnProof) FunctionIdentity() string { return proof.functionIdentity }
-func (proof DataTableColumnProof) PolicyRevision() string   { return proof.policyRevision }
-func (proof DataTableColumnProof) SyntaxRevision() string   { return proof.syntaxRevision }
-func (proof DataTableColumnProof) Profile() uint8           { return proof.profile }
 func (proof DataTableColumnProof) Statement() uint32        { return proof.statement }
 func (proof DataTableColumnProof) Node() uint32             { return proof.node }
 func (proof DataTableColumnProof) Key() string              { return proof.key }

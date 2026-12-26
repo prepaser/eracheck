@@ -28,15 +28,6 @@ type ConstantCallResolver interface {
 	ConstantCallName(name string, count int) (string, bool)
 }
 
-type ConstantCallResolverFunc func(name string, count int) (string, bool)
-
-func (f ConstantCallResolverFunc) ConstantCallName(name string, count int) (string, bool) {
-	if f == nil {
-		return "", false
-	}
-	return f(name, count)
-}
-
 type FunctionBinding struct {
 	Expression   bool
 	StringReturn bool

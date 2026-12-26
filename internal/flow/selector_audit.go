@@ -4,8 +4,6 @@ import (
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 )
 
-type SelectorAuditSelector = flowreport.SelectorAuditSelector
-type SelectorAuditShape = flowreport.SelectorAuditShape
 type SelectorAuditRecord = flowreport.SelectorAuditRecord
 
 const (

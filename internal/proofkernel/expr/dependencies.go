@@ -40,7 +40,6 @@ const (
 
 type NamePolicy = policy.NamePolicy
 type NameNamespace = policy.NameNamespace
-type NameMatch = policy.NameMatch
 
 const (
 	NameVariables  = policy.NameVariables
@@ -53,11 +52,6 @@ const (
 type SyntaxPolicy = policy.SyntaxPolicy
 type Contract = contracts.Contract
 type VerifierContractKind = contracts.VerifierContractKind
-type ResultKind = contracts.ResultKind
-type StateResultKind = contracts.StateResultKind
-type StateResult = contracts.StateResult
-type StateResultProfiles = contracts.StateResultProfiles
-type StateResults = contracts.StateResults
 
 const (
 	VerifierMethodKind = contracts.VerifierMethodKind

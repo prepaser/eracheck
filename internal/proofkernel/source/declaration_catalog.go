@@ -846,19 +846,6 @@ func (c *DeclarationCatalog) SourceIndex() *Catalog {
 	return c.sourceIndex
 }
 
-func (c *DeclarationCatalog) SourceHeaders(name string) []Header {
-	if c == nil {
-		return nil
-	}
-	c.mu.Lock()
-	index := c.sourceIndex
-	c.mu.Unlock()
-	if index == nil {
-		return nil
-	}
-	return index.Headers(name)
-}
-
 func (c *DeclarationCatalog) SourceDeclarations(kind DeclarationKind, scope, name string) []Declaration {
 	if c == nil {
 		return nil

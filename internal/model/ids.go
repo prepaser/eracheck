@@ -25,11 +25,6 @@ type Location struct {
 	Line, Column int
 }
 
-type SourceSpan struct {
-	File           FileID
-	Offset, Length uint32
-}
-
 type DiagnosticReason uint8
 
 const (

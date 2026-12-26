@@ -8,14 +8,6 @@ import (
 	"github.com/prepaser/eracheck/internal/stagemetrics"
 )
 
-type Severity = flowreport.Severity
-
-const (
-	Error = flowreport.Error
-	Warn  = flowreport.Warn
-	Info  = flowreport.Info
-)
-
 type Diagnostic = flowreport.Diagnostic
 type Proof = flowreport.Proof
 

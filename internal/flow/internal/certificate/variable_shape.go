@@ -55,20 +55,6 @@ func (c *SourceAuthorities) CertificateVariableShapeAt(owner, name, identity str
 	return c.variableShapes.lookup(owner, name, identity)
 }
 
-func (c *SourceAuthorities) CertificateUserVariableNameAbsent(name string) bool {
-	if c == nil || c.variableShapes == nil || c.CfgAuthority == nil || !c.CfgAuthority.Valid() {
-		return false
-	}
-	shapes := c.variableShapes
-	shapes.once.Do(func() {
-		shapes.index, _ = proofsource.CompileVariableShapes(shapes.catalog.SourceIndex(), shapes.names, shapes.syntax, shapes.profile)
-	})
-	if shapes.index == nil || !shapes.catalog.HasPrivateSnapshot() && !shapes.catalog.SnapshotCurrent() {
-		return false
-	}
-	return shapes.index.NoSourceDeclaration(name) && c.CfgAuthority.Valid() && (shapes.catalog.HasPrivateSnapshot() || shapes.catalog.SnapshotCurrent())
-}
-
 func (c *SourceAuthorities) CertificateVisibleVariableNameAbsent(owner, name, identity string) bool {
 	if c == nil || c.variableShapes == nil || c.CfgAuthority == nil || !c.CfgAuthority.Valid() {
 		return false

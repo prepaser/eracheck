@@ -92,19 +92,12 @@ func (proof ArrayDeclarationProof) Matches(input ArrayDeclarationProofInput) boo
 	return true
 }
 
-func (proof ArrayDeclarationProof) Source() string         { return proof.source }
-func (proof ArrayDeclarationProof) SourceSHA256() string   { return proof.sourceSHA256 }
-func (proof ArrayDeclarationProof) File() string           { return proof.file }
-func (proof ArrayDeclarationProof) Name() string           { return proof.name }
-func (proof ArrayDeclarationProof) Line() int              { return proof.line }
-func (proof ArrayDeclarationProof) Dimension() int         { return proof.dimension }
-func (proof ArrayDeclarationProof) Size() int              { return proof.size }
-func (proof ArrayDeclarationProof) Dimensions() []int      { return append([]int(nil), proof.dimensions...) }
-func (proof ArrayDeclarationProof) StringValue() bool      { return proof.stringValue }
-func (proof ArrayDeclarationProof) CharacterData() bool    { return proof.characterData }
-func (proof ArrayDeclarationProof) PolicyRevision() string { return proof.policyRevision }
-func (proof ArrayDeclarationProof) Owner() string          { return proof.owner }
-func (proof ArrayDeclarationProof) CatalogDigest() string  { return proof.catalogDigest }
+func (proof ArrayDeclarationProof) Name() string          { return proof.name }
+func (proof ArrayDeclarationProof) Size() int             { return proof.size }
+func (proof ArrayDeclarationProof) Dimensions() []int     { return append([]int(nil), proof.dimensions...) }
+func (proof ArrayDeclarationProof) StringValue() bool     { return proof.stringValue }
+func (proof ArrayDeclarationProof) Owner() string         { return proof.owner }
+func (proof ArrayDeclarationProof) CatalogDigest() string { return proof.catalogDigest }
 func (proof ArrayDeclarationProof) PrivateSnapshot() bool {
 	return proof.snapshot != nil && proof.snapshot()
 }

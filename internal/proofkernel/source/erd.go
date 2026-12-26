@@ -179,10 +179,6 @@ func (c ERDNameCapability) Valid() bool { return c.valid() }
 
 func (c ERDNameCapability) Variable() string { return c.variable }
 
-func (c ERDNameCapability) Dimension() int { return c.dimension }
-
-func (c ERDNameCapability) Explicit() bool { return c.explicit }
-
 func (c ERDNameCapability) QueryName(variable string, index, dimension int, explicit bool) (string, bool) {
 	if !c.valid() || !erdNamesEqual(c.variable, variable, c.policy) || c.dimension != dimension || c.explicit != explicit || index < 0 || index >= c.bound {
 		return "", false

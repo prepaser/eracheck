@@ -167,11 +167,6 @@ func (proof SummaryApplicationProof) ResultKnown() bool       { return proof.res
 func (proof SummaryApplicationProof) NormalCompletion() bool  { return proof.normalCompletion }
 func (proof SummaryApplicationProof) Function() string        { return proof.function }
 func (proof SummaryApplicationProof) Node() uint32            { return proof.node }
-func (proof SummaryApplicationProof) CertificateSourceSHA256() string {
-	return proof.certificateSourceSHA256
-}
-func (proof SummaryApplicationProof) CallSourceSHA256() string     { return proof.callSourceSHA256 }
-func (proof SummaryApplicationProof) Capability() SummaryCallProof { return proof.capability }
 func (proof SummaryApplicationProof) Facts() []SummaryApplicationFact {
 	return append([]SummaryApplicationFact(nil), proof.facts...)
 }

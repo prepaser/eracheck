@@ -536,11 +536,6 @@ type characterCatalogRecord struct {
 	kind characterCatalogKind
 }
 
-type CharacterCatalogRecord struct {
-	ID   int64
-	Kind uint8
-}
-
 func parseCharacterCatalogSource(source string) ([]characterCatalogRecord, characterCatalogRecord, bool) {
 	return parseCharacterCatalogSourceWithPolicies(source, CharacterCaseInsensitive, CharacterFullSpaceEnabled)
 }

@@ -576,13 +576,6 @@ func (proof SummaryCallProof) Valid() bool {
 	return proof.returnProgram.Valid() && proof.returnProgram.Source() == proof.expression && proof.seal == summaryCallProofSeal(proof)
 }
 
-// Present reports whether an issuer supplied a proof projection. A missing
-// projection is distinct from a malformed one so compatibility adapters can
-// retain their established eligibility rules while new consumers fail closed.
-func (proof SummaryCallProof) Present() bool {
-	return proof.name != "" || proof.seal != [sha256.Size]byte{}
-}
-
 func (proof SummaryCallProof) input() SummaryCallProofInput {
 	return SummaryCallProofInput{
 		Name: proof.name, PolicyRevision: proof.policyRevision, SyntaxRevision: proof.syntaxRevision,
@@ -640,8 +633,6 @@ func (proof SummaryCallProof) NormalCompletion() bool {
 }
 func (proof SummaryCallProof) State() SummaryStateProjection { return cloneSummaryState(proof.state) }
 
-func (proof SummaryCallProof) Branch() BranchReturnProjection { return cloneBranchReturn(proof.branch) }
-
 // ReturnProgram returns the typed source-bound program projection.
 func (proof SummaryCallProof) ReturnProgram() ReturnExpressionProgram { return proof.returnProgram }
 
@@ -689,12 +680,11 @@ func (proof SummaryCallProof) BatchFingerprint() string {
 	}
 	return proof.batch.data.fingerprint
 }
-func (proof SummaryCallProof) StateSeal() string               { return proof.stateSeal }
-func (proof SummaryCallProof) BranchFingerprint() string       { return proof.branchFingerprint }
-func (proof SummaryCallProof) CompletionSeal() string          { return proof.completionSeal }
-func (proof SummaryCallProof) CertifiesNormalCompletion() bool { return proof.normalCompletion }
-func (proof SummaryCallProof) PostFingerprint() string         { return proof.postFingerprint }
-func (proof SummaryCallProof) Fingerprint() [sha256.Size]byte  { return proof.seal }
+func (proof SummaryCallProof) StateSeal() string              { return proof.stateSeal }
+func (proof SummaryCallProof) BranchFingerprint() string      { return proof.branchFingerprint }
+func (proof SummaryCallProof) CompletionSeal() string         { return proof.completionSeal }
+func (proof SummaryCallProof) PostFingerprint() string        { return proof.postFingerprint }
+func (proof SummaryCallProof) Fingerprint() [sha256.Size]byte { return proof.seal }
 
 func (proof SummaryCallProof) Seal() string { return hex.EncodeToString(proof.seal[:]) }
 
@@ -708,37 +698,4 @@ func (proof SummaryCallProof) BatchDependencies() []SummaryBatchDependency {
 		return nil
 	}
 	return cloneBatchDependencies(proof.batch.data.dependencies)
-}
-
-func (proof SummaryCallProof) MatchesBatchDependencies(expected []SummaryBatchDependency) bool {
-	if !proof.Valid() {
-		return false
-	}
-	actual := proof.BatchDependencies()
-	want := cloneBatchDependencies(expected)
-	sort.Slice(actual, func(i, j int) bool { return actual[i].Name < actual[j].Name })
-	sort.Slice(want, func(i, j int) bool { return want[i].Name < want[j].Name })
-	if len(actual) != len(want) {
-		return false
-	}
-	for index := range want {
-		if actual[index].Name != want[index].Name || actual[index].Identity != want[index].Identity ||
-			actual[index].DefinitionSHA256 != want[index].DefinitionSHA256 || actual[index].Debug != want[index].Debug ||
-			!sameStrings(actual[index].Calls, want[index].Calls) {
-			return false
-		}
-	}
-	return true
-}
-
-func sameStrings(left, right []string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for index := range left {
-		if left[index] != right[index] {
-			return false
-		}
-	}
-	return true
 }

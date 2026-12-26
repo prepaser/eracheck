@@ -104,19 +104,6 @@ func (t States) Borrowed() []flowvalue.Env {
 	return materializeFactStates(t.facts, t.reached, t.interner)
 }
 
-func (t States) Detached() []flowvalue.Env {
-	if t.maps == nil {
-		return t.Borrowed()
-	}
-	out := make([]flowvalue.Env, len(t.maps))
-	for i, state := range t.maps {
-		if state != nil {
-			out[i] = flowvalue.CloneEnv(state)
-		}
-	}
-	return out
-}
-
 func materializeSmallStates(states []*floweval.SmallStateView, reached []bool) []flowvalue.Env {
 	out := make([]flowvalue.Env, len(states))
 	for i, state := range states {

@@ -72,8 +72,6 @@ func (a *Arena) Ref(id ID) Ref { return Ref{arena: a, id: id} }
 
 func (a *Arena) Intern(symbol string) uint32 { return a.intern(symbol) }
 
-func (a *Arena) AddArgs(args []ID) (uint32, uint16) { return a.addArgs(args) }
-
 func (a *Arena) Add(node Node) ID { return a.add(node) }
 
 func (a *Arena) Reset() {
@@ -215,7 +213,6 @@ func (r Ref) Node() Node {
 	}
 	return r.arena.node(r.id)
 }
-func (r Ref) Arena() *Arena { return r.arena }
 
 func (r Ref) Kind() Kind { return r.Node().Kind }
 func (r Ref) Value() int { return r.Node().Value }

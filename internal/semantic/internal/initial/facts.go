@@ -100,57 +100,6 @@ func arrayElement(fact arrayFact, index int) (value int, known, exact bool, faul
 	return 0, false, false, ""
 }
 
-func (f *Facts) GlobalString(name string) (string, bool) {
-	value, ok := f.globalStrings[name]
-	return value, ok
-}
-
-func (f *Facts) GlobalArray(name string) ArraySnapshot {
-	return snapshotArray(f.globalArrays[name])
-}
-
-func (f *Facts) LocalArray(scope symbols.ScopeKey, name string) ArraySnapshot {
-	return snapshotArray(f.localArrays[scope][name])
-}
-
-func snapshotArray(fact arrayFact) ArraySnapshot {
-	known := make(map[int]bool, len(fact.known))
-	values := make(map[int]int, len(fact.values))
-	faults := make(map[int]string, len(fact.faults))
-	for index, value := range fact.known {
-		known[index] = value
-	}
-	for index, value := range fact.values {
-		values[index] = value
-	}
-	for index, value := range fact.faults {
-		faults[index] = value
-	}
-	return ArraySnapshot{Unknown: fact.unknown, Zero: fact.zero, Tail: fact.tail, HasTail: fact.hasTail, Known: known, Values: values, Faults: faults}
-}
-
-func (f *Facts) LocalString(scope symbols.ScopeKey, name string) (string, bool) {
-	value, ok := f.localStrings[scope][name]
-	return value, ok
-}
-
-func (f *Facts) LocalNames(scope symbols.ScopeKey) []string {
-	values := f.localValues[scope]
-	result := make([]string, 0, len(values))
-	for name := range values {
-		result = append(result, name)
-	}
-	return result
-}
-
-func (f *Facts) GlobalNames() []string {
-	result := make([]string, 0, len(f.globalValues))
-	for name := range f.globalValues {
-		result = append(result, name)
-	}
-	return result
-}
-
 func (f *Facts) resetGlobal() {
 	clear(f.globalValues)
 	clear(f.globalArrays)

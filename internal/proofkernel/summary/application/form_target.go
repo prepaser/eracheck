@@ -55,10 +55,6 @@ func (v *FormTargetVerifier) VerifyCanonical(source, target string, facts []Form
 	return v.VerifyCanonicalWithProfile(source, target, facts, pkvalue.EngineCommon, policies...)
 }
 
-func (v *FormTargetVerifier) VerifyCanonicalIn(namespace policy.NameNamespace, source, target string, facts []FormFact, policies ...policy.NamePolicy) bool {
-	return v.VerifyCanonicalInWithProfile(namespace, source, target, facts, pkvalue.EngineCommon, policies...)
-}
-
 func (v *FormTargetVerifier) VerifyCanonicalWithProfile(source, target string, facts []FormFact, profile pkvalue.EngineProfile, policies ...policy.NamePolicy) bool {
 	return v.VerifyCanonicalInWithProfile(policy.NameFunctions, source, target, facts, profile, policies...)
 }
@@ -578,13 +574,6 @@ func formTruth(v pkvalue.Value) (bool, bool) {
 		return true, true
 	}
 	return v.Min <= 0 && v.Max >= 0, v.Min < 0 || v.Max > 0
-}
-
-func (p *FormTargetProof) Projection() evidence.FormTargetProof {
-	if p == nil || !p.authorized {
-		return evidence.FormTargetProof{}
-	}
-	return p.ProjectionFor(p.sourceHash, p.node, p.functionIdentity)
 }
 
 func (p *FormTargetProof) ProjectionFor(sourceHash [sha256.Size]byte, node int, functionID string) evidence.FormTargetProof {

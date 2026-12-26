@@ -33,10 +33,6 @@ type SummaryPostProof struct {
 	seal           [sha256.Size]byte
 }
 
-func (proof SummaryPostProof) Present() bool {
-	return proof.function != "" || proof.seal != [sha256.Size]byte{}
-}
-
 func IssueSummaryPostProof(input SummaryPostProofInput) (SummaryPostProof, bool) {
 	if input.Function == "" || !validDigest(input.SourceSHA256) || input.PolicyRevision == "" ||
 		input.SyntaxRevision == "" || input.Kind == 0 || input.Parameter < -1 || input.ValueSHA256 == "" ||
@@ -76,17 +72,9 @@ func (proof SummaryPostProof) Valid() bool {
 		proof.seal == summaryPostProofSeal(proof)
 }
 
-func (proof SummaryPostProof) Function() string       { return proof.function }
-func (proof SummaryPostProof) SourceSHA256() string   { return proof.sourceSHA256 }
-func (proof SummaryPostProof) PolicyRevision() string { return proof.policyRevision }
-func (proof SummaryPostProof) SyntaxRevision() string { return proof.syntaxRevision }
-func (proof SummaryPostProof) Profile() uint8         { return proof.profile }
-func (proof SummaryPostProof) Kind() uint8            { return proof.kind }
-func (proof SummaryPostProof) Name() string           { return proof.name }
-func (proof SummaryPostProof) Parameter() int         { return proof.parameter }
-func (proof SummaryPostProof) Suffix() string         { return proof.suffix }
-func (proof SummaryPostProof) ValueSHA256() string    { return proof.valueSHA256 }
-func (proof SummaryPostProof) ContextSHA256() string  { return proof.contextSHA256 }
+func (proof SummaryPostProof) Function() string { return proof.function }
+func (proof SummaryPostProof) Kind() uint8      { return proof.kind }
+func (proof SummaryPostProof) Name() string     { return proof.name }
 
 // SummaryPreservationProofInput describes a complete non-overlap claim. The
 // effects and mutation digests are source-derived and cannot be replaced by a
@@ -116,10 +104,6 @@ type SummaryPreservationProof struct {
 	refMask            uint64
 	scopedWritesSHA256 string
 	seal               [sha256.Size]byte
-}
-
-func (proof SummaryPreservationProof) Present() bool {
-	return proof.function != "" || proof.seal != [sha256.Size]byte{}
 }
 
 func IssueSummaryPreservationProof(input SummaryPreservationProofInput) (SummaryPreservationProof, bool) {
@@ -163,13 +147,5 @@ func (proof SummaryPreservationProof) Valid() bool {
 		proof.seal == summaryPreservationProofSeal(proof)
 }
 
-func (proof SummaryPreservationProof) Function() string           { return proof.function }
-func (proof SummaryPreservationProof) SourceSHA256() string       { return proof.sourceSHA256 }
-func (proof SummaryPreservationProof) PolicyRevision() string     { return proof.policyRevision }
-func (proof SummaryPreservationProof) SyntaxRevision() string     { return proof.syntaxRevision }
-func (proof SummaryPreservationProof) Profile() uint8             { return proof.profile }
-func (proof SummaryPreservationProof) ContextSHA256() string      { return proof.contextSHA256 }
-func (proof SummaryPreservationProof) Effects() uint64            { return proof.effects }
-func (proof SummaryPreservationProof) MutationSHA256() string     { return proof.mutationSHA256 }
-func (proof SummaryPreservationProof) RefMask() uint64            { return proof.refMask }
-func (proof SummaryPreservationProof) ScopedWritesSHA256() string { return proof.scopedWritesSHA256 }
+func (proof SummaryPreservationProof) Function() string { return proof.function }
+func (proof SummaryPreservationProof) RefMask() uint64  { return proof.refMask }

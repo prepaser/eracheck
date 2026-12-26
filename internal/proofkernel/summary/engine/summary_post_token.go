@@ -184,10 +184,6 @@ func (t SummaryPostToken) CertifiesResource(function, name string, value value2.
 		t.name == name && t.value == value
 }
 
-// PostProof returns the source-bound projection for consumers that do not
-// need the proofkernel summary implementation.
-func (t SummaryPostToken) PostProof() evidence.SummaryPostProof { return t.proof }
-
 func summaryPostTokens(
 	function SummaryFunction,
 	state summaryState,

@@ -28,13 +28,6 @@ type Frame struct {
 	flowstate.MapStatePool
 }
 
-func (s *Frame) CloneMapState(source flowvalue.Env) flowvalue.Env {
-	if s == nil {
-		return (*flowstate.MapStatePool)(nil).CloneMapState(source)
-	}
-	return s.MapStatePool.CloneMapState(source)
-}
-
 func (s *Frame) ResetMapStateLeases() {
 	if s == nil {
 		return
@@ -54,17 +47,6 @@ func (s *Frame) AcquireEdgeLiveMapState(source flowvalue.Env, liveness *Abstract
 		return acquireEdgeLiveMapState(nil, source, liveness, at, next)
 	}
 	return acquireEdgeLiveMapState(&s.MapStatePool, source, liveness, at, next)
-}
-
-func (s *Frame) ReleaseMapState(lease *flowstate.MapStateLease) {
-	if s == nil {
-		if lease != nil && lease.Detached {
-			lease.Release()
-			return
-		}
-		panic("flow: nil map state pool")
-	}
-	s.MapStatePool.ReleaseMapState(lease)
 }
 
 func (s *Frame) Reset() {

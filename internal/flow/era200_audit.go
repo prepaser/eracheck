@@ -4,12 +4,9 @@ import (
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 )
 
-type ERA200AuditKind = flowreport.ERA200AuditKind
 type LineageSuppressionAuditRecord = flowreport.LineageSuppressionAuditRecord
 type ProofOutcomeAuditRecord = flowreport.ProofOutcomeAuditRecord
 type ProofOutcomeAuditSummary = flowreport.ProofOutcomeAuditSummary
-type ERA200OriginKind = flowreport.ERA200OriginKind
-type ERA200RegionCause = flowreport.ERA200RegionCause
 type ERA200AuditOrigin = flowreport.ERA200AuditOrigin
 type ERA200AuditRecord = flowreport.ERA200AuditRecord
 

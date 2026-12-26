@@ -30,7 +30,6 @@ type VerifiedNode struct {
 }
 
 func (node VerifiedNode) Operand() string { return node.operand }
-func (node VerifiedNode) EmptyCase() bool { return node.caseEmpty }
 
 type VerifiedCFG struct {
 	Nodes            []VerifiedNode

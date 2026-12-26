@@ -2,8 +2,6 @@ package value
 
 type ValueKind uint8
 
-type Kind = ValueKind
-
 const (
 	UnknownValue ValueKind = iota
 	IntegerValue

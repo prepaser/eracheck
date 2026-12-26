@@ -4,25 +4,14 @@ import (
 	pkcontracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
-	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
-	proofxml "github.com/prepaser/eracheck/internal/proofkernel/xmlproof"
 )
-
-type GameBaseDefaultCharacterWitness = proofsource.GameBaseDefaultCharacterWitness
-
-type DataTableXMLValidation = proofxml.DataTableXMLValidation
-
-const DataTableXMLValid = proofxml.DataTableXMLValid
-
-type SourceMarkerMode = pkpolicy.SourceMarkerMode
 
 type Value = pkvalue.Value
 type ValueKind = pkvalue.ValueKind
 type EngineProfile = pkvalue.EngineProfile
 type NamePolicy = pkpolicy.NamePolicy
 type NameNamespace = pkpolicy.NameNamespace
-type NameMatch = pkpolicy.NameMatch
 
 const (
 	NameMatchUnknown = pkpolicy.NameMatchUnknown
@@ -32,11 +21,7 @@ const (
 
 type SyntaxPolicy = pkpolicy.SyntaxPolicy
 type Contract = pkcontracts.Contract
-type ResultKind = pkcontracts.ResultKind
-type ContractArgument = pkcontracts.ContractArgument
 type VerifierContractVariant = pkcontracts.VerifierContractVariant
-
-var VerifierContracts = pkcontracts.VerifierContracts
 
 type VerifierContractKind = pkcontracts.VerifierContractKind
 

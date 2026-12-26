@@ -76,17 +76,9 @@ func (proof SummaryActualProof) Matches(function string, parameter int, node uin
 	return proof.Valid() && proof.function == function && proof.parameter == parameter && proof.node == node && proof.certificateSourceSHA256 == sourceSHA256
 }
 
-func (proof SummaryActualProof) Function() string { return proof.function }
-func (proof SummaryActualProof) Parameter() int   { return proof.parameter }
-func (proof SummaryActualProof) Node() uint32     { return proof.node }
-func (proof SummaryActualProof) CertificateSourceSHA256() string {
-	return proof.certificateSourceSHA256
-}
-func (proof SummaryActualProof) ExpressionSHA256() string  { return proof.expressionSHA256 }
-func (proof SummaryActualProof) CallSourceSHA256() string  { return proof.callSourceSHA256 }
-func (proof SummaryActualProof) DeclarationSHA256() string { return proof.declarationSHA256 }
-func (proof SummaryActualProof) EvaluationSHA256() string  { return proof.evaluationSHA256 }
-func (proof SummaryActualProof) Statement() uint32         { return proof.statement }
+func (proof SummaryActualProof) Function() string  { return proof.function }
+func (proof SummaryActualProof) Node() uint32      { return proof.node }
+func (proof SummaryActualProof) Statement() uint32 { return proof.statement }
 func (proof SummaryActualProof) StatementSourceSHA256() string {
 	return proof.statementSourceSHA256
 }

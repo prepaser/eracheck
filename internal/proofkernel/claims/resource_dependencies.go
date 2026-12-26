@@ -21,8 +21,6 @@ type StateResult = contracts.StateResult
 type StateResultProfiles = contracts.StateResultProfiles
 type StateResults = contracts.StateResults
 type Contract = contracts.Contract
-type ContractArgument = contracts.ContractArgument
-type ContractAvailability = contracts.ContractAvailability
 type VerifierContractVariant = contracts.VerifierContractVariant
 type VerifierContractKind = contracts.VerifierContractKind
 

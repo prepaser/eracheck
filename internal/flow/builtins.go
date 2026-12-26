@@ -4,19 +4,6 @@ import (
 	"github.com/prepaser/eracheck/internal/contracts"
 )
 
-type BuiltinKind = contracts.BuiltinKind
-type BuiltinReturn = contracts.BuiltinReturn
-type BuiltinSupport = contracts.BuiltinSupport
-type BuiltinUnsupportedReason = contracts.BuiltinUnsupportedReason
-type BuiltinEffect = contracts.BuiltinEffect
-type EffectMask = contracts.EffectMask
-type BuiltinSemantic = contracts.BuiltinSemantic
-type BuiltinContractFamily = contracts.BuiltinContractFamily
-type BuiltinArgumentPolicy = contracts.BuiltinArgumentPolicy
-type BuiltinEvaluatorFamily = contracts.BuiltinEvaluatorFamily
-type BuiltinTransferFamily = contracts.BuiltinTransferFamily
-type BuiltinSpec = contracts.BuiltinSpec
-
 const (
 	BuiltinCommand                   = contracts.BuiltinCommand
 	BuiltinMethod                    = contracts.BuiltinMethod
@@ -87,26 +74,4 @@ const (
 	BuiltinTransferBroad             = contracts.BuiltinTransferBroad
 	BuiltinTransferMethodResult      = contracts.BuiltinTransferMethodResult
 	BuiltinTransferMapGetKeys        = contracts.BuiltinTransferMapGetKeys
-)
-
-type BuiltinResourceFamily = contracts.BuiltinResourceFamily
-type BuiltinResourceOperation = contracts.BuiltinResourceOperation
-
-const (
-	BuiltinResourceNone          = contracts.BuiltinResourceNone
-	BuiltinResourceMap           = contracts.BuiltinResourceMap
-	BuiltinResourceXML           = contracts.BuiltinResourceXML
-	BuiltinResourceDataTable     = contracts.BuiltinResourceDataTable
-	BuiltinResourceGraphics      = contracts.BuiltinResourceGraphics
-	BuiltinResourceSprite        = contracts.BuiltinResourceSprite
-	BuiltinResourceOperationNone = contracts.BuiltinResourceOperationNone
-	BuiltinResourceCreate        = contracts.BuiltinResourceCreate
-	BuiltinResourceExist         = contracts.BuiltinResourceExist
-	BuiltinResourceRelease       = contracts.BuiltinResourceRelease
-	BuiltinResourceMapGet        = contracts.BuiltinResourceMapGet
-	BuiltinResourceMapHas        = contracts.BuiltinResourceMapHas
-	BuiltinResourceMapSet        = contracts.BuiltinResourceMapSet
-	BuiltinResourceMapRemove     = contracts.BuiltinResourceMapRemove
-	BuiltinResourceMapSize       = contracts.BuiltinResourceMapSize
-	BuiltinResourceMapClear      = contracts.BuiltinResourceMapClear
 )

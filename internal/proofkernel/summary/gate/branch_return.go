@@ -45,29 +45,11 @@ type branchReturnNode struct {
 
 func (g BranchReturnGate) Name() string { return g.name }
 
-func (g BranchReturnGate) Evidence() ParameterizedGateEvidence {
-	result := g.evidence
-	result.Helpers = append([]ParameterizedGateHelperEvidence(nil), result.Helpers...)
-	return result
-}
-
 func (g BranchReturnGate) Policy() pkpolicy.NamePolicy {
 	if g.program == nil {
 		return pkpolicy.NamePolicy{}
 	}
 	return g.program.policy
-}
-func (g BranchReturnGate) Syntax() pkpolicy.SyntaxPolicy {
-	if g.program == nil {
-		return pkpolicy.SyntaxPolicy{}
-	}
-	return g.program.syntax
-}
-func (g BranchReturnGate) Profile() pkvalue.EngineProfile {
-	if g.program == nil {
-		return pkvalue.EngineCommon
-	}
-	return g.program.profile
 }
 
 func (g BranchReturnGate) Fingerprint() string {

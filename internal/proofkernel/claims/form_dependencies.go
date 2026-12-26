@@ -10,7 +10,6 @@ import (
 )
 
 type Value = value.Value
-type ValueKind = value.ValueKind
 type EngineProfile = value.EngineProfile
 type NameMatch = policy.NameMatch
 type FormFact = application.FormFact
@@ -21,7 +20,6 @@ type RuntimeFactLineageWitness = lineage.RuntimeFactLineageWitness
 type RuntimeFactTransition = lineage.RuntimeFactTransition
 type RuntimeFactWitness = lineage.RuntimeFactWitness
 type RuntimeStatementPreservationWitness = lineage.RuntimeStatementPreservationWitness
-type RuntimeFactKind = lineage.RuntimeFactKind
 
 const RuntimeFactDirectAssignment = lineage.RuntimeFactDirectAssignment
 

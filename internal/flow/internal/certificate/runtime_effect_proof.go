@@ -79,11 +79,6 @@ type characterKeyTable struct {
 	known bool
 }
 
-func (c *SourceAuthorities) CharacterKey(table, key string) (bool, bool) {
-	_, exists, known := c.CharacterKeyIndex(table, key)
-	return exists, known
-}
-
 func (c *SourceAuthorities) CharacterKeyIndex(table, key string) (int, bool, bool) {
 	entry := c.characterKeyTable(table)
 	if !entry.known {

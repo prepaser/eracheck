@@ -66,12 +66,4 @@ func (authorization FormTargetAuthorization) Matches(sourceSHA256 string, node i
 		authorization.factsSHA256 == factsSHA256 && authorization.summariesSHA256 == summariesSHA256
 }
 
-func (authorization FormTargetAuthorization) SourceSHA256() string { return authorization.sourceSHA256 }
-func (authorization FormTargetAuthorization) Node() int            { return authorization.node }
-func (authorization FormTargetAuthorization) FunctionID() string   { return authorization.functionID }
-func (authorization FormTargetAuthorization) Namespace() uint8     { return authorization.namespace }
-func (authorization FormTargetAuthorization) Profile() uint8       { return authorization.profile }
-func (authorization FormTargetAuthorization) FactsSHA256() string  { return authorization.factsSHA256 }
-func (authorization FormTargetAuthorization) SummariesSHA256() string {
-	return authorization.summariesSHA256
-}
+func (authorization FormTargetAuthorization) Node() int { return authorization.node }

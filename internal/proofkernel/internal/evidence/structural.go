@@ -72,29 +72,11 @@ func (proof CFGProof) Valid() bool {
 	return proof.seal == cfgProofSeal(proof)
 }
 
-func (proof CFGProof) FunctionIdentity() string   { return proof.functionIdentity }
-func (proof CFGProof) SourceSHA256() string       { return proof.sourceSHA256 }
-func (proof CFGProof) PolicyRevision() string     { return proof.policyRevision }
-func (proof CFGProof) SyntaxRevision() string     { return proof.syntaxRevision }
-func (proof CFGProof) Profile() uint8             { return proof.profile }
-func (proof CFGProof) NodeCount() int             { return proof.nodeCount }
-func (proof CFGProof) TopologySHA256() string     { return proof.topologySHA256 }
-func (proof CFGProof) AvailabilitySHA256() string { return proof.availabilitySHA256 }
-
-// CFGProofExpectation identifies the CFG context a consumer is about to use.
-type CFGProofExpectation struct {
-	FunctionIdentity string
-	SourceSHA256     string
-	PolicyRevision   string
-	SyntaxRevision   string
-	Profile          uint8
-}
-
-func (proof CFGProof) Matches(expectation CFGProofExpectation) bool {
-	return proof.Valid() && proof.functionIdentity == expectation.FunctionIdentity &&
-		proof.sourceSHA256 == expectation.SourceSHA256 && proof.policyRevision == expectation.PolicyRevision &&
-		proof.syntaxRevision == expectation.SyntaxRevision && proof.profile == expectation.Profile
-}
+func (proof CFGProof) SourceSHA256() string   { return proof.sourceSHA256 }
+func (proof CFGProof) PolicyRevision() string { return proof.policyRevision }
+func (proof CFGProof) SyntaxRevision() string { return proof.syntaxRevision }
+func (proof CFGProof) Profile() uint8         { return proof.profile }
+func (proof CFGProof) NodeCount() int         { return proof.nodeCount }
 
 // AlignmentProofInput binds an explicit alignment value to a CFG proof and
 // one statement. The value is represented by a caller-independent digest.
@@ -155,8 +137,6 @@ func (proof AlignmentProof) Valid() bool {
 func (proof AlignmentProof) CFG() CFGProof                 { return proof.cfg }
 func (proof AlignmentProof) Node() int                     { return proof.node }
 func (proof AlignmentProof) Statement() uint32             { return proof.statement }
-func (proof AlignmentProof) ValueSHA256() string           { return proof.valueSHA256 }
-func (proof AlignmentProof) SourceSHA256() string          { return proof.sourceSHA256 }
 func (proof AlignmentProof) StatementSourceSHA256() string { return proof.statementSourceSHA256 }
 func (proof AlignmentProof) Value() (ValueProjection, bool) {
 	return proof.value, proof.Valid() && proof.value.Kind != 0
@@ -279,21 +259,15 @@ func (proof AggregateProof) Valid() bool {
 		proof.seal == aggregateProofSeal(proof)
 }
 
-func (proof AggregateProof) SourceSHA256() string      { return proof.sourceSHA256 }
-func (proof AggregateProof) PolicyRevision() string    { return proof.policyRevision }
-func (proof AggregateProof) SyntaxRevision() string    { return proof.syntaxRevision }
-func (proof AggregateProof) Profile() uint8            { return proof.profile }
-func (proof AggregateProof) Array() string             { return proof.array }
-func (proof AggregateProof) Kind() uint8               { return proof.kind }
-func (proof AggregateProof) Axis() uint8               { return proof.axis }
-func (proof AggregateProof) Start() int                { return proof.start }
-func (proof AggregateProof) End() int                  { return proof.end }
-func (proof AggregateProof) DeclarationSHA256() string { return proof.declarationSHA256 }
-func (proof AggregateProof) SelectorsSHA256() string   { return proof.selectorsSHA256 }
-func (proof AggregateProof) ElementsSHA256() string    { return proof.elementsSHA256 }
-func (proof AggregateProof) ResultSHA256() string      { return proof.resultSHA256 }
-func (proof AggregateProof) Node() uint32              { return proof.node }
-func (proof AggregateProof) CallName() string          { return proof.callName }
+func (proof AggregateProof) SourceSHA256() string   { return proof.sourceSHA256 }
+func (proof AggregateProof) PolicyRevision() string { return proof.policyRevision }
+func (proof AggregateProof) SyntaxRevision() string { return proof.syntaxRevision }
+func (proof AggregateProof) Profile() uint8         { return proof.profile }
+func (proof AggregateProof) Array() string          { return proof.array }
+func (proof AggregateProof) Kind() uint8            { return proof.kind }
+func (proof AggregateProof) End() int               { return proof.end }
+func (proof AggregateProof) Node() uint32           { return proof.node }
+func (proof AggregateProof) CallName() string       { return proof.callName }
 func (proof AggregateProof) Result() (ValueProjection, bool) {
 	return proof.result, proof.Valid() && proof.result.Kind != 0
 }

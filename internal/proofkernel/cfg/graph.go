@@ -61,18 +61,6 @@ func compileUniqueEdges(edges []edgeSet, nonReturning []bool) *Graph {
 	return graph
 }
 
-// Clone returns an independent graph with the same CSR data.
-func (g *Graph) Clone() *Graph {
-	if g == nil {
-		return nil
-	}
-	return &Graph{
-		Offsets:      append([]uint32(nil), g.Offsets...),
-		Targets:      append([]uint32(nil), g.Targets...),
-		NonReturning: append([]bool(nil), g.NonReturning...),
-	}
-}
-
 // Reachable returns the nodes reachable from entry node zero. A true
 // nonReturning entry stops traversal after that node, including caller-supplied
 // overrides for graphs whose intrinsic return metadata is incomplete.

@@ -196,14 +196,6 @@ func (c SummaryCallCapability) Name() string {
 	return c.Capability.Name()
 }
 
-func (c SummaryCallCapability) ReturnProgram() evidence.ReturnExpressionProgram {
-	return c.CallProof().ReturnProgram()
-}
-
-func (c SummaryCallCapability) Parameters() []evidence.SummaryParameter {
-	return c.CallProof().Parameters()
-}
-
 func summaryCapabilityProofInput(c *SummaryCapability) evidence.SummaryCallProofInput {
 	if c == nil {
 		return evidence.SummaryCallProofInput{}

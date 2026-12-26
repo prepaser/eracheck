@@ -30,10 +30,3 @@ func (b *FormTargetBinding) Fingerprint() [32]byte {
 	}
 	return b.fingerprint()
 }
-
-func (b *FormTargetBinding) ProjectionFor(identity [32]byte, node int, functionID, boundSource string) FormTargetProof {
-	if b == nil || b.projection == nil {
-		return FormTargetProof{}
-	}
-	return b.projection(identity, node, functionID, boundSource)
-}

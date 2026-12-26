@@ -22,19 +22,6 @@ type FunctionView struct {
 	Index  int
 }
 
-type ReadView interface {
-	Policy() Policy
-	Function(string) (FunctionView, bool)
-	FunctionDefinition(string) (FunctionView, bool)
-	Global(string) (model.GlobalSymbol, bool)
-	Variable(owner, path, name string) (model.VariableSymbol, LookupStatus)
-	Declaration(string) (model.DeclarationSyntax, bool)
-	IsAmbiguous(string) bool
-	IsConditionalGlobal(string) bool
-	IsConditionalLocal(owner, name string) bool
-	NameTables() model.NameTables
-}
-
 type labelScope struct {
 	entries   []labelEntry
 	aliases   map[string][]int
@@ -92,13 +79,12 @@ func (i *Index) ScopePath(path string) string {
 	return model.NormalizeLazyPath("", path)
 }
 
-func (i *Index) Policy() Policy                       { return i.policy }
-func (i *Index) Functions() []model.FunctionSymbol    { return i.functions }
-func (i *Index) Variables() []model.VariableSymbol    { return i.variables }
-func (i *Index) Globals() []model.GlobalSymbol        { return i.globals }
-func (i *Index) Labels() []model.LabelSymbol          { return i.labels }
-func (i *Index) NameTables() model.NameTables         { return i.nameTables }
-func (i *Index) SetNameTables(value model.NameTables) { i.nameTables = value }
+func (i *Index) Policy() Policy                    { return i.policy }
+func (i *Index) Functions() []model.FunctionSymbol { return i.functions }
+func (i *Index) Variables() []model.VariableSymbol { return i.variables }
+func (i *Index) Globals() []model.GlobalSymbol     { return i.globals }
+func (i *Index) Labels() []model.LabelSymbol       { return i.labels }
+func (i *Index) NameTables() model.NameTables      { return i.nameTables }
 func (i *Index) Declaration(name string) (model.DeclarationSyntax, bool) {
 	value, ok := i.declarations[i.policy.Variable(name)]
 	return value, ok
@@ -144,10 +130,6 @@ func (i *Index) SetFunction(index int, value model.FunctionSymbol) {
 		i.functionIndex[key] = index
 	}
 }
-func (i *Index) SetVariables(values []model.VariableSymbol) {
-	i.variables = values
-	i.rebuildVariables()
-}
 func (i *Index) SetVariable(index int, value model.VariableSymbol) {
 	if index < 0 || index >= len(i.variables) {
 		return
@@ -189,7 +171,6 @@ func (i *Index) SetGlobal(index int, value model.GlobalSymbol) {
 		i.globalIndex[key] = index
 	}
 }
-func (i *Index) SetLabels(values []model.LabelSymbol) { i.labels = values }
 func (i *Index) AddFunction(value model.FunctionSymbol) int {
 	key := i.policy.FunctionDefinitionOrFunction(value.Name)
 	n := len(i.functions)
@@ -288,10 +269,6 @@ func (i *Index) PossibleLabels() []model.LabelSymbol {
 		labels = append(labels, scope.possible...)
 	}
 	return labels
-}
-func (i *Index) Label(body model.StatementID, name string) (int, bool) {
-	index, status := i.LabelStatus(body, name)
-	return index, status == LookupKnown
 }
 func (i *Index) LabelStatus(body model.StatementID, name string) (int, LookupStatus) {
 	scope := i.labelIndex[body]
@@ -489,7 +466,6 @@ func (i *Index) InvalidateScopeConstants(owner, path string) {
 	key := ScopeKey{Owner: i.policy.ScopeOwner(owner), Path: i.ScopePath(path)}
 	delete(i.scopeConstants, key)
 }
-func (i *Index) Rebuild() { i.rebuildFunctions(); i.rebuildGlobals(); i.rebuildVariables() }
 func (i *Index) rebuildFunctions() {
 	clear(i.functionIndex)
 	for n, value := range i.functions {
@@ -510,17 +486,6 @@ func (i *Index) rebuildGlobals() {
 	clear(i.globalIndex)
 	for n, value := range i.globals {
 		i.globalIndex[i.policy.Variable(value.Name)] = n
-	}
-}
-func (i *Index) rebuildVariables() {
-	i.firstVariable = nil
-	clear(i.localIndex)
-	for n, value := range i.variables {
-		key := ScopeKey{Owner: i.policy.ScopeOwner(value.Function), Path: i.ScopePath(value.At.File)}
-		if i.localIndex[key] == nil {
-			i.localIndex[key] = map[string]int{}
-		}
-		i.localIndex[key][i.policy.Variable(value.Name)] = n
 	}
 }
 

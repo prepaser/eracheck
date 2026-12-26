@@ -4,7 +4,6 @@ import "github.com/prepaser/eracheck/internal/model"
 
 type ExprID = model.ExprID
 type SymbolID = model.SymbolID
-type ExprKind = model.ExprKind
 type ExprNode = model.ExprNode
 
 const (

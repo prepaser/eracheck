@@ -842,14 +842,6 @@ func (s Source) Line(index int) Statement {
 	return Statement{Store: s.store, Model: s.Model, ID: id}
 }
 
-func (s Source) MaterializeLines() []Statement {
-	lines := make([]Statement, s.LineCount())
-	for i := range lines {
-		lines[i] = s.Line(i)
-	}
-	return lines
-}
-
 func (s Source) FunctionCount() int {
 	if s.store != nil {
 		return len(s.testFunctions)

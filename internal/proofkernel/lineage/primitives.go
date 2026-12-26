@@ -25,18 +25,14 @@ import (
 )
 
 type Value = value.Value
-type ValueKind = value.ValueKind
 type EngineProfile = value.EngineProfile
 type NamePolicy = policy.NamePolicy
-type NameNamespace = policy.NameNamespace
 type NameMatch = policy.NameMatch
 type SyntaxPolicy = policy.SyntaxPolicy
 type Contract = contracts.Contract
 type VerifierContractKind = contracts.VerifierContractKind
 type ExprCertificate = pkexpr.ExprCertificate
 type ExprNode = pkexpr.ExprNode
-type ExprNodeKind = pkexpr.ExprNodeKind
-type Provenance = pkexpr.Provenance
 type ArgumentEvaluationContext = pkexpr.ArgumentEvaluationContext
 type Node = graph2.Node
 type CFGCertificate = graph2.CFGCertificate
@@ -48,7 +44,6 @@ type SummaryActualWitness = application.SummaryActualWitness
 type EvaluationSourceReader = pkexpr.EvaluationSourceReader
 type CharacterCatalog = proofsource.CharacterCatalog
 type CharacterCatalogSource = proofsource.CharacterCatalogSource
-type CharacterSPMode = proofsource.CharacterSPMode
 type GameBaseDefaultCharacterWitness = proofsource.GameBaseDefaultCharacterWitness
 type ResourceStateWitness = resource.ResourceStateWitness
 type RuntimeFactCallPreserveWitness struct {
