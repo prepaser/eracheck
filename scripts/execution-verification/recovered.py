@@ -27,15 +27,19 @@ def run(binary, row, target):
     ]
     if row["case"] == "debug-assert":
         args.append("-debug")
-    return subprocess.run(args + [str(target)], check=True, capture_output=True, env=ENV, timeout=30).stdout
-
-
-def diagnostics(result):
-    return [[d["code"], d["line"], d["message"]] for d in json.loads(result)["diagnostics"]]
+    output = subprocess.run(args + [str(target)], check=True, capture_output=True, env=ENV, timeout=30).stdout
+    try:
+        items = json.loads(output)["diagnostics"]
+        if not isinstance(items, list):
+            raise TypeError("expected a diagnostics array")
+        diagnostics = [[d["code"], d["line"], d["message"]] for d in items]
+    except (ValueError, KeyError, TypeError) as error:
+        raise SystemExit(f"{binary} returned invalid JSON diagnostics for {row['case']} ({row['profile']}): {error}") from error
+    return output, diagnostics
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Smoke-test recovered cases. Use --reference to compare candidate output.")
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--reference", type=Path, help="compare complete proof JSON with this binary")
     parser.add_argument("--historical", type=Path, help="check recorded diagnostics with the historical binary")
@@ -55,14 +59,17 @@ def main():
         target = CASES / row["case"]
         if row["file"]:
             target /= "main.erb"
-        result = run(candidate, row, target)
-        if reference and result != run(reference, row, target):
+        result, _ = run(candidate, row, target)
+        if reference and result != run(reference, row, target)[0]:
             print("proof mismatch:", row["case"], row["profile"], flush=True)
             failures += 1
-        if historical and diagnostics(run(historical, row, target)) != row["diagnostics"]:
+        if historical and run(historical, row, target)[1] != row["diagnostics"]:
             print("historical mismatch:", row["case"], row["profile"], flush=True)
             failures += 1
-    print(f"checked {len(rows)} observations; failures: {failures}")
+    mode = "candidate comparison" if reference else "candidate smoke test"
+    if historical:
+        mode += " and historical check"
+    print(f"{mode}: {len(rows)} observations, {failures} failures")
     if failures:
         raise SystemExit(1)
 
