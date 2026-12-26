@@ -8,10 +8,12 @@ import (
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
 	flowvalue "github.com/prepaser/eracheck/internal/flow/internal/value"
 
+	"github.com/prepaser/eracheck/internal/proofkernel/lineage"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
 
 type States struct {
+	correlated map[int]flowvalue.Env
 	maps       []flowvalue.Env
 	facts      []flowstate.FactState
 	smalls     []*floweval.SmallStateView
@@ -54,6 +56,45 @@ func (t States) Len() int {
 }
 
 func (t States) Reader(index int) (flowstate.Reader, bool) {
+	base, ok := t.baseReader(index)
+	if ok && t.correlated[index] != nil {
+		return floweval.OverlayStateReader{Parent: base, Values: t.correlated[index]}, true
+	}
+	return base, ok
+}
+
+func (t *States) RefineCorrelations(cfg lineage.CFGCertificate, nodes []Node) []int {
+	uncertain := func(at int) bool {
+		return nodes[at].UncertainOperands || CfgNodeIR(nodes[at]).ConditionalPresence()
+	}
+	return lineage.CorrelatedScalars(cfg, uncertain, func(at int, name string, number int) {
+		state, reached := t.baseReader(at)
+		if !reached {
+			return
+		}
+		value := flowvalue.WithAbstractDependency(flowvalue.Constant(number), flowvalue.AbstractRangeProof, name)
+		if old, found := state.LookupFact(flowstate.NewFactKey(name)); found && old.IsConstant() {
+			if old.Min != number {
+				return
+			}
+			value = old
+		}
+		if t.correlated == nil {
+			t.correlated = make(map[int]flowvalue.Env)
+		}
+		if t.correlated[at] == nil {
+			t.correlated[at] = make(flowvalue.Env)
+		}
+		t.correlated[at][name] = value
+	})
+}
+
+func (t States) ProvesCorrelation(at int, name string, value flowvalue.Value) bool {
+	exact, ok := t.correlated[at][name]
+	return ok && value.IsConstant() && value.Min == exact.Min
+}
+
+func (t States) baseReader(index int) (flowstate.Reader, bool) {
 	if index < 0 || index >= t.Len() {
 		return nil, false
 	}

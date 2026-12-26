@@ -85,7 +85,9 @@ func (s structureAnalyzer) ConsumeFunctionBoundary(analysis *orderedAnalysis, sr
 	analysis.headerOpen = true
 	s.InitializeFunctionScope(analysis, candidate)
 	analysis.dead = false
-	analysis.structureUncertain = analysis.uncertainFunctions[src.ID]
+	fn, _ := analysis.source.FunctionAtHeader(src.ID)
+	analysis.structureUncertain = fn.StructureUncertain
+	analysis.flowUncertain = fn.FlowUncertain
 }
 
 func (s structureAnalyzer) FunctionBoundaryCandidate(src preprocessedSourceLine) flowir.Function {

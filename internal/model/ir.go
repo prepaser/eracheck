@@ -280,9 +280,11 @@ type StatementRange struct {
 }
 
 type FunctionRange struct {
-	Name       SymbolID
-	Header     StatementID
-	Statements StatementRange
+	Name               SymbolID
+	Header             StatementID
+	Statements         StatementRange
+	StructureUncertain bool
+	FlowUncertain      bool
 }
 
 // FlowLine packs the flow projection into the same width as StatementID.

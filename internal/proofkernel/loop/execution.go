@@ -761,6 +761,7 @@ func sourceExecutionConstant(source string, wanted int, policies ...pkpolicy.Nam
 }
 
 type forExecutionBranch struct {
+	selector   string
 	conditions []syntax.Ref
 	current    syntax.Ref
 	hasCurrent bool
@@ -790,6 +791,12 @@ func forExecutionStatementContext(arena *syntax.Arena, body []string, lines []Ex
 	pendingSIFLine := -2
 	for i, source := range body {
 		command, operand := sourceCommand(strings.TrimSpace(source))
+		if len(stack) > 0 && stack[len(stack)-1].selector != "" && !stack[len(stack)-1].hasCurrent && !stack[len(stack)-1].elseSeen && command != "CASE" {
+			return forExecutionContext{}, false
+		}
+		if i == target && (command == "SELECTCASE" || command == "CASE" || command == "CASEELSE" || command == "ENDSELECT") {
+			return forExecutionContext{}, false
+		}
 		if i == target {
 			if pendingSIF.Valid() {
 				if pendingSIFLine != i-1 || !forExecutionPhysicallyAdjacent(lines, pendingSIFLine, i) {
@@ -814,7 +821,7 @@ func forExecutionStatementContext(arena *syntax.Arena, body []string, lines []Ex
 				}
 				stack = append(stack, forExecutionBranch{current: condition, hasCurrent: true})
 			} else if command == "ELSEIF" {
-				if len(stack) == 0 || stack[len(stack)-1].elseSeen {
+				if len(stack) == 0 || stack[len(stack)-1].selector != "" || stack[len(stack)-1].elseSeen {
 					return forExecutionContext{}, false
 				}
 				condition, ok := parseExpressionIn(arena, operand)
@@ -830,6 +837,33 @@ func forExecutionStatementContext(arena *syntax.Arena, body []string, lines []Ex
 			continue
 		}
 		switch command {
+		case "SELECTCASE":
+			if pendingSIF.Valid() || resolver == nil || resolver.source == nil {
+				return forExecutionContext{}, false
+			}
+			selector, parsed := parseExpressionIn(arena, operand)
+			name, named := forExecutionNameKey(resolver, pkpolicy.NameVariables, strings.TrimSpace(operand))
+			counterName, counterOK := forExecutionNameKey(resolver, pkpolicy.NameVariables, counter)
+			if !parsed || selector.Kind() != syntax.Identifier || !named || !counterOK || name != counterName || !resolver.locals[name] {
+				return forExecutionContext{}, false
+			}
+			stack = append(stack, forExecutionBranch{selector: strings.TrimSpace(operand)})
+			continue
+		case "CASE":
+			if pendingSIF.Valid() || len(stack) == 0 || stack[len(stack)-1].selector == "" || stack[len(stack)-1].elseSeen {
+				return forExecutionContext{}, false
+			}
+			branch := &stack[len(stack)-1]
+			text, valid := forSelectionCondition(branch.selector, operand)
+			condition, parsed := parseExpressionIn(arena, text)
+			if !valid || !parsed || !forExecutionConditionWithResolver(condition, counter, resolver) {
+				return forExecutionContext{}, false
+			}
+			if branch.hasCurrent {
+				branch.conditions = append(branch.conditions, branch.current)
+			}
+			branch.current, branch.hasCurrent = condition, true
+			continue
 		case "SIF":
 			condition, ok := parseExpressionIn(arena, operand)
 			if !ok || !forExecutionConditionWithResolver(condition, counter, resolver) || pendingSIF.Valid() {
@@ -844,7 +878,7 @@ func forExecutionStatementContext(arena *syntax.Arena, body []string, lines []Ex
 			}
 			stack = append(stack, forExecutionBranch{current: condition, hasCurrent: true})
 		case "ELSEIF":
-			if len(stack) == 0 || stack[len(stack)-1].elseSeen {
+			if len(stack) == 0 || stack[len(stack)-1].selector != "" || stack[len(stack)-1].elseSeen {
 				return forExecutionContext{}, false
 			}
 			condition, ok := parseExpressionIn(arena, operand)
@@ -856,20 +890,33 @@ func forExecutionStatementContext(arena *syntax.Arena, body []string, lines []Ex
 				branch.conditions = append(branch.conditions, branch.current)
 			}
 			branch.current, branch.hasCurrent = condition, true
-		case "ELSE":
-			if len(stack) == 0 || stack[len(stack)-1].elseSeen {
+		case "ELSE", "CASEELSE":
+			if len(stack) == 0 || stack[len(stack)-1].elseSeen || strings.TrimSpace(operand) != "" {
 				return forExecutionContext{}, false
 			}
 			branch := &stack[len(stack)-1]
+			if (branch.selector != "") != (command == "CASEELSE") || command == "CASEELSE" && (pendingSIF.Valid() || !branch.hasCurrent) {
+				return forExecutionContext{}, false
+			}
 			if branch.hasCurrent {
 				branch.conditions = append(branch.conditions, branch.current)
 			}
 			branch.current, branch.hasCurrent, branch.elseSeen = syntax.Ref{}, false, true
-		case "ENDIF":
-			if len(stack) == 0 {
+			if command == "CASEELSE" {
+				continue
+			}
+		case "ENDIF", "ENDSELECT":
+			if len(stack) == 0 || (stack[len(stack)-1].selector != "") != (command == "ENDSELECT") || strings.TrimSpace(operand) != "" {
+				return forExecutionContext{}, false
+			}
+			branch := stack[len(stack)-1]
+			if command == "ENDSELECT" && (pendingSIF.Valid() || !branch.hasCurrent && !branch.elseSeen) {
 				return forExecutionContext{}, false
 			}
 			stack = stack[:len(stack)-1]
+			if command == "ENDSELECT" {
+				continue
+			}
 		case "BREAK", "CONTINUE", "RETURN":
 			if strings.TrimSpace(operand) != "" {
 				return forExecutionContext{}, false

@@ -45,6 +45,7 @@ import (
 )
 
 type cfgAnalysis struct {
+	scalarExcluded      []int
 	nodes               []flowcfg.Node
 	edges               []flowgraph.EdgeSet
 	states              flowcfg.States
@@ -551,9 +552,11 @@ func (s *cfgStream) ConstantCondition(expression flowir.OperandIR, line flowir.S
 	); ok {
 		return value, true
 	}
-	if value := floweval.EvalAbstractID(
-		expression.Arena, expression.Expression, s.SymbolFacts,
-	); value.IsConstant() {
+	if value := floweval.EvalAbstractStateID(expression.Arena, expression.Expression, floweval.Context{
+		Reader: floweval.MapTransferAccess(s.SymbolFacts, expression.Arena.ArenaPolicy()),
+		Values: s.SymbolFacts, MapMode: true, RuntimeProof: s.RuntimeProof,
+		Statement: model.StatementID(line.Index()),
+	}); value.IsConstant() {
 		return value.Min, true
 	}
 	return 0, false
@@ -1072,6 +1075,10 @@ func analyzeFunctionCFGWithOwnershipMeasured(config cfgAnalysisConfig) cfgAnalys
 		}
 	}
 	refineDisplay()
+	if refineSelectCFG(nodes, edges, states, verifier, config) {
+		repropagate()
+		refineDisplay()
+	}
 	var formCalls []flowcall.Call
 	ordinaryTerminal := newOrdinaryTerminalPlan(config, verifier)
 	checkBindings := true
@@ -1147,20 +1154,92 @@ func analyzeFunctionCFGWithOwnershipMeasured(config cfgAnalysisConfig) cfgAnalys
 		current.recordDynamicCalls(verifier, config.functionName)
 	}
 	localInvocations := functionInvocations(nodes, config.invocations, formCalls, config.effects, config.namePolicy)
+	var scalarExcluded []int
+	if config.runtimeProof != nil && hasScalarBranches(nodes) {
+		scalarExcluded = states.RefineCorrelations(verifier.sourceCFG(0), nodes)
+		for _, at := range scalarExcluded {
+			states.Clear(at)
+		}
+		verifier.states = states
+	}
 	clear(verifier.lineage.facts[:])
+	verifier.lineage.reads = nil
 	verifier.lineage.stable = true
 	var syntaxPolicy pkpolicy.SyntaxPolicy
 	if config.runtimeProof != nil {
 		syntaxPolicy = config.runtimeProof.SyntaxPolicy
 	}
 	return cfgAnalysis{
-		nodes: nodes, edges: edges, states: states, reachable: reachable,
+		nodes: nodes, edges: edges, states: states, reachable: reachable, scalarExcluded: scalarExcluded,
 		formCalls: formCalls, terminalOutputs: skipContext.TerminalOutputs, displayConservative: displayConservative, constants: config.constants, invocations: localInvocations,
 		outcomes:       &ordinaryTerminal.outcomes,
 		terminalCalls:  terminalCalls,
 		canFallThrough: reachable[len(nodes)-1],
 		available:      config.available, closedProfile: config.closedProfile, engine: config.engine, syntaxPolicy: syntaxPolicy, authority: verifier,
 	}
+}
+
+func hasScalarBranches(nodes []flowcfg.Node) bool {
+	for _, node := range nodes {
+		switch node.Command() {
+		case "IF", "SIF", "ELSEIF":
+			return true
+		}
+	}
+	return false
+}
+
+func refineSelectCFG(nodes []flowcfg.Node, edges []flowgraph.EdgeSet, states flowcfg.States, verifier *runtimeFactLineageVerifier, config cfgAnalysisConfig) bool {
+	if verifier.proof == nil {
+		return false
+	}
+	candidates := make(map[int]bool)
+	for at, node := range nodes {
+		if node.Command() != "SELECTCASE" || node.ConstKnown || node.CaseConstructionMayMutate || edges[at].Len() < 2 {
+			continue
+		}
+		operand := flowcfg.CfgNodeIR(node).CachedExpression()
+		state, reached := states.Reader(at)
+		if !reached || !operand.Parsed || floweval.ExpressionHasStateMutation(operand.Arena, operand.Expression) {
+			continue
+		}
+		if !floweval.EvalAbstractReaderID(operand.Arena, operand.Expression, state).IsConstant() {
+			continue
+		}
+		if !verifier.VerifyExpression(at, flowir.ExprRef{Arena: operand.Arena, ID: operand.Expression}) {
+			continue
+		}
+		candidates[at] = true
+	}
+	if len(candidates) == 0 {
+		return false
+	}
+	certificate := KernelCFGCertificate(ProofCFGCertificate{
+		Nodes: nodes, states: states, lineage: verifier, Available: config.available,
+		ClosedProfile: config.closedProfile, effects: config.effects, invocations: verifier.invocations,
+		NamePolicy: config.namePolicy, SyntaxPolicy: verifier.proof.SyntaxPolicy,
+		profile: flowcertificate.ProofEngineProfile(config.engine),
+	}, false)
+	for i := range certificate.Nodes {
+		if !candidates[i] {
+			certificate.Nodes[i].Condition = graph.ExprCertificate{}
+		}
+	}
+	reachable := pksummary.Compile(certificate).Reachable(nil)
+	changed := false
+	for at := range candidates {
+		if at >= len(reachable) || !reachable[at] {
+			continue
+		}
+		for i := edges[at].Len() - 1; i >= 0; i-- {
+			target := edges[at].At(i)
+			if target < len(reachable) && !reachable[target] {
+				edges[at].Remove(target)
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // Both call lists are in statement order. Keep evidence for removed exits
@@ -1455,5 +1534,11 @@ func prepareReportCFGProof(
 }
 
 func (analysis cfgAnalysis) proofReachable(cfg graph.CFGCertificate) []bool {
-	return pksummary.Compile(cfg).Reachable(analysis.outcomes.graphicsExits().Overrides(cfg))
+	reachable := pksummary.Compile(cfg).Reachable(analysis.outcomes.graphicsExits().Overrides(cfg))
+	for _, at := range analysis.scalarExcluded {
+		if at < len(reachable) {
+			reachable[at] = false
+		}
+	}
+	return reachable
 }

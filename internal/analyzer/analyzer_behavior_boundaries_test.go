@@ -3,6 +3,7 @@ package analyzer
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -263,6 +264,69 @@ func TestFormalBuiltinKeepsFunctionCaseWhenVariablesFold(t *testing.T) {
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA176" {
 			t.Fatalf("modern EM rejected a folded builtin name: %+v", result.Diagnostics)
+		}
+	}
+}
+
+func TestCaseSeparatorPreservesMissingCalls(t *testing.T) {
+	for _, clause := range []string{"1 TO (2), BAD(2)", "1 TO(BAD(2))", "1 TO+BAD(2)"} {
+		source := "@MAIN(ARG)\nSELECTCASE ARG\nCASE " + clause + "\nPRINTL hit\nENDSELECT\nRETURN\n"
+		result := analyzeFixture(t, map[string]string{facadeTestFile: source}, Options{World: "closed"})
+		if len(result.Diagnostics) != 1 || result.Diagnostics[0].Code != "ERA177" || result.Diagnostics[0].Message != `undefined expression function "BAD"` {
+			t.Errorf("%s: %+v", clause, result.Diagnostics)
+		}
+	}
+}
+
+func TestCaseKeywordAndCompactRange(t *testing.T) {
+	for _, clause := range []string{"TO(2)", "1 + TO (2)", "1 TO TO(2)", "1 TO (TO(2))", `@"%TO(2)%"`, `@"\@0?%TO(2)%#ok\@"`} {
+		source := "@MAIN(ARG)\nSELECTCASE ARG\nCASE " + clause + "\nPRINTL hit\nENDSELECT\nRETURN\n"
+		result := analyzeFixture(t, map[string]string{facadeTestFile: source}, Options{World: "closed"})
+		if len(result.Diagnostics) != 1 || result.Diagnostics[0].Code != "ERA159" || result.Diagnostics[0].Line != 3 {
+			t.Errorf("%s: %+v", clause, result.Diagnostics)
+		}
+	}
+	for _, clause := range []string{"1 TO+3", "USER_X++TO(3)"} {
+		source := "@MAIN\n#DIM USER_X\n#DIM USER_Z\nUSER_X=1\nUSER_Z=0\nSELECTCASE 2\nCASE " + clause + "\nPRINTL hit\nCASEELSE\nPRINTV 1/USER_Z\nENDSELECT\nRETURN\n"
+		result := analyzeFixture(t, map[string]string{facadeTestFile: source}, Options{World: "closed", Engine: "emuera-em"})
+		for _, diagnostic := range result.Diagnostics {
+			if diagnostic.Severity == Error {
+				t.Errorf("%s: %+v", clause, result.Diagnostics)
+			}
+		}
+	}
+}
+
+func TestInvalidOperandPreservesIndependentBlockErrors(t *testing.T) {
+	files := map[string]string{facadeTestFile: "@MAIN\nENDIF\nPRINTFORM hello%a\nENDIF\n"}
+	for _, level := range []string{"light", "full"} {
+		result := analyzeFixture(t, files, Options{AnalysisLevel: level})
+		got := result.Diagnostics
+		if len(got) != 3 || got[0].Code != "ERA022" || got[0].Line != 2 || got[1].Code != "ERA159" || got[2].Code != "ERA022" || got[2].Line != 4 {
+			t.Errorf("%s: %+v", level, got)
+		}
+	}
+}
+
+func TestMalformedOutputKeepsIndependentStructureChecks(t *testing.T) {
+	for body, want := range map[string]string{
+		"IF ARG\nELSE\nELSE\nENDIF":                             "ERA021",
+		"SELECTCASE ARG\nCASE 1\nCASEELSE\nCASEELSE\nENDSELECT": "ERA025",
+		"BREAK":                 "ERA035",
+		"CONTINUE":              "ERA035",
+		"REPEAT 2\nBREAK\nREND": "",
+		"IF (1\nELSE\nENDIF":    "",
+	} {
+		source := "@MAIN(ARG)\nPRINTFORM hello%a\n" + body + "\nRETURN\n"
+		result := analyzeFixture(t, map[string]string{facadeTestFile: source}, Options{})
+		var got []string
+		for _, diagnostic := range result.Diagnostics {
+			if diagnostic.Severity == Error && diagnostic.Code != "ERA159" {
+				got = append(got, diagnostic.Code)
+			}
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("%s: got %v, want %s", body, got, want)
 		}
 	}
 }

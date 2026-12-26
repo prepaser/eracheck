@@ -34,6 +34,49 @@ func refineRuntimeFactEdges(verifier *runtimeFactLineageVerifier, fact string) r
 			continue
 		}
 		command, operand := sourceCommandWithPolicy(verifier.nodes[node].Source, verifier.syntax)
+		if command == "SIF" {
+			trueTarget := node + 1
+			if trueTarget >= len(verifier.nodes) || !runtimeFactEdgePresent(working, node, trueTarget) ||
+				len(runtimeFactEdgesToRemove(working, node, trueTarget, true)) == 0 {
+				continue
+			}
+			known, truth := false, false
+			withSourceExpressionNamePolicy(operand, verifier.policy, verifier.syntax, func(expression summaryExprRef) bool {
+				if !verifySimpleIncrementExpression(expression, witness) {
+					return false
+				}
+				value := witness.Value.Min
+				if strings.HasSuffix(expression.symbol(), "post") {
+					value = witness.Previous.Min
+				}
+				known, truth = true, value != 0
+				return true
+			})
+			if !known {
+				continue
+			}
+			probe := *verifier
+			probe.compiled, probe.reachable = working, working.Reachable(nil)
+			probe.reverse, probe.trace, probe.visiting, probe.verified = nil, nil, nil, nil
+			probe.failure = RuntimeFactLineageFailure{}
+			if ok, _ := probe.entry(node, witness.Previous); !ok {
+				continue
+			}
+			candidate := cloneRuntimeFactCompiled(working)
+			removed := runtimeFactEdgesToRemove(candidate, node, trueTarget, truth)
+			if truth {
+				removeRuntimeFactEdgesExcept(candidate, node, trueTarget)
+			} else {
+				removeRuntimeFactEdge(candidate, node, trueTarget)
+			}
+			working, changed = candidate, true
+			for _, to := range removed {
+				verifier.refinedEdges = append(verifier.refinedEdges, RuntimeFactEdgeRefinement{
+					From: node, To: to, Source: verifier.nodes[node].Source, Fact: fact, Value: witness.Previous,
+				})
+			}
+			continue
+		}
 		if command != "LOOP" && command != "WHILE" {
 			continue
 		}

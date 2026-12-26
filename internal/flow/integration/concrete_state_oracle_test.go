@@ -137,3 +137,27 @@ func runConcreteRuntimeStateOracle(t *testing.T, global, character, source strin
 		}
 	}
 }
+
+func TestConcreteForSelectExits(t *testing.T) {
+	cases := []struct {
+		selection string
+		bad       bool
+	}{
+		{"CASE IS < 0\nBREAK", true},
+		{"CASE IS<0\nBREAK", true},
+		{"CASE IS >= 2\nBREAK", false},
+		{"CASE 0 TO 2\nPRINTL hit\nCASE 2\nBREAK", true},
+		{"CASE 0, 1\nCONTINUE\nCASEELSE\nBREAK", false},
+		{"CASE 0 TO 1\nPRINTL hit\nCASEELSE\nRETURN", false},
+		{"CASE IS < 0\nSELECTCASE USER_I\nCASE 0\nBREAK\nENDSELECT", true},
+	}
+	var source strings.Builder
+	want := make(map[int]bool)
+	line := 1
+	for i, tc := range cases {
+		fmt.Fprintf(&source, "@SELECT_%d\n#DIM DYNAMIC USER_I\n#DIM VALUES,2\nFOR USER_I,0,3\nSELECTCASE USER_I\n%s\nENDSELECT\nPRINTV VALUES:USER_I\nNEXT\nRETURN\n", i, tc.selection)
+		want[line+strings.Count(tc.selection, "\n")+7] = tc.bad
+		line += strings.Count(tc.selection, "\n") + 10
+	}
+	assertExecutedRangeOracle(t, source.String(), want)
+}

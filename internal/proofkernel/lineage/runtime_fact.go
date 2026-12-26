@@ -34,6 +34,7 @@ const (
 // RuntimeFactWitness binds one abstract fact to source and independently
 // authenticated runtime evidence. Previous binds stateful transitions.
 type RuntimeFactWitness struct {
+	copyInput            *runtimeCopyInput
 	SourceValue          *RuntimeFactLineageWitness
 	SourceConstant       *proofsource.ConstDeclarationAuthority
 	ConstantValue        Value
@@ -379,9 +380,25 @@ func verifyDirectAssignmentFact(w RuntimeFactWitness) bool {
 	if operator == "=" || operator == "'=" {
 		value, exact := runtimeFactLiteral(right)
 		if !exact && operator == "=" && verification.TargetTypeKnown && !verification.TargetString &&
-			w.SourceValue != nil && w.NamePolicy.Equal(NameVariables, strings.TrimSpace(right), "RESULT") &&
-			canonicalRuntimeFactLineageWithPolicy(w.SourceValue.Fact, w.NamePolicy) == "RESULT" && w.SourceValue.Value == w.Value {
-			return VerifyRuntimeFactLineage(*w.SourceValue)
+			w.copyInput != nil && w.copyInput.validFor(w) {
+			return withSourceExpressionNamePolicy(right, w.NamePolicy, w.SyntaxPolicy, func(expression summaryExprRef) bool {
+				result := syntax.EvaluateResolved(expression.ref, func(read syntax.Ref) (Value, bool) {
+					node := read.Node()
+					if node.Kind == syntax.Identifier && w.NamePolicy.Equal(NameVariables, read.Symbol(), w.copyInput.fact) {
+						return w.copyInput.value, true
+					}
+					if node.Kind == syntax.Array && node.Count == 1 &&
+						w.NamePolicy.Equal(NameVariables, read.Symbol(), "RESULT") &&
+						w.NamePolicy.Equal(NameVariables, w.copyInput.fact, "RESULT") {
+						index := read.Arg(0)
+						if index.Valid() && index.Node().Kind == syntax.Integer && index.Node().Value == 0 {
+							return w.copyInput.value, true
+						}
+					}
+					return Unknown(), false
+				})
+				return result.State == syntax.ConstantKnown && result.Value == w.Value
+			})
 		}
 		if !exact && operator == "=" && verification.TargetTypeKnown && !verification.TargetString {
 			return runtimeRandomAssignmentMatches(right, w)
@@ -563,7 +580,7 @@ func runtimeFactSourceSyntaxValid(source string, syntax SyntaxPolicy) bool {
 		return false
 	}
 	command, operand := sourceCommandWithPolicy(source, syntax)
-	if command == "WHILE" || command == "LOOP" {
+	if command == "WHILE" || command == "LOOP" || command == "SIF" {
 		if command == "LOOP" && strings.TrimSpace(operand) == "" {
 			return true
 		}

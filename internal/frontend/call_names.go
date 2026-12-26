@@ -586,11 +586,7 @@ func formattedRegionEndDepth(source string, start, depth int, policy model.Synta
 		return -1
 	}
 	nested := 0
-	first := nextFormattedMarker(source, start+2)
-	if first < 0 {
-		return formattedShortRegionEnd(source, start, depth, policy, lexical)
-	}
-	for i := first; i >= 0; {
+	for i := nextFormattedMarker(source, start+2); i >= 0; {
 		next := nextFormattedMarker(source, i+2)
 		isNested := next >= 0 && formattedConditionalStartAt(source, i, next, depth+nested+1, policy, lexical)
 		if isNested {
@@ -608,56 +604,6 @@ func formattedRegionEndDepth(source string, start, depth int, policy model.Synta
 			nested--
 		}
 		i = next
-	}
-	return formattedShortRegionEnd(source, start, depth, policy, lexical)
-}
-
-func formattedShortRegionEnd(source string, start, depth int, policy model.SyntaxPolicy, lexical bool) int {
-	if depth >= maxFormattedDepth {
-		return -1
-	}
-	depth, question := 0, false
-	quoted, escaped := false, false
-	for i := start + 2; i < len(source); i++ {
-		if !quoted && i+1 < len(source) && source[i:i+2] == `\@` {
-			end := formattedRegionEndDepth(source, i, depth+1, policy, lexical)
-			if end < 0 {
-				return -1
-			}
-			i = formattedRegionClose(source, end)
-			continue
-		}
-		if quoted {
-			switch {
-			case escaped:
-				escaped = false
-			case source[i] == '\\':
-				escaped = true
-			case source[i] == '"':
-				quoted = false
-			}
-			continue
-		}
-		if source[i] == '"' {
-			quoted = true
-			continue
-		}
-		depth = callDelimiterDepth(source[i], depth)
-		if source[i] == '?' && depth == 0 {
-			condition := model.TrimSyntaxSpace(source[start+2:i], policy)
-			store := model.NewExprStore()
-			if !lexical {
-				if condition == "" {
-					return -1
-				}
-				if _, ok := model.ParseExecutionExpressionWithPolicy(&store, condition, policy); !ok {
-					return -1
-				}
-			}
-			question = true
-		} else if source[i] == '#' && question && depth == 0 {
-			return -1
-		}
 	}
 	return -1
 }

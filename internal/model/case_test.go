@@ -2,12 +2,20 @@ package model
 
 import "testing"
 
-func TestSplitCaseRangeRequiresWhitespaceSeparator(t *testing.T) {
+func TestSplitCaseRangeRecognizesSeparator(t *testing.T) {
 	for _, test := range []struct {
 		source, left, right string
 		ok                  bool
 	}{
 		{`1 TO 3`, "1", "3", true},
+		{`(1)TO(3)`, "(1)", "(3)", true},
+		{`X++ TO (3)`, "X++", "(3)", true},
+		{`X++TO(3)`, "X++", "(3)", true},
+		{`X--TO-3`, "X--", "-3", true},
+		{`1 TO+3`, "1", "+3", true},
+		{`1 TO!0`, "1", "!0", true},
+		{`1 TO~0`, "1", "~0", true},
+		{`"a"TO"z"`, `"a"`, `"z"`, true},
 		{`1+TO+3`, "", "", false},
 		{`1TO 3`, "", "", false},
 		{`1 TO3`, "", "", false},
@@ -31,5 +39,10 @@ func TestSplitCaseRangeUsesSyntaxPolicy(t *testing.T) {
 	policy.AllowFullWidthSpace = false
 	if _, _, ok := SplitCaseRangeWithPolicy(source, policy); ok {
 		t.Fatal("strict SplitCaseRange accepted full-width separator")
+	}
+	policy = DefaultSyntaxPolicy()
+	policy.CaseSensitive = true
+	if _, _, ok := SplitCaseRangeWithPolicy("1 to 3", policy); ok {
+		t.Fatal("case-sensitive SplitCaseRange accepted lowercase keyword")
 	}
 }

@@ -298,6 +298,7 @@ type runtimeFactLineageVerifier struct {
 	nodes            []Node
 	reachable        []bool
 	transitions      map[int]RuntimeFactTransition
+	lookup           func(int, string) (RuntimeFactTransition, bool)
 	fact             string
 	functionIdentity string
 	policy           NamePolicy
@@ -644,7 +645,7 @@ func (v *runtimeFactLineageVerifier) predecessors(node int) []uint32 {
 }
 
 func (v *runtimeFactLineageVerifier) output(node int, value Value) (bool, RuntimeFactTraceID) {
-	transition, ok := v.transitions[node]
+	transition, ok := v.transition(node)
 	if !ok {
 		return v.reject(RuntimeFactLineageMissingTransition, node, value, Unknown())
 	}
@@ -811,6 +812,9 @@ func (v *runtimeFactLineageVerifier) outputPreserveStatement(node int, value Val
 }
 
 func (v *runtimeFactLineageVerifier) outputWitness(node int, value Value, witness RuntimeFactWitness) (bool, RuntimeFactTraceID) {
+	if input := witness.copyInput; input != nil && (input.node != node || !input.matches(v.certificate())) {
+		return v.reject(RuntimeFactLineageSourceMismatch, node, value, Unknown())
+	}
 	if witness.SourceValue != nil && (witness.SourceValue.Node != node || !sameRuntimeCFGSource(v.certificate(), witness.SourceValue.CFG)) {
 		return v.reject(RuntimeFactLineageSourceMismatch, node, value, Unknown())
 	}

@@ -44,6 +44,18 @@ func TestFormattedOperandsDoNotExposeDelimiters(t *testing.T) {
 	if left, right, ok := SplitRange("1　TO　3"); !ok || left != "1" || right != "3" {
 		t.Fatalf("full-width range = %q, %q, %v", left, right, ok)
 	}
+	for _, test := range []struct{ source, left, right string }{
+		{"X++TO(3)", "X++", "(3)"},
+		{"X--TO-3", "X--", "-3"},
+		{"1 TO+3", "1", "+3"},
+		{"1 TO!0", "1", "!0"},
+		{"1 TO~0", "1", "~0"},
+	} {
+		left, right, ok := SplitRange(test.source)
+		if !ok || left != test.left || right != test.right {
+			t.Errorf("range %q = %q, %q, %v", test.source, left, right, ok)
+		}
+	}
 }
 
 func TestUnquotedConditionalDoesNotExposeCommas(t *testing.T) {

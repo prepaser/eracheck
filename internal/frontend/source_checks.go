@@ -74,8 +74,11 @@ func debugOnlyCommand(command string) bool {
 }
 
 func evaluatedExpressionSyntaxInvalid(statement model.Statement, assignment model.AssignmentParts, request Request, policy model.SyntaxPolicy) bool {
+	if statement.Command == "CASE" {
+		return invalidCaseSyntax(statement.Operands, policy)
+	}
 	expressionPolicy, known := request.ExpressionPolicies[statement.Command]
-	if !known && statement.Command != "FOR" && statement.Command != "CASE" {
+	if !known && statement.Command != "FOR" {
 		return false
 	}
 	if !known {
@@ -107,6 +110,51 @@ func evaluatedExpressionSyntaxInvalid(statement model.Statement, assignment mode
 		}
 	}
 	return false
+}
+
+func invalidCaseSyntax(source string, policy model.SyntaxPolicy) bool {
+	clauses := model.NewTopLevelCursor(source)
+	for {
+		clause, _, _, ok := clauses.Next()
+		if !ok {
+			return false
+		}
+		left, right, ranged := model.SplitCaseRangeWithPolicy(clause, policy)
+		if !ranged {
+			left = clause
+		}
+		for _, expression := range []string{left, right} {
+			if expression == "" {
+				continue
+			}
+			invalid, adjacent := model.ExpressionLexicalIssues(expression, policy)
+			if invalid || adjacent || model.HasInvalidNegatedPostfix(expression, policy) || caseExpressionHasKeyword(expression, policy) {
+				return true
+			}
+			if strings.ContainsAny(expression, "%{\\") {
+				var fields formattedFields
+				fields.expression(expression, 0, policy, 0, model.TriEnabled)
+				for _, span := range fields.spans(true) {
+					if caseExpressionHasKeyword(expression[span.start:span.end], policy) {
+						return true
+					}
+				}
+			}
+		}
+	}
+}
+
+func caseExpressionHasKeyword(expression string, policy model.SyntaxPolicy) bool {
+	tokens := model.NewExpressionTokenCursorWithPolicy(expression, policy)
+	for {
+		token, found := tokens.Pop()
+		if !found {
+			return false
+		}
+		if token == "TO" || !policy.CaseSensitive && strings.EqualFold(token, "TO") {
+			return true
+		}
+	}
 }
 
 func expressionSyntaxCommand(command string) bool {
@@ -193,7 +241,26 @@ func syntaxIssues(source string, printValue bool) (bool, string) {
 	return false, ""
 }
 
+func checkedFormattedRegionClose(source string, start, depth int) int {
+	end := formattedRegionEnd(source, start)
+	if end < 0 {
+		return -1
+	}
+	body := source[start+2 : end]
+	if question := topLevelQuestion(body); question >= 0 && malformedFormBodyDepth(body[question+1:], depth+1) {
+		return -1
+	}
+	return formattedRegionClose(source, end)
+}
+
 func malformedFormBody(source string) bool {
+	return malformedFormBodyDepth(source, 0)
+}
+
+func malformedFormBodyDepth(source string, depth int) bool {
+	if depth >= maxFormattedDepth {
+		return false
+	}
 	for i := 0; i < len(source); i++ {
 		switch source[i] {
 		case '\\':
@@ -204,20 +271,25 @@ func malformedFormBody(source string) bool {
 				i++
 				continue
 			}
-			end := formattedRegionEnd(source, i)
-			if end < 0 {
+			i = checkedFormattedRegionClose(source, i, depth)
+			if i < 0 {
 				return true
 			}
-			i = formattedRegionClose(source, end)
 		case '{':
 			end := matchingDelimiter(source, i, '{', '}')
 			if end < 0 {
+				return true
+			}
+			if malformedFormattedSyntaxDepth(source[i+1:end], "", depth+1) {
 				return true
 			}
 			i = end
 		case '%':
 			end := nextFormPercent(source, i+1)
 			if end < 0 {
+				return true
+			}
+			if malformedFormattedSyntaxDepth(source[i+1:end], "", depth+1) {
 				return true
 			}
 			i = end
@@ -227,8 +299,15 @@ func malformedFormBody(source string) bool {
 }
 
 func malformedFormattedSyntaxWithCommand(source, command string) bool {
+	return malformedFormattedSyntaxDepth(source, command, 0)
+}
+
+func malformedFormattedSyntaxDepth(source, command string, depth int) bool {
+	if depth >= maxFormattedDepth {
+		return false
+	}
 	if rawFormStringCommand(command) {
-		return malformedFormBody(source)
+		return malformedFormBodyDepth(source, depth)
 	}
 	printValue := printValueExpressionCommand(command)
 	quoted, escaped := false, false
@@ -253,11 +332,10 @@ func malformedFormattedSyntaxWithCommand(source, command string) bool {
 			continue
 		}
 		if source[i] == '\\' && i+1 < len(source) && source[i+1] == '@' {
-			end := formattedRegionEnd(source, i)
-			if end < 0 {
+			i = checkedFormattedRegionClose(source, i, depth)
+			if i < 0 {
 				return true
 			}
-			i = formattedRegionClose(source, end)
 			continue
 		}
 		if source[i] == '\\' && i+1 < len(source) {

@@ -63,7 +63,7 @@ func verifyRuntimeNestedIncrement(w RuntimeFactWitness) bool {
 			})
 		}
 	}
-	if command == "WHILE" || command == "LOOP" {
+	if command == "WHILE" || command == "LOOP" || command == "SIF" {
 		if !simpleNestedDeclaration(w.Target, statement.Declarations, w.NamePolicy, w.SyntaxPolicy, false) || !runtimeFactMatchesTargetWithPolicy(w.Fact, w.Target, w.NamePolicy) {
 			return false
 		}

@@ -1,8 +1,7 @@
 package model
 
 import (
-	"strings"
-	"unicode/utf8"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 // SplitCaseRange recognizes one top-level CASE range separator. Quoted text
@@ -11,44 +10,37 @@ func SplitCaseRange(source string) (left, right string, ok bool) {
 	return SplitCaseRangeWithPolicy(source, DefaultSyntaxPolicy())
 }
 
-// SplitCaseRangeWithPolicy applies runtime whitespace rules while finding the separator.
+// SplitCaseRangeWithPolicy applies runtime tokenization while finding the separator.
 func SplitCaseRangeWithPolicy(source string, policy SyntaxPolicy) (left, right string, ok bool) {
-	toStart, toEnd, count := -1, -1, 0
-	depth := 0
-	cursor := NewSyntaxCursorWithPolicy(source, policy)
+	separator, depth := -1, 0
+	cursor := NewExpressionTokenCursorWithPolicy(source, policy)
 	for {
-		token, found := cursor.Next()
+		at := expressionTokenStart(cursor.source, cursor.pos, policy)
+		if depth == 0 && runtimelex.CaseRangeAt(cursor.source, at, policy.AllowFullWidthSpace) &&
+			(!policy.CaseSensitive || cursor.source[at:at+2] == "TO") {
+			if separator >= 0 {
+				return "", "", false
+			}
+			separator = at
+			cursor.pos = at + 2
+			continue
+		}
+		token, found := cursor.Pop()
 		if !found {
 			break
 		}
-		if token.Kind == TokenPunct {
-			switch token.Text {
-			case "(", "[", "{":
-				depth++
-			case ")", "]", "}":
-				if depth > 0 {
-					depth--
-				}
+		switch token {
+		case "(":
+			depth++
+		case ")":
+			if depth > 0 {
+				depth--
 			}
-			continue
-		}
-		if depth == 0 && token.Kind == TokenWord && strings.EqualFold(token.Text, "TO") &&
-			caseRangeSeparatorBoundary(source, token, policy) {
-			toStart, toEnd, count = token.Byte, token.Byte+token.Width, count+1
 		}
 	}
-	if count != 1 {
+	if separator < 0 {
 		return "", "", false
 	}
-	left, right = TrimSyntaxSpace(source[:toStart], policy), TrimSyntaxSpace(source[toEnd:], policy)
+	left, right = TrimSyntaxSpace(source[:separator], policy), TrimSyntaxSpace(source[separator+2:], policy)
 	return left, right, left != "" && right != ""
-}
-
-func caseRangeSeparatorBoundary(source string, token SyntaxToken, policy SyntaxPolicy) bool {
-	if token.Byte == 0 || token.Byte+token.Width >= len(source) {
-		return false
-	}
-	before, _ := utf8.DecodeLastRuneInString(source[:token.Byte])
-	after, _ := utf8.DecodeRuneInString(source[token.Byte+token.Width:])
-	return isSyntaxSpace(before, policy) && isSyntaxSpace(after, policy)
 }

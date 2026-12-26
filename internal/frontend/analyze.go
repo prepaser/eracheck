@@ -87,7 +87,9 @@ func preprocessSource(source model.SourceFile, text string, macros map[string]st
 	if len(counts) != 0 && counts[0] != nil {
 		*counts[0] = p.counts
 	}
-	return p.lines, p.structure.finish(), view.Targets, p.candidates, append(suppressed, p.suppressed...), p.guardRegions
+	view.Lines, view.Functions = p.lines, p.structure.finish()
+	markUncertainStructure(view)
+	return p.lines, view.Functions, view.Targets, p.candidates, append(suppressed, p.suppressed...), p.guardRegions
 }
 
 type sourcePreprocessor struct {

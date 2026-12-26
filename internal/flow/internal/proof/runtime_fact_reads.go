@@ -265,8 +265,12 @@ func (v runtimeFactLineageVerifier) CharacterOriginApplies(at int) bool {
 	return false
 }
 
+func (v runtimeFactLineageVerifier) provesCorrelation(at int, name string, value flowvalue.Value) bool {
+	return v.proof != nil && v.states.ProvesCorrelation(at, name, value) && v.proof.CfgAuthority.Valid()
+}
+
 func (v runtimeFactLineageVerifier) VerifyOrigin(at int, name string, value flowvalue.Value) (verified bool) {
-	if v.proof == nil {
+	if v.proof == nil || v.provesCorrelation(at, name, value) {
 		return true
 	}
 	if v.CharacterDataFactMissingSelector(at, name) {
@@ -337,12 +341,8 @@ func (v runtimeFactLineageVerifier) VerifyOriginNode(index int, node flowcfg.Nod
 	if node.Command() == "SELECTCASE" || flowcfg.AbsentOptionalCallPreserves(node, v.proof) {
 		return runtimeOriginIncoming
 	}
-	if assignment, ok := flowcfg.CfgNodeIR(node).CachedAssignment(); ok && assignment.Value.Parsed {
-		if rhs, parsed := assignment.Value.Node(); parsed && rhs.Kind == model.ExprName && v.proof.NamePolicy.Equal(pkpolicy.NameVariables, assignment.Value.Arena.SymbolValue(rhs.Symbol()), "RESULT") {
-			if transition, valid := v.RuntimeFactLineageTransition(index, node, name); valid && transition.Witness.SourceValue != nil {
-				return runtimeOriginIncoming
-			}
-		}
+	if witness, valid := v.copiedValue(index, flowcfg.CfgNodeIR(node), name); valid && witness.Value == flowcertificate.KernelProofValue(value) {
+		return runtimeOriginIncoming
 	}
 	if transition, ok := v.RuntimeFactFormChoiceTransition(index, node, name); ok {
 		if transition.Call.Value == flowcertificate.KernelProofValue(value) {
@@ -550,6 +550,10 @@ func (v runtimeFactLineageVerifier) RuntimeFactPreviousValue(
 
 func (v runtimeFactLineageVerifier) VerifyIncomingOrigin(at int, name string, value flowvalue.Value) bool {
 	cache := v.stableFactCache(name)
+	if cache != nil && v.lineage.reads != nil && flowstate.ClassifyFactFamily(name) == flowstate.FactScalar &&
+		v.lineage.reads.Verify(at, name, flowcertificate.KernelProofValue(value)) {
+		return true
+	}
 	if cache != nil && cache.bound && cache.session.VerifyBoundEntry(at, flowcertificate.KernelProofValue(value), v.proof.CfgAuthority) {
 		return true
 	}
@@ -597,10 +601,7 @@ func (v runtimeFactLineageVerifier) RuntimeFactLineageWitness(
 	}
 	v.lineage.activeFacts[name] = true
 	defer delete(v.lineage.activeFacts, name)
-	cfg := graph.CFGCertificate{
-		Nodes: v.SourceNodes(), FunctionIdentity: flowir.StatementFunctionIdentity(flowcfg.CfgNodeIR(v.nodes[at])),
-		NamePolicy: v.proof.NamePolicy, SyntaxPolicy: v.proof.SyntaxPolicy, Profile: v.proof.Profile, Authority: v.proof.CfgAuthority,
-	}
+	cfg := v.sourceCFG(at)
 	transitions := v.RuntimeFactLineageTransitions(name)
 	if name == "CHARANUM" {
 		transitions = v.CharacterDataCountTransitions(transitions)
@@ -619,6 +620,13 @@ func (v runtimeFactLineageVerifier) RuntimeFactLineageWitness(
 	return pklineage.RuntimeFactLineageWitness{
 		CFG: cfg, Node: at, Fact: name, Value: flowcertificate.KernelProofValue(value), Transitions: transitions,
 	}, true
+}
+
+func (v runtimeFactLineageVerifier) sourceCFG(at int) graph.CFGCertificate {
+	return graph.CFGCertificate{
+		Nodes: v.SourceNodes(), FunctionIdentity: flowir.StatementFunctionIdentity(flowcfg.CfgNodeIR(v.nodes[at])),
+		NamePolicy: v.proof.NamePolicy, SyntaxPolicy: v.proof.SyntaxPolicy, Profile: v.proof.Profile, Authority: v.proof.CfgAuthority,
+	}
 }
 
 func runtimeFactLineageNodes(nodes []flowcfg.Node) []graph.Node {

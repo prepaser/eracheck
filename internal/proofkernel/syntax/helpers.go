@@ -2,7 +2,6 @@ package syntax
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
 	"github.com/prepaser/eracheck/internal/runtimelex"
@@ -287,21 +286,12 @@ func SplitRange(source string) (string, string, bool) {
 		if !valid {
 			return source, "", false
 		}
-		if !top || index+2 > len(source) || !strings.EqualFold(source[index:index+2], "TO") {
-			continue
-		}
-		before, _ := utf8.DecodeLastRuneInString(source[:index])
-		after, _ := utf8.DecodeRuneInString(source[index+2:])
-		if (index == 0 || rangeSpace(before)) && (index+2 == len(source) || rangeSpace(after)) {
+		if top && runtimelex.CaseRangeAt(source, index, true) {
 			left, right := strings.TrimSpace(source[:index]), strings.TrimSpace(source[index+2:])
 			return left, right, left != "" && right != ""
 		}
 	}
 	return source, "", false
-}
-
-func rangeSpace(character rune) bool {
-	return character == ' ' || character == '\t' || character == '\u3000'
 }
 
 func Comparison(source string) (string, string) {

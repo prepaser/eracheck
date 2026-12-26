@@ -686,7 +686,7 @@ func (v runtimeFactLineageVerifier) NestedIncrementTransition(index int, node fl
 		}
 		expression = assignment.Value
 	} else {
-		if node.Command() == "WHILE" || node.Command() == "LOOP" {
+		if node.Command() == "WHILE" || node.Command() == "LOOP" || node.Command() == "SIF" {
 			expression = ir.CachedExpression()
 			method = ""
 		} else if flowir.PrintValueCommand(node.Command()) {

@@ -25,7 +25,7 @@ func analyzeCleanInitialValueFiles(t *testing.T, files map[string]string) model.
 
 func requireCleanSource(t *testing.T, loaded frontend.Result) {
 	t.Helper()
-	structural := frontend.CheckStructure(loaded.Project)
+	structural := frontend.CheckStructure(loaded.Project, false)
 	if len(loaded.Candidates) != 0 || len(structural) != 0 {
 		t.Fatalf("unexpected source diagnostics: %#v; structure: %#v", loaded.Candidates, structural)
 	}

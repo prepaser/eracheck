@@ -8,24 +8,36 @@ import (
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 )
 
+type runtimeAuthoritySnapshot struct {
+	authority    CFGAuthority
+	availability proofsource.FunctionAvailability
+}
+
+func snapshotRuntimeAuthority(a *CFGAuthority) runtimeAuthoritySnapshot {
+	return runtimeAuthoritySnapshot{authority: *a, availability: *a.FunctionAvailability()}
+}
+
+func (s *runtimeAuthoritySnapshot) matches(a *CFGAuthority) bool {
+	return a.Valid() && reflect.DeepEqual(*a, s.authority) && reflect.DeepEqual(*a.FunctionAvailability(), s.availability)
+}
+
 // RuntimeFactLineageSession retains source-verified predecessor states for one
 // immutable witness. Changed source, authority, value or transitions start a
 // new verification.
 type RuntimeFactLineageSession struct {
-	mu                sync.Mutex
-	authority         *CFGAuthority
-	authoritySnapshot CFGAuthority
-	availability      proofsource.FunctionAvailability
-	fact              string
-	value             Value
-	function          string
-	policy            NamePolicy
-	syntax            SyntaxPolicy
-	profile           EngineProfile
-	sources           []string
-	transitions       []RuntimeFactTransition
-	shadows           []*proofsource.FunctionShadowAuthority
-	verifier          *runtimeFactLineageVerifier
+	mu          sync.Mutex
+	authority   *CFGAuthority
+	snapshot    runtimeAuthoritySnapshot
+	fact        string
+	value       Value
+	function    string
+	policy      NamePolicy
+	syntax      SyntaxPolicy
+	profile     EngineProfile
+	sources     []string
+	transitions []RuntimeFactTransition
+	shadows     []*proofsource.FunctionShadowAuthority
+	verifier    *runtimeFactLineageVerifier
 }
 
 func (s *RuntimeFactLineageSession) Verify(w RuntimeFactLineageWitness) bool {
@@ -79,8 +91,7 @@ func (s *RuntimeFactLineageSession) matches(w RuntimeFactLineageWitness) bool {
 }
 
 func (s *RuntimeFactLineageSession) validAuthorities(cfg CFGCertificate) bool {
-	if !cfg.Authority.Valid() || !reflect.DeepEqual(*cfg.Authority, s.authoritySnapshot) ||
-		!reflect.DeepEqual(*cfg.Authority.FunctionAvailability(), s.availability) {
+	if !s.snapshot.matches(cfg.Authority) {
 		return false
 	}
 	for _, shadow := range s.shadows {
@@ -136,8 +147,7 @@ func (s *RuntimeFactLineageSession) remember(w RuntimeFactLineageWitness, verifi
 		transitions[i] = transition
 	}
 	s.authority, s.fact, s.value = authority, w.Fact, w.Value
-	s.authoritySnapshot = *authority
-	s.availability = *authority.FunctionAvailability()
+	s.snapshot = snapshotRuntimeAuthority(authority)
 	s.function, s.policy, s.syntax, s.profile = w.CFG.FunctionIdentity, w.CFG.NamePolicy, w.CFG.SyntaxPolicy, w.CFG.Profile
 	s.sources = make([]string, len(w.CFG.Nodes))
 	for i, node := range w.CFG.Nodes {

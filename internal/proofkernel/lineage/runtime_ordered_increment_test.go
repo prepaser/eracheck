@@ -13,6 +13,10 @@ func TestOrderedIncrementRequiresReachedSourceMutation(t *testing.T) {
 		skip         string
 		want         bool
 	}{
+		{"SIF postfix", "SIF USER_N--", "SKIPDISP 0", true},
+		{"SIF prefix", "SIF --USER_N", "SKIPDISP 0", true},
+		{"SIF wrong direction", "SIF USER_N++", "SKIPDISP 0", false},
+		{"SIF short circuit", "SIF 0 && --USER_N", "SKIPDISP 0", false},
 		{"print", "PRINTV (--USER_N)+SQRT(USER_N)", "SKIPDISP 0", true},
 		{"format", "PRINTFORM {(--USER_N)+SQRT(USER_N)}", "SKIPDISP 0", true},
 		{"power", "POWER USER_R,2,--USER_N", "SKIPDISP 0", true},

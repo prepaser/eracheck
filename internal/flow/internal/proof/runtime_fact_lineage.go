@@ -45,6 +45,7 @@ type runtimeFactLineageVerifier struct {
 }
 
 type runtimeLineageScratch struct {
+	reads                  *pklineage.RuntimeFactReads
 	formTargets            map[int]verifiedFormBinding
 	stable                 bool
 	activeFacts            map[string]bool
@@ -147,6 +148,9 @@ func (v runtimeFactLineageVerifier) VerifyCertificateOrigins(
 			continue
 		}
 		if v.lineage != nil && v.lineage.formTargets[at].proves(fact, node.Value) {
+			continue
+		}
+		if v.provesCorrelation(at, fact, node.Value) {
 			continue
 		}
 		needsOrigin, blocked := v.NeedsOrigin(at, fact)

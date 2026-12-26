@@ -8,28 +8,54 @@ import (
 	"github.com/prepaser/eracheck/internal/model"
 )
 
+func markUncertainStructure(source model.SourceFile) {
+	function := 0
+	for _, line := range source.Lines {
+		for function < len(source.Functions) && line.Statement >= source.Functions[function].Statements.End {
+			function++
+		}
+		if !line.Analyze || function == len(source.Functions) || line.Statement < source.Functions[function].Statements.Start {
+			continue
+		}
+		record := source.IR.StatementRef(line.Statement)
+		if line.DeclarationFree && line.ConditionalDepth == 0 && !source.SourceSetAmbiguous && record != nil && source.IR.Symbol(record.Command) == "PRINTL" && record.Flags&(model.StatementSyntaxInvalid|model.StatementFlowInvalid) == 0 {
+			continue
+		}
+		fn := &source.Functions[function]
+		if line.ConditionalDepth != 0 || line.Ambiguous {
+			fn.FlowUncertain, fn.StructureUncertain = true, true
+			continue
+		}
+		if record == nil || record.Flags&(model.StatementUncertainOperands|model.StatementSyntaxInvalid) == 0 {
+			continue
+		}
+		fn.FlowUncertain = true
+		if record.Block.Kind != model.BlockNone || statementAffectsStructure(*record, source.IR.Symbol(record.Command)) {
+			fn.StructureUncertain = true
+		}
+	}
+}
+
 // CheckStructure reports only structural errors that are unambiguous from the
 // frontend annotations. It intentionally does not inspect expressions or
 // infer control flow; deeper stages own those checks.
-func CheckStructure(project model.Project) []model.DiagnosticCandidate {
+func CheckStructure(project model.Project, localFlow bool) []model.DiagnosticCandidate {
 	var candidates []model.DiagnosticCandidate
 	for _, source := range project.SourceView() {
 		if !strings.EqualFold(filepath.Ext(source.Path), ".erb") {
 			continue
 		}
-		unsafe, ignored := shallowStructureSuppression(source)
+		var unsafe []bool
+		var ignored statementRanges
 		function := 0
 		for _, line := range source.Lines {
 			if !line.Analyze || line.Statement == 0 || line.Ambiguous || line.ConditionalDepth != 0 || line.CFGCommand != model.CFGNone {
 				continue
 			}
-			if ignored.contains(line.Statement) {
-				continue
-			}
 			for function < len(source.Functions) && line.Statement >= source.Functions[function].Statements.End {
 				function++
 			}
-			if function == len(source.Functions) || line.Statement < source.Functions[function].Statements.Start || unsafe[function] {
+			if function == len(source.Functions) || line.Statement < source.Functions[function].Statements.Start || localFlow && !source.Functions[function].StructureUncertain {
 				continue
 			}
 			record, ok := source.IR.Statement(line.Statement)
@@ -39,6 +65,12 @@ func CheckStructure(project model.Project) []model.DiagnosticCandidate {
 			at := model.Location{File: source.Path, Line: int(line.Line), Column: 1}
 			annotation := record.Block
 			if !annotation.Recovered || blockName(annotation.Kind) == "" {
+				continue
+			}
+			if unsafe == nil {
+				unsafe, ignored = shallowStructureSuppression(source)
+			}
+			if unsafe[function] || ignored.contains(line.Statement) {
 				continue
 			}
 			switch annotation.Role {

@@ -137,7 +137,7 @@ func analyzeLoadedPrepared(root string, loaded frontend.Result, config model.Con
 		if err != nil {
 			return Result{}, audit, err
 		}
-		flow.MergeCandidates(&result, loaded.Candidates, loadingCandidates, frontend.CheckStructure(loaded.Project))
+		flow.MergeCandidates(&result, loaded.Candidates, loadingCandidates, frontend.CheckStructure(loaded.Project, false))
 		return result, audit, nil
 	}
 	var semantics model.SemanticResult
@@ -173,10 +173,7 @@ func analyzeLoadedPrepared(root string, loaded frontend.Result, config model.Con
 	if err != nil {
 		return Result{}, AnalysisAudit{}, err
 	}
-	structureCandidates := []model.DiagnosticCandidate(nil)
-	if !policy.LocalFlow || !loaded.Runtime.AbstractNamesSupported() {
-		structureCandidates = frontend.CheckStructure(loaded.Project)
-	}
+	structureCandidates := frontend.CheckStructure(loaded.Project, policy.LocalFlow && loaded.Runtime.AbstractNamesSupported())
 	flow.MergeCandidates(&result, loaded.Candidates, semanticCandidates, structureCandidates)
 	return result, audit, nil
 }

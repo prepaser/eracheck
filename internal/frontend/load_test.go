@@ -222,7 +222,7 @@ func TestUnknownRenameSettingKeepsRenamedStructureUncertain(t *testing.T) {
 	if !line.Analyze || !line.Ambiguous || files[0].StatementAt(line.Statement).Text != "[[COND]]" {
 		t.Fatalf("rename-dependent line was not retained uncertain: %#v, statement=%#v", line, files[0].StatementAt(line.Statement))
 	}
-	for _, candidate := range CheckStructure(result.Project) {
+	for _, candidate := range CheckStructure(result.Project, false) {
 		if candidate.Code == "ERA022" {
 			t.Fatalf("unknown rename setting produced definite structure diagnostic: %#v", candidate)
 		}
@@ -251,7 +251,7 @@ func TestAmbiguousRenamePathSuppressesDependentCascade(t *testing.T) {
 	}
 	semantics := semantic.Analyze(result.Project, model.Config{Engine: "emuera-em", World: "closed"})
 	candidates := append(append([]model.DiagnosticCandidate{}, result.Candidates...), semantics.Candidates...)
-	candidates = append(candidates, CheckStructure(result.Project)...)
+	candidates = append(candidates, CheckStructure(result.Project, false)...)
 	foundNormal := false
 	for _, candidate := range candidates {
 		if candidate.Code == "ERA100" && candidate.At.Line == 5 {
@@ -288,7 +288,7 @@ func TestAmbiguousRenameTaintsNestedStructureUntilFunctionBoundary(t *testing.T)
 	}
 	semantics := semantic.Analyze(result.Project, model.Config{Engine: "emuera-em", World: "closed"})
 	candidates := append(append([]model.DiagnosticCandidate{}, result.Candidates...), semantics.Candidates...)
-	candidates = append(candidates, CheckStructure(result.Project)...)
+	candidates = append(candidates, CheckStructure(result.Project, false)...)
 	for _, candidate := range candidates {
 		if candidate.At.Line <= 7 && (candidate.Code == "ERA022" || candidate.Code == "ERA037" || candidate.Code == "ERA055") {
 			t.Fatalf("ambiguous nested structure escaped suppression: %#v", candidate)
@@ -325,7 +325,7 @@ func TestAmbiguousRenameOperandDoesNotTaintFollowingCall(t *testing.T) {
 	}
 	semantics := semantic.Analyze(result.Project, model.Config{Engine: "emuera-em", World: "closed"})
 	candidates := append(append([]model.DiagnosticCandidate{}, result.Candidates...), semantics.Candidates...)
-	candidates = append(candidates, CheckStructure(result.Project)...)
+	candidates = append(candidates, CheckStructure(result.Project, false)...)
 	for _, candidate := range candidates {
 		if candidate.Code == "ERA100" && candidate.At.Line == 3 {
 			return
@@ -354,7 +354,7 @@ func TestLoadDoesNotCertifyConflictingCasePolicy(t *testing.T) {
 			t.Fatalf("conflicting case policy produced a definite diagnostic: %#v", candidate)
 		}
 	}
-	for _, candidate := range CheckStructure(result.Project) {
+	for _, candidate := range CheckStructure(result.Project, false) {
 		if candidate.Code == "ERA023" {
 			t.Fatalf("conflicting case policy produced a structural diagnostic: %#v", candidate)
 		}
@@ -386,7 +386,7 @@ func TestLoadKeepsFunctionHeaderExactWithConflictingFunctionCasePolicy(t *testin
 	if len(sources) != 1 || len(sources[0].Lines) == 0 || sources[0].Lines[0].Ambiguous || sources[0].StatementAt(sources[0].Lines[0].Statement).Kind != model.StatementFunction || sources[0].StatementAt(sources[0].Lines[0].Statement).Text != "@Foo" {
 		t.Fatalf("function policy ambiguity tainted or dropped the stable header: %#v", sources)
 	}
-	for _, candidate := range CheckStructure(result.Project) {
+	for _, candidate := range CheckStructure(result.Project, false) {
 		if candidate.Code == "ERA023" {
 			t.Fatalf("conflicting function case policy produced a structural diagnostic: %#v", candidate)
 		}

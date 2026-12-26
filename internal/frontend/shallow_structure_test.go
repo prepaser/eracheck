@@ -43,7 +43,7 @@ func TestCheckStructureReportsOnlyUnambiguousAnnotations(t *testing.T) {
 			file := model.SourceFile{ID: 1, Path: mainERB, Text: test.source, Encoding: string(UTF8)}
 			project := model.NewProject([]string{file.Path}, []model.SourceFile{file})
 			project, _ = preprocessProject(project, Request{}, nil)
-			candidates := CheckStructure(project)
+			candidates := CheckStructure(project, false)
 			if len(candidates) != len(test.want) {
 				t.Fatalf("candidates = %#v, want codes %v", candidates, test.want)
 			}
@@ -62,7 +62,7 @@ func TestCheckStructureRespectsExactCommandNames(t *testing.T) {
 	project, _ = preprocessProject(project, Request{Runtime: RuntimeConfig{
 		Loaded: true, IgnoreCase: model.TriEnabled, CompatiFunctionNoignoreCase: model.TriEnabled,
 	}}, nil)
-	if candidates := CheckStructure(project); len(candidates) != 0 {
+	if candidates := CheckStructure(project, false); len(candidates) != 0 {
 		t.Fatalf("exact lowercase command produced structural diagnostics: %#v", candidates)
 	}
 }

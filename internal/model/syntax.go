@@ -388,7 +388,7 @@ func formattedStringEndDepth(source string, start int, policy SyntaxPolicy, dept
 	for i := start + 2; i < len(source); i++ {
 		switch source[i] {
 		case '\\':
-			end := formattedEscapeEndWithPolicy(source, i, policy)
+			end := formattedEscapeEndDepth(source, i, policy, depth)
 			if end < 0 {
 				return -1
 			}
@@ -417,26 +417,34 @@ func formattedEscapeEnd(source string, at int) int {
 }
 
 func formattedEscapeEndWithPolicy(source string, at int, policy SyntaxPolicy) int {
+	return formattedEscapeEndDepth(source, at, policy, 0)
+}
+
+func formattedEscapeEndDepth(source string, at int, policy SyntaxPolicy, depth int) int {
 	if at+1 < len(source) && source[at+1] == '@' {
-		if end := formattedConditionalEndWithPolicy(source, at, policy); end >= 0 {
-			return end
-		}
-		return formattedShortRegionEnd(source, at, 0, policy)
+		return formattedConditionalEndDepth(source, at, policy, depth+1)
 	}
 	return at + 1
 }
 
 func formattedConditionalEndWithPolicy(source string, start int, policy SyntaxPolicy) int {
-	markers := formattedMarkerCursor{source: source, next: start + 2}
+	return formattedConditionalEndDepth(source, start, policy, 0)
+}
+
+func formattedConditionalEndDepth(source string, start int, policy SyntaxPolicy, depth int) int {
+	if depth >= 64 {
+		return -1
+	}
+	markers := formattedMarkerCursor{source: source, next: start + 2, policy: policy, depth: depth}
 	marker, next := markers.Next(), markers.Next()
-	depth := 1
+	conditionalDepth := 1
 	for marker >= 0 {
 		if formattedConditionalStart(source, marker, next, policy) {
-			depth++
+			conditionalDepth++
 		} else {
-			depth--
+			conditionalDepth--
 		}
-		if depth != 0 {
+		if conditionalDepth != 0 {
 			marker, next = next, markers.Next()
 			continue
 		}
@@ -458,71 +466,15 @@ func formattedConditionalEndWithPolicy(source string, start int, policy SyntaxPo
 	return -1
 }
 
-func formattedShortRegionEnd(source string, start, depth int, policy SyntaxPolicy) int {
-	if depth >= 64 {
-		return -1
-	}
-	nesting, question := 0, false
-	quoted, escaped := false, false
-	for i := start + 2; i < len(source); i++ {
-		if !quoted && i+1 < len(source) && source[i:i+2] == `\@` {
-			end := formattedConditionalEndWithPolicy(source, i, policy)
-			if end < 0 {
-				return -1
-			}
-			i = end
-			continue
-		}
-		if quoted {
-			switch {
-			case escaped:
-				escaped = false
-			case source[i] == '\\':
-				escaped = true
-			case source[i] == '"':
-				quoted = false
-			}
-			continue
-		}
-		if source[i] == '"' {
-			quoted = true
-			continue
-		}
-		switch source[i] {
-		case '(', '[', '{':
-			nesting++
-		case ')', ']', '}':
-			if nesting > 0 {
-				nesting--
-			}
-		case '?':
-			if !question && nesting == 0 {
-				condition := TrimSyntaxSpace(source[start+2:i], policy)
-				if condition == "" {
-					return -1
-				}
-				store := NewExprStore()
-				if _, ok := ParseExecutionExpressionWithPolicy(&store, condition, policy); !ok {
-					return -1
-				}
-				question = true
-			}
-		case '#':
-			if question && nesting == 0 {
-				return -1
-			}
-		}
-	}
-	return -1
-}
-
 type formattedMarkerCursor struct {
 	source string
 	next   int
+	policy SyntaxPolicy
+	depth  int
 }
 
 func (c *formattedMarkerCursor) Next() int {
-	marker := NextFormattedMarker(c.source, c.next)
+	marker := nextFormattedMarkerDepth(c.source, c.next, c.policy, c.depth)
 	if marker < 0 {
 		c.next = len(c.source)
 	} else {
@@ -533,6 +485,13 @@ func (c *formattedMarkerCursor) Next() int {
 
 // NextFormattedMarker applies the condition and FORM text escape rules.
 func NextFormattedMarker(source string, start int) int {
+	return nextFormattedMarkerDepth(source, start, DefaultSyntaxPolicy(), 0)
+}
+
+func nextFormattedMarkerDepth(source string, start int, policy SyntaxPolicy, nesting int) int {
+	if nesting >= 64 {
+		return -1
+	}
 	quoted, escaped, branch := false, false, false
 	depth := 0
 	for i := start; i+1 < len(source); i++ {
@@ -564,7 +523,7 @@ func NextFormattedMarker(source string, start int) int {
 			case '{':
 				end = formattedBraceEnd(source, i)
 			case '%':
-				end = formattedInterpolationEnd(source, i)
+				end = formattedInterpolationEndDepth(source, i, policy, nesting+1)
 			}
 			if end >= 0 {
 				i = end
@@ -634,6 +593,14 @@ func formattedInterpolationEndDepth(source string, start int, policy SyntaxPolic
 			case ch == '"':
 				quoted = false
 			}
+			continue
+		}
+		if ch == '\\' && i+1 < len(source) && source[i+1] == '@' {
+			end := formattedConditionalEndDepth(source, i, policy, nesting+1)
+			if end < 0 {
+				return -1
+			}
+			i = end
 			continue
 		}
 		if ch == '@' && i+1 < len(source) && source[i+1] == '"' {

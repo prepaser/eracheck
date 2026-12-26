@@ -105,8 +105,8 @@ type orderedAnalysis struct {
 	constEvidenceInvalid map[string]bool
 	pendingSIFRange      *flowir.RangeRefinement
 	semanticScratch      flowcfg.Frame
-	uncertainFunctions   map[model.StatementID]bool
 	structureUncertain   bool
+	flowUncertain        bool
 }
 
 func newOrderedAnalysis(state *fileState) *orderedAnalysis {
@@ -131,29 +131,7 @@ func newOrderedAnalysis(state *fileState) *orderedAnalysis {
 		constEvidence:        map[string]proofsource.ConstDeclarationEvidence{},
 		constEvidenceInvalid: map[string]bool{},
 		forSource:            &flowcertificate.ForSourceView{File: state.source, FilePolicy: p.namePolicy, Context: p.VerificationContext()},
-		uncertainFunctions:   uncertainStructureFunctions(state.source),
 	}
-}
-
-func uncertainStructureFunctions(source model.SourceFile) map[model.StatementID]bool {
-	uncertain := map[model.StatementID]bool{}
-	function := 0
-	for _, line := range source.Lines {
-		for function < len(source.Functions) && line.Statement >= source.Functions[function].Statements.End {
-			function++
-		}
-		if function == len(source.Functions) || line.Statement < source.Functions[function].Statements.Start {
-			continue
-		}
-		record := source.IR.StatementRef(line.Statement)
-		if line.DeclarationFree && line.ConditionalDepth == 0 && !source.SourceSetAmbiguous && record != nil && source.IR.Symbol(record.Command) == "PRINTL" && record.Flags&(model.StatementSyntaxInvalid|model.StatementFlowInvalid) == 0 {
-			continue
-		}
-		if line.Analyze && (line.ConditionalDepth != 0 || line.Ambiguous || record != nil && record.Flags&(model.StatementUncertainOperands|model.StatementSyntaxInvalid) != 0) {
-			uncertain[source.Functions[function].Header] = true
-		}
-	}
-	return uncertain
 }
 
 func (s *fileState) Run() flowir.Source {
@@ -391,7 +369,7 @@ func (c flowChecker) CheckSource(a *orderedAnalysis, src preprocessedSourceLine)
 		return
 	}
 	loadTimeConstruction := contracts.ExecutionFor(src.St.Command).LoadTimeConstruction(c.project.runtime.ReduceArgumentOnLoad == model.ArgumentReduction("YES"))
-	if a.structureUncertain || a.dead && !loadTimeConstruction {
+	if a.flowUncertain || a.dead && !loadTimeConstruction {
 		return
 	}
 	p := c.project

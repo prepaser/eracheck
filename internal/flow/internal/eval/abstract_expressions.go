@@ -12,6 +12,7 @@ import (
 
 	"github.com/prepaser/eracheck/internal/model"
 
+	pkcontracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 )
@@ -370,10 +371,81 @@ func evalAbstractBinaryStateID(
 	if value.Tracked() {
 		return withMergedAbstractDependencies(value, left, right)
 	}
+	if value, ok := stableScalarIdentity(arena, node, state); ok {
+		return value
+	}
 	if state.MapMode {
 		return booleanConstraintValueID(arena, id, state.Values)
 	}
 	return booleanConstraintReaderValueID(arena, id, state.Reader)
+}
+
+func stableScalarIdentity(arena *flowir.Arena, node model.ExprNode, state Context) (flowvalue.Value, bool) {
+	if !arena.Contains(node.Left) || !arena.Contains(node.Right) {
+		return flowvalue.Value{}, false
+	}
+	left, right := arena.NodeAt(node.Left), arena.NodeAt(node.Right)
+	op := arena.SymbolValue(node.Symbol())
+	switch op {
+	case "-", "!=", "<", ">", "==", "<=", ">=", "&&", "||", "%", "*":
+	default:
+		return flowvalue.Value{}, false
+	}
+	policy := state.Policy()
+	numericName := func(n model.ExprNode) bool {
+		if n.Kind != model.ExprName || state.RuntimeProof == nil || state.Statement == 0 {
+			return false
+		}
+		raw := arena.SymbolValue(n.Symbol())
+		name, ok := policy.Normalize(pkpolicy.NameVariables, raw)
+		if !ok || name == "RAND" {
+			return false
+		}
+		owner := state.RuntimeProof.Evidence.Owner(state.Statement)
+		if owner == "" {
+			return false
+		}
+		if shape, found := state.RuntimeProof.CertificateVariableShape(owner, name); found {
+			return shape.IsNumericScalar()
+		}
+		spec, found := pkcontracts.SystemVariable(name)
+		if !found || spec.Value != pkcontracts.VariableInteger {
+			return false
+		}
+		_, found = state.RuntimeProof.CertificateSystemSlotProof(owner, name, state.Statement)
+		return found
+	}
+	sameName := func(a, b model.ExprNode) bool {
+		if a.Kind != model.ExprName || b.Kind != model.ExprName ||
+			!policy.Equal(pkpolicy.NameVariables, arena.SymbolValue(a.Symbol()), arena.SymbolValue(b.Symbol())) {
+			return false
+		}
+		return numericName(a)
+	}
+	switch op {
+	case "-", "!=", "<", ">":
+		if sameName(left, right) {
+			return flowvalue.Constant(0), true
+		}
+	case "==", "<=", ">=":
+		if sameName(left, right) {
+			return flowvalue.Constant(1), true
+		}
+	}
+	if op == "&&" || op == "||" {
+		if right.Kind == model.ExprUnary && arena.SymbolValue(right.Symbol()) == "!" &&
+			arena.Contains(right.Left) && sameName(left, arena.NodeAt(right.Left)) {
+			if op == "&&" {
+				return flowvalue.Constant(0), true
+			}
+			return flowvalue.Constant(1), true
+		}
+	}
+	if right.Kind == model.ExprInteger && (op == "%" && right.Integer() == 1 || op == "*" && right.Integer() == 0) && numericName(left) ||
+		op == "*" && left.Kind == model.ExprInteger && left.Integer() == 0 && numericName(right) {
+		return flowvalue.Constant(0), true
+	}
+	return flowvalue.Value{}, false
 }
 
 // invalidateConditionalMutationFacts preserves facts unrelated to a RHS that

@@ -76,25 +76,8 @@ func (v runtimeFactLineageVerifier) RuntimeFactLineageTransition(
 			return pklineage.RuntimeFactTransition{Node: index, Witness: witness}, true
 		}
 	}
-	if v.proof != nil && name != "RESULT" {
-		ir := flowcfg.CfgNodeIR(node)
-		assignment, assigned := ir.CachedAssignment()
-		if assigned && assignment.Operator == "=" && assignment.Value.Parsed {
-			rhs, parsed := assignment.Value.Node()
-			effect, written := v.directAssignmentRuntimeEffect(ir, name)
-			state, reached := v.states.Reader(index)
-			if parsed && rhs.Kind == model.ExprName && written && reached && v.proof.NamePolicy.Equal(pkpolicy.NameVariables, assignment.Value.Arena.SymbolValue(rhs.Symbol()), "RESULT") {
-				value, present := state.LookupFact(flowstate.NewFactKey("RESULT"))
-				if present && value.IsConstant() {
-					input, verified := v.RuntimeFactLineageWitness(index, "RESULT", value)
-					witness, ok := runtimeEffectFactWitness(v.proof, ir, effect, name, value, flowvalue.Unknown())
-					if verified && ok {
-						witness.SourceValue = &input
-						return pklineage.RuntimeFactTransition{Node: index, Witness: witness}, true
-					}
-				}
-			}
-		}
+	if witness, ok := v.copiedValue(index, flowcfg.CfgNodeIR(node), name); ok {
+		return pklineage.RuntimeFactTransition{Node: index, Witness: witness}, true
 	}
 	if flowcfg.AbsentOptionalCallPreserves(node, v.proof) {
 		witness := v.RuntimeFactStatementPreserveTransition(index, node, flowcfg.CfgNodeIR(node), name)
@@ -152,6 +135,94 @@ func (v runtimeFactLineageVerifier) RuntimeFactLineageTransition(
 		return v.RuntimeFactUnrelatedTransition(index, node, ir, name)
 	}
 	return v.RuntimeFactEffectTransition(index, ir, name, effect)
+}
+
+func (v runtimeFactLineageVerifier) copiedValue(index int, ir flowir.Statement, name string) (pklineage.RuntimeFactWitness, bool) {
+	assignment, assigned := ir.CachedAssignment()
+	if v.proof == nil || !assigned || assignment.Operator != "=" || !assignment.Value.Parsed {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	effect, written := v.directAssignmentRuntimeEffect(ir, name)
+	if !written {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	rhs := assignment.Value
+	source, ok := assignmentSourceFact(rhs, v.proof.NamePolicy)
+	if !ok {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	state, reached := v.states.Reader(index)
+	if !reached {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	value, present := state.LookupFact(flowstate.NewFactKey(source))
+	if !present || !value.IsConstant() {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	result := floweval.EvalAbstractStateID(rhs.Arena, rhs.Expression, floweval.Context{Reader: state})
+	if !result.IsConstant() {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	if v.lineage == nil {
+		v.lineage = &runtimeLineageScratch{}
+	}
+	if v.lineage.reads == nil {
+		cfg := graph.CFGCertificate{
+			Nodes: v.SourceNodes(), FunctionIdentity: flowir.StatementFunctionIdentity(ir),
+			NamePolicy: v.proof.NamePolicy, SyntaxPolicy: v.proof.SyntaxPolicy, Profile: v.proof.Profile, Authority: v.proof.CfgAuthority,
+		}
+		v.lineage.reads = pklineage.NewRuntimeFactReads(cfg, func(at int, fact string) (pklineage.RuntimeFactTransition, bool) {
+			return v.RuntimeFactLineageTransition(at, v.nodes[at], fact)
+		})
+	}
+	witness, ok := runtimeEffectFactWitness(v.proof, ir, effect, name, result, flowvalue.Unknown())
+	if !ok || !v.lineage.reads.BindCopy(&witness, index, source, flowcertificate.KernelProofValue(value)) {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	return witness, true
+}
+
+func assignmentSourceFact(operand flowir.OperandIR, policy pkpolicy.NamePolicy) (string, bool) {
+	arena := operand.Arena
+	name := ""
+	var visit func(model.ExprID) bool
+	visit = func(id model.ExprID) bool {
+		if !arena.Contains(id) {
+			return false
+		}
+		node := arena.NodeAt(id)
+		switch node.Kind {
+		case model.ExprInteger:
+			return true
+		case model.ExprName:
+			current := flowir.StateName(policy, pkpolicy.NameVariables, arena.SymbolValue(node.Symbol()))
+			if current == "" || name != "" && name != current {
+				return false
+			}
+			name = current
+			return true
+		case model.ExprArray:
+			if node.Count != 1 || !policy.Equal(pkpolicy.NameVariables, arena.SymbolValue(node.Symbol()), "RESULT") {
+				return false
+			}
+			subscript := arena.NodeAt(arena.ArgumentAt(int(node.Left)))
+			if subscript.Kind != model.ExprInteger || subscript.Integer() != 0 || name != "" && name != "RESULT" {
+				return false
+			}
+			name = "RESULT"
+			return true
+		case model.ExprUnary:
+			if floweval.IsIncrementOperator(arena.SymbolValue(node.Symbol())) {
+				return false
+			}
+			return visit(node.Left)
+		case model.ExprBinary:
+			return visit(node.Left) && visit(node.Right)
+		}
+		return false
+	}
+	ok := visit(operand.Expression)
+	return name, ok && name != ""
 }
 
 func (v runtimeFactLineageVerifier) RuntimeFactSkippedOutputPreservation(index int, node flowcfg.Node, fact string) (pklineage.RuntimeFactTransition, bool) {

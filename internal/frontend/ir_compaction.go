@@ -51,8 +51,8 @@ func compactStatement(statement model.Statement, assignment model.AssignmentPart
 	}
 	c.record.Flags |= model.StatementCallsParsed | model.StatementEvaluatedParsed | model.StatementIndexesParsed
 	c.compactEvaluated()
-	c.compactCalls()
 	c.compactSyntax()
+	c.compactCalls()
 	c.compactMutation()
 	c.detail.FormTarget = compactFormTarget(statement, context.formCommand, context.formAmbiguous, context.text, builder, context.syntaxPolicy)
 	c.detail.Indexes = compactIndexUses(statement, context, c.assignment)
@@ -124,6 +124,19 @@ func rangeOutputCommand(command string) bool {
 }
 
 func (c *statementCompactor) compactCalls() {
+	if c.statement.Command == "CASE" {
+		reader := c.context.builder.Reader()
+		var calls []expressionCallSyntax
+		for _, clause := range reader.CaseClauses(c.detail.Cases) {
+			for _, value := range reader.Operands(clause.Values) {
+				base := int(value.Text.Offset) - int(c.context.text.Offset)
+				calls = append(calls, expressionCallsWithPolicy(reader.Text(value.Text), base, "", false, c.context.syntaxPolicy)...)
+			}
+		}
+		calls = appendUniqueExpressionCalls(calls, formattedStringExpressionCallsWithPolicy(c.statement.Text, c.context.syntaxPolicy))
+		c.detail.Calls = c.storeCalls(calls, nil)
+		return
+	}
 	calls := statementCallsWithAssignment(c.statement, c.context.expressionPolicy, c.context.policyKnown, c.context.debug, c.context.syntaxPolicy, c.assignment)
 	c.detail.Calls = c.storeCalls(calls, nil)
 }
@@ -305,22 +318,18 @@ func compactCaseClauses(statement model.Statement, text model.TextRef, builder *
 
 func compactCaseClause(clause *model.CaseClauseRecord, raw string, builder *model.IRBuilder, policy model.SyntaxPolicy) {
 	value := model.TrimSyntaxSpace(raw, policy)
-	valueStart := trimmedCaseStart(raw, policy)
+	valueStart := strings.Index(raw, value)
 	if tail, ok := caseComparisonPrefix(value, policy); ok {
 		clause.Comparison = true
 		operator, rest := caseComparison(tail, policy)
 		clause.Operator = builder.Intern(operator)
-		restStart := max(strings.Index(tail, rest), 0)
-		tailStart := strings.Index(value, tail)
-		if tailStart < 0 {
-			tailStart = 2
-		}
-		clause.Values = builder.AddOperandRange([]model.OperandID{caseOperandAt(builder, clause.Text, valueStart+tailStart+restStart, rest, policy)})
+		clause.Values = builder.AddOperandRange([]model.OperandID{caseOperandAt(builder, clause.Text, valueStart+len(value)-len(rest), rest, policy)})
 		return
 	}
-	if left, right, leftStart, rightStart, ok := caseRangeSpans(value, policy); ok {
+	if left, right, ok := model.SplitCaseRangeWithPolicy(value, policy); ok {
 		clause.Values = builder.AddOperandRange([]model.OperandID{
-			caseOperandAt(builder, clause.Text, valueStart+leftStart, left, policy), caseOperandAt(builder, clause.Text, valueStart+rightStart, right, policy),
+			caseOperandAt(builder, clause.Text, valueStart, left, policy),
+			caseOperandAt(builder, clause.Text, valueStart+len(value)-len(right), right, policy),
 		})
 		return
 	}
@@ -337,76 +346,6 @@ func caseOperandAt(builder *model.IRBuilder, text model.TextRef, start int, valu
 		return 0
 	}
 	return builder.AddOperandWithPolicy(builder.SliceText(text, uint32(start), uint32(len(value))), policy)
-}
-
-func caseRangeSpans(source string, policy model.SyntaxPolicy) (left, right string, leftStart, rightStart int, ok bool) {
-	toStart, toEnd, count, depth := -1, -1, 0, 0
-	cursor := model.NewSyntaxCursorWithPolicy(source, policy)
-	for {
-		token, found := cursor.Next()
-		if !found {
-			break
-		}
-		if token.Kind == model.TokenPunct {
-			switch token.Text {
-			case "(", "[", "{":
-				depth++
-			case ")", "]", "}":
-				if depth > 0 {
-					depth--
-				}
-			}
-			continue
-		}
-		if depth == 0 && token.Kind == model.TokenWord && strings.EqualFold(token.Text, "TO") &&
-			caseRangeSeparatorBoundary(source, token, policy) {
-			toStart, toEnd, count = token.Byte, token.Byte+token.Width, count+1
-		}
-	}
-	if count != 1 {
-		return "", "", 0, 0, false
-	}
-	leftStart, leftEnd := trimCaseSpan(source[:toStart], policy)
-	rightStart, rightEnd := trimCaseSpan(source[toEnd:], policy)
-	rightStart += toEnd
-	rightEnd += toEnd
-	if leftStart >= leftEnd || rightStart >= rightEnd {
-		return "", "", 0, 0, false
-	}
-	return source[leftStart:leftEnd], source[rightStart:rightEnd], leftStart, rightStart, true
-}
-
-func trimCaseSpan(source string, policy model.SyntaxPolicy) (int, int) {
-	start, end := 0, len(source)
-	for start < end {
-		r, size := utf8.DecodeRuneInString(source[start:])
-		if !model.IsSyntaxSpaceWithPolicy(r, policy) {
-			break
-		}
-		start += size
-	}
-	for end > start {
-		r, size := utf8.DecodeLastRuneInString(source[:end])
-		if !model.IsSyntaxSpaceWithPolicy(r, policy) {
-			break
-		}
-		end -= size
-	}
-	return start, end
-}
-
-func trimmedCaseStart(source string, policy model.SyntaxPolicy) int {
-	start, _ := trimCaseSpan(source, policy)
-	return start
-}
-
-func caseRangeSeparatorBoundary(source string, token model.SyntaxToken, policy model.SyntaxPolicy) bool {
-	if token.Byte == 0 || token.Byte+token.Width >= len(source) {
-		return false
-	}
-	before, _ := utf8.DecodeLastRuneInString(source[:token.Byte])
-	after, _ := utf8.DecodeRuneInString(source[token.Byte+token.Width:])
-	return model.IsSyntaxSpaceWithPolicy(before, policy) && model.IsSyntaxSpaceWithPolicy(after, policy)
 }
 
 func frontendExpressionCommand(command string) bool {
