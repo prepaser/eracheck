@@ -1,6 +1,7 @@
 package claims
 
 import (
+	"strings"
 	"testing"
 
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
@@ -42,6 +43,74 @@ func TestStoredXMLVerifierTracksContentAndSource(t *testing.T) {
 			lines[2].Text = `XML_DOCUMENT "d","<different/>"`
 			if _, known := verifier.Document(3, "d"); known {
 				t.Fatal("changed source remained certified")
+			}
+		})
+	}
+}
+
+func TestStoredXMLVerifierKeysAndBranches(t *testing.T) {
+	for _, test := range []struct {
+		name, key, initial, middle, want string
+		known                            bool
+	}{
+		{"numeric key", "1", `XML_RELEASE 1
+XML_DOCUMENT 1,"<r/>"`, "", "<r/>", true},
+		{"numeric and string alias", "1", `XML_RELEASE "1"
+XML_DOCUMENT 1,"<r/>"`, `XML_RELEASE "1"`, "", false},
+		{"numeric mutation", "1", `XML_RELEASE 1
+XML_DOCUMENT 1,"<r/>"`, `XML_ADDNODE 1,"/r","<v/>"`, "<r><v/></r>", true},
+		{"leading zero is distinct", "01", `XML_RELEASE "01"
+XML_DOCUMENT "01","<r/>"`, `XML_RELEASE 1`, "<r/>", true},
+		{"unknown branch preserves", "1", `XML_RELEASE 1
+XML_DOCUMENT 1,"<r/>"`, `IF RAND:2
+PRINTL example
+ENDIF`, "<r/>", true},
+		{"conditional release", "1", `XML_RELEASE 1
+XML_DOCUMENT 1,"<r/>"`, `IF RAND:2
+XML_RELEASE "1"
+ENDIF`, "", false},
+		{"disjoint proven mutation", "1", `XML_RELEASE 1
+XML_DOCUMENT 1,"<r/>"`, `XML_RELEASE 2
+XML_DOCUMENT "2","<s/>"
+XML_ADDNODE_BYNAME "2","/s","<v/>"`, "<r/>", true},
+		{"disjoint numeric mutation", "1", `XML_RELEASE 1
+XML_DOCUMENT 1,"<r/>"`, `XML_RELEASE 2
+XML_DOCUMENT 2,"<s/>"
+XML_ADDNODE 2,"/s","<v/>"`, "<r/>", true},
+		{"disjoint mutation may fail", "1", `XML_RELEASE 1
+XML_DOCUMENT 1,"<r/>"`, `XML_RELEASE 2
+XML_DOCUMENT 2,"<s/>"
+XML_ADDNODE_BYNAME "2","/s","<"`, "", false},
+		{"reference is not key", "1", `XML_RELEASE 1
+XML_DOCUMENT 1,"<r/>"`, `XML_SET USER_DOC,"/r","<v/>",0,2`, "", false},
+		{"nested release invalidates", "1", `XML_RELEASE 1
+XML_DOCUMENT 1,"<r/>"`, `USER_N=XML_RELEASE(1)`, "", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := "@MAIN\n" + test.initial + "\n" + test.middle + "\nXML_GET 1,\"/r\"\nRETURN"
+			var lines []proofsource.Line
+			for text := range strings.SplitSeq(source, "\n") {
+				if text == "" {
+					continue
+				}
+				id := uint64(len(lines) + 1)
+				lines = append(lines, proofsource.Line{ID: id, Line: uint32(id), EndLine: uint32(id), Text: text, Active: true})
+			}
+			catalog := newForExecutionTestCatalog(t, map[string][]proofsource.Line{"MAIN.ERB": lines})
+			authority := engine.NewCFGAuthority(graph.NewContext(catalog), nil, EngineEmueraEM)
+			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
+			if !ok {
+				t.Fatal("source function unavailable")
+			}
+			at := -1
+			for i, node := range function.CFG.Nodes {
+				if node.Source == `XML_GET 1,"/r"` {
+					at = i
+				}
+			}
+			got, known := NewXMLStoredDocumentVerifier(function.CFG, "MAIN").Document(at, test.key)
+			if got != test.want || known != test.known {
+				t.Fatalf("document = %q, %v; want %q, %v", got, known, test.want, test.known)
 			}
 		})
 	}

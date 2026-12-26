@@ -3,6 +3,7 @@ package engine
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	"testing"
 
 	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
@@ -117,7 +118,7 @@ func TestSummaryEvaluationKeepsExactFunctionNamesSeparateFromBuiltins(t *testing
 	}
 	states := map[string]summaryState{"abs": {namePolicy: policy, profile: value2.EngineCommon, returnKnown: true, returnValue: Constant(17)}}
 	result := evalSummaryResultIn(expression, nil, nil, nil, states, nil, value2.EngineCommon)
-	if result.state != compactConstantKnown || result.value != Constant(17) {
+	if result.State != pksyntax.ConstantKnown || result.Value != Constant(17) {
 		t.Fatalf("exact user function = %#v", result)
 	}
 	arena = &summaryExprArena{policy: policy}
@@ -126,7 +127,7 @@ func TestSummaryEvaluationKeepsExactFunctionNamesSeparateFromBuiltins(t *testing
 		t.Fatal("exact builtin did not parse")
 	}
 	result = evalSummaryResultIn(expression, nil, nil, nil, states, nil, value2.EngineCommon)
-	if result.state == compactConstantKnown && result.value == Constant(17) {
+	if result.State == pksyntax.ConstantKnown && result.Value == Constant(17) {
 		t.Fatal("exact builtin confused with user function")
 	}
 }
@@ -135,13 +136,13 @@ func TestSummaryEvaluationKeepsExactVariableNamesSeparate(t *testing.T) {
 	arena := &summaryExprArena{policy: policy}
 	expression, _ := parseSummaryExpressionWithPolicies(arena, "value", policy, policy2.SyntaxPolicy{})
 	result := evalSummaryResultIn(expression, nil, nil, nil, nil, map[string]value2.Value{"value": Constant(3)}, value2.EngineCommon)
-	if result.state != compactConstantKnown || result.value != Constant(3) {
+	if result.State != pksyntax.ConstantKnown || result.Value != Constant(3) {
 		t.Fatalf("exact variable = %#v", result)
 	}
 	arena = &summaryExprArena{policy: policy}
 	expression, _ = parseSummaryExpressionWithPolicies(arena, "VALUE", policy, policy2.SyntaxPolicy{})
 	result = evalSummaryResultIn(expression, nil, nil, nil, nil, map[string]value2.Value{"value": Constant(3)}, value2.EngineCommon)
-	if result.state == compactConstantKnown {
+	if result.State == pksyntax.ConstantKnown {
 		t.Fatal("exact variable folded spelling")
 	}
 }

@@ -247,7 +247,7 @@ func ProjectConditionalRegion(raw string, region GuardRegion) (map[uint32]GuardR
 		default:
 			roles[row.Line] = GuardInactive
 		}
-		name, _, _, assignment := syntax.AssignmentParts(text, policy.DefaultSyntaxPolicy())
+		name, _, _, assignment := syntax.StatementAssignmentParts(text, policy.DefaultSyntaxPolicy())
 		if text == "RETURN" {
 			returns = append(returns, row.Line)
 		}
@@ -286,7 +286,7 @@ type guardAssignment struct {
 }
 
 func guardConstantAssignment(row GuardedLine) (string, int, bool) {
-	left, right, op, ok := syntax.AssignmentParts(row.Text, policy.DefaultSyntaxPolicy())
+	left, right, op, ok := syntax.StatementAssignmentParts(row.Text, policy.DefaultSyntaxPolicy())
 	if !ok || op != "=" {
 		return "", 0, false
 	}
@@ -444,7 +444,7 @@ func unconditionalStep(text string, locals map[string]bool) bool {
 	if plainOutput(command) {
 		return true
 	}
-	left, right, operator, ok := syntax.AssignmentParts(text, policy.DefaultSyntaxPolicy())
+	left, right, operator, ok := syntax.StatementAssignmentParts(text, policy.DefaultSyntaxPolicy())
 	if !ok || operator != "=" || !locals[left] {
 		return false
 	}

@@ -170,7 +170,7 @@ func authenticateStraightForEntry(certificate graph.CFGCertificate, nodes []grap
 			}
 			return
 		}
-		left, right, op, assignment := syntax.AssignmentParts(source[i], certificate.SyntaxPolicy)
+		left, right, op, assignment := syntax.StatementAssignmentParts(source[i], certificate.SyntaxPolicy)
 		if !assignment || op != "=" {
 			return
 		}

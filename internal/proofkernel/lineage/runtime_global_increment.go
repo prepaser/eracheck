@@ -89,7 +89,7 @@ func GlobalIncrementCallReturn(site CallSiteWitness, capability *SummaryCapabili
 		trimSyntaxSpace(view.function.CFG.Nodes[index].Source, site.SyntaxPolicy) != trimSyntaxSpace(site.Statement, site.SyntaxPolicy) {
 		return Value{}, false
 	}
-	_, right, operator, ok := syntax.AssignmentParts(site.Statement, site.SyntaxPolicy)
+	_, right, operator, ok := syntax.StatementAssignmentParts(site.Statement, site.SyntaxPolicy)
 	if !ok || operator != "=" || !withSourceExpressionNamePolicy(right, site.NamePolicy, site.SyntaxPolicy, func(expression summaryExprRef) bool {
 		return expression.node().kind == sourceCall && site.NamePolicy.Equal(NameFunctions, expression.symbol(), site.Target)
 	}) {
@@ -216,7 +216,7 @@ func globalIncrementCallPost(site CallSiteWitness, capability *SummaryCapability
 			}
 			returned = true
 		default:
-			left, right, operator, assignment := syntax.AssignmentParts(text, site.SyntaxPolicy)
+			left, right, operator, assignment := syntax.StatementAssignmentParts(text, site.SyntaxPolicy)
 			if !assignment || !site.NamePolicy.Equal(NameVariables, strings.TrimSpace(left), fact) {
 				return Value{}, false
 			}
@@ -403,7 +403,7 @@ func evalGlobalIncrementReturn(expr summaryExprRef, fact string, policy NamePoli
 }
 
 func globalIncrementLocalDestination(site CallSiteWitness, owner, fact string) bool {
-	left, _, operator, ok := syntax.AssignmentParts(site.Statement, site.SyntaxPolicy)
+	left, _, operator, ok := syntax.StatementAssignmentParts(site.Statement, site.SyntaxPolicy)
 	if !ok || operator != "=" {
 		return false
 	}

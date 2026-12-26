@@ -24,7 +24,7 @@ func VerifyRuntimeFactCallPreservation(w RuntimeFactCallPreserveWitness) bool {
 		} else if !verifyConditionalFormattedPredicatePhase(w.Site, w.Conditional, false) {
 			return false
 		}
-		left, _, _, assigned := syntax.AssignmentParts(w.Site.Statement, w.Site.SyntaxPolicy)
+		left, _, _, assigned := syntax.StatementAssignmentParts(w.Site.Statement, w.Site.SyntaxPolicy)
 		return !assigned || withSourceExpressionNamePolicy(left, w.Site.NamePolicy, w.Site.SyntaxPolicy, func(target summaryExprRef) bool {
 			return target.node().kind == sourceIdentifier && !runtimeFactTargetsOverlap(fact, callSiteFactNameForOwner(target.symbol(), w.Site.FunctionOwner, w.Site.NamePolicy))
 		})
@@ -78,7 +78,7 @@ func verifyRuntimeFactCallPreservation(w RuntimeFactCallPreserveWitness) bool {
 			return false
 		}
 	}
-	if left, _, _, assignment := syntax.AssignmentParts(w.Site.Statement, w.Site.SyntaxPolicy); assignment {
+	if left, _, _, assignment := syntax.StatementAssignmentParts(w.Site.Statement, w.Site.SyntaxPolicy); assignment {
 		if !withSourceExpressionNamePolicy(left, w.Site.NamePolicy, w.Site.SyntaxPolicy, func(target summaryExprRef) bool {
 			if target.node().kind != sourceIdentifier {
 				return false

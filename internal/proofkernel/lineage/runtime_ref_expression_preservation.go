@@ -197,7 +197,7 @@ func runtimeSourceCallOccurrences(source string, names NamePolicy, syntaxPolicy 
 	}
 	command, operands := cfg.CommandWithPolicy(source, syntaxPolicy)
 	var parts []string
-	if left, right, _, assignment := syntax.AssignmentParts(source, syntaxPolicy); assignment {
+	if left, right, _, assignment := syntax.StatementAssignmentParts(source, syntaxPolicy); assignment {
 		parts = []string{left, right}
 	} else if runtimeFactStructuralCommand(command) {
 		parts = []string{operands}

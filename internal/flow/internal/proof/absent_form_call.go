@@ -97,6 +97,9 @@ func bindAbsentOptionalFormCalls(nodes []flowcfg.Node, calls []flowcall.Call, ve
 func (b *formProofBatch) bindAbsentOptionalFormCall(nodes []flowcfg.Node, index int, target string, proof *application.FormTargetProof) bool {
 	verifier := b.verifier
 	node := nodes[index]
+	if node.UncertainOperands {
+		return false
+	}
 	identity := flowir.StatementFunctionIdentity(flowcfg.CfgNodeIR(node))
 	hash := b.sourceHash(identity)
 	var slots map[string]pkexpr.SystemSlotProof

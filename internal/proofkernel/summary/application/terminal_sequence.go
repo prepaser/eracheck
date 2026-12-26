@@ -73,7 +73,7 @@ func TerminalSequence(sites []CallSiteWitness, facts map[string]engine.Value) (S
 			stringOperands = append(stringOperands, fragment.String)
 		}
 	default:
-		left, right, op, assigned := syntax.AssignmentParts(w.Statement, w.SyntaxPolicy)
+		left, right, op, assigned := syntax.StatementAssignmentParts(w.Statement, w.SyntaxPolicy)
 		if !assigned || op != "=" || !callSiteWithExpression(left, callSiteExpressionPolicy(w.NamePolicy), w.SyntaxPolicy, func(ref syntax.Ref) bool { return ref.Kind() == syntax.Identifier }) {
 			return SequenceFailure{}, false
 		}

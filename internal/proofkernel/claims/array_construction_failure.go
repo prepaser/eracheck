@@ -96,7 +96,7 @@ func certifiedArrayTargetSource(target ExprCertificate, statement uint32, owner 
 		if line.ID != uint64(statement) || !line.Active || line.Ambiguous || line.ConditionalDepth != 0 {
 			continue
 		}
-		left, right, operator, ok := syntax.AssignmentParts(line.Text, target.SyntaxPolicy)
+		left, right, operator, ok := syntax.StatementAssignmentParts(line.Text, target.SyntaxPolicy)
 		if !ok || syntax.TrimSpace(left, target.SyntaxPolicy) != syntax.TrimSpace(target.Source, target.SyntaxPolicy) {
 			return "", "", false
 		}

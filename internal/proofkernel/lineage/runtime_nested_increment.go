@@ -129,7 +129,7 @@ func verifyRuntimeNestedIncrement(w RuntimeFactWitness) bool {
 }
 
 func verifyRuntimeCompoundSelfIncrement(w RuntimeFactWitness, statement RuntimeStatementPreservationWitness) bool {
-	left, right, operator, ok := syntax.AssignmentParts(w.Source, w.SyntaxPolicy)
+	left, right, operator, ok := syntax.StatementAssignmentParts(w.Source, w.SyntaxPolicy)
 	plan := contracts.AssignmentFor(operator)
 	if !ok || !plan.Valid || plan.Binary == "" ||
 		!w.NamePolicy.Equal(NameVariables, strings.TrimSpace(left), w.Target) ||
@@ -182,7 +182,7 @@ func simpleRuntimeIncrement(expression summaryExprRef, target string, policy Nam
 }
 
 func verifyRuntimeCompoundIndexIncrement(w RuntimeFactWitness, statement RuntimeStatementPreservationWitness) bool {
-	left, right, operator, ok := syntax.AssignmentParts(w.Source, w.SyntaxPolicy)
+	left, right, operator, ok := syntax.StatementAssignmentParts(w.Source, w.SyntaxPolicy)
 	plan := contracts.AssignmentFor(operator)
 	if !ok || !plan.Valid || plan.Binary == "" ||
 		!runtimeFactMatchesTargetWithPolicy(w.Fact, w.Target, w.NamePolicy) ||

@@ -107,7 +107,7 @@ func containsCertificateExpression(ref syntax.Ref, c ExprCertificate) bool {
 }
 
 func StatementEvaluationOperands(text string, profile value.EngineProfile, syntaxPolicy policy.SyntaxPolicy) ([]string, bool) {
-	if left, right, operator, ok := syntax.AssignmentParts(text, syntaxPolicy); ok {
+	if left, right, operator, ok := syntax.StatementAssignmentParts(text, syntaxPolicy); ok {
 		if !contracts.AssignmentFor(operator).Accepts(false, false) {
 			return nil, false
 		}

@@ -39,8 +39,8 @@ func evaluatedOperandSpansWithAssignment(statement model.Statement, policy model
 	if policy.DebugOnly && !debug {
 		return nil
 	}
-	if _, arguments, ok := bracketCallSpans(statement, syntaxPolicy); ok {
-		return arguments
+	if bracketedCall(statement) {
+		return nil
 	}
 	if spans := stringAssignmentEvaluatedSpans(statement, syntaxPolicy, assignment); len(spans) != 0 {
 		return spans
@@ -186,24 +186,19 @@ func staticCallArgumentSpans(statement model.Statement, policy model.SyntaxPolic
 	if source == "" {
 		return nil
 	}
-	_, arguments, _ := callSuffixSpans(source, base, policy)
+	arguments, _ := callSuffixSpans(source, base, policy)
 	return arguments
 }
 
-func bracketCallSpans(statement model.Statement, policy model.SyntaxPolicy) ([]callArgumentSpan, []callArgumentSpan, bool) {
-	if !model.IsStaticCall(statement.Command) {
-		if operation, _ := formOperation(statement.Command); operation == model.FormOperationNone {
-			return nil, nil, false
-		}
-	}
+func bracketedCall(statement model.Statement) bool {
 	if !strings.Contains(statement.Operands, "[") {
-		return nil, nil, false
+		return false
+	}
+	if op, _ := formOperation(statement.Command); !model.IsStaticCall(statement.Command) && op == model.FormOperationNone {
+		return false
 	}
 	parts, rest, complete := runtimelex.ParseFormTarget(statement.Operands)
-	if !complete || len(parts) == 0 || rest >= len(statement.Operands) || statement.Operands[rest] != '[' {
-		return nil, nil, false
-	}
-	return callSuffixSpans(statement.Operands[rest:], int(operandStart(statement))+rest, policy)
+	return complete && len(parts) > 0 && rest < len(statement.Operands) && statement.Operands[rest] == '['
 }
 
 func callSuffixBounds(source string, policy model.SyntaxPolicy) (subnames, arguments callArgumentSpan, valid bool) {
@@ -231,16 +226,12 @@ func callSuffixBounds(source string, policy model.SyntaxPolicy) (subnames, argum
 	return subnames, callArgumentSpan{start, end}, true
 }
 
-func callSuffixSpans(source string, base int, policy model.SyntaxPolicy) ([]callArgumentSpan, []callArgumentSpan, bool) {
+func callSuffixSpans(source string, base int, policy model.SyntaxPolicy) ([]callArgumentSpan, bool) {
 	sub, args, ok := callSuffixBounds(source, policy)
-	if !ok {
-		return nil, nil, false
+	if !ok || sub.start != 0 {
+		return nil, ok
 	}
-	var subnames []callArgumentSpan
-	if sub.start != 0 {
-		subnames = topLevelOperandSpans(source[sub.start:sub.end], base+sub.start, -1)
-	}
-	return subnames, callArgumentSpans(source[args.start:args.end], base+args.start, policy), true
+	return callArgumentSpans(source[args.start:args.end], base+args.start, policy), true
 }
 
 func callSuffixError(statement model.Statement, policy model.SyntaxPolicy) string {
@@ -255,8 +246,13 @@ func callSuffixError(statement model.Statement, policy model.SyntaxPolicy) strin
 		message = "unexpected source after Form-call argument list"
 	}
 	if suffix != "" {
-		if _, _, ok := callSuffixBounds(suffix, policy); !ok {
+		subnames, _, ok := callSuffixBounds(suffix, policy)
+		if !ok {
 			return message
+		}
+		if subnames.start != 0 && (model.TrimSyntaxSpace(suffix[subnames.start:subnames.end], policy) != "" ||
+			model.TrimSyntaxSpace(suffix[subnames.end+1:], policy) != "") {
+			return "invalid bracketed call arguments"
 		}
 	}
 	return ""

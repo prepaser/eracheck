@@ -3,6 +3,7 @@ package engine
 import (
 	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
+	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 
 	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
 
@@ -1089,22 +1090,22 @@ func (a *summaryReturnAccumulator) consume(
 			environment = environments[0]
 		}
 		value := evalSummaryResultIn(op.expression, parameters, nil, function.RefParameters, states, environment, function.Profile)
-		if value.state == compactConstantFault {
+		if value.State == pksyntax.ConstantFault {
 			a.invalidate()
 			a.expressionKnown, a.pure = false, false
 			return
 		}
-		if value.state == compactConstantUnknown && op.expression.node().kind == sourceCall {
+		if value.State == pksyntax.ConstantUnknown && op.expression.node().kind == sourceCall {
 			name, ok := function.NamePolicy.Normalize(policy2.NameFunctions, op.expression.symbol())
 			state, found := states[name]
 			if ok && found && state.returnInvariant && state.returnKnown && state.profile == function.Profile {
-				value = compactKnown(state.returnValue)
+				value = pksyntax.KnownConstant(state.returnValue)
 			}
 		}
-		if value.state != compactConstantKnown {
+		if value.State != pksyntax.ConstantKnown {
 			a.invalidate()
 		} else {
-			a.join(value.value)
+			a.join(value.Value)
 		}
 		pure, dependencies, globals, elements := summaryExpressionShape(
 			op.expression, parameters, function.RefParameters,

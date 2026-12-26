@@ -661,7 +661,7 @@ func literalReductionHasMutableArgument(c ExprCertificate, args []uint32) bool {
 		if node.Kind == ExprArray && zeroDivisionKnownRANDSelector(c, node) {
 			return true
 		}
-		if node.Kind == ExprCall && node.Provenance == BuiltinProvenance && aggregateName(key(node.Symbol)) &&
+		if node.Kind == ExprCall && node.Provenance == BuiltinProvenance && (aggregateName(key(node.Symbol)) || HasResourceArgumentGuards(key(node.Symbol))) &&
 			builtinSkipsReduction(c.Profile, key(node.Symbol)) && validZeroDivisionCallNodeAt(c, id, node) {
 			return true
 		}

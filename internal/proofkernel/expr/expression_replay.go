@@ -5,7 +5,6 @@ import (
 
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
-	"github.com/prepaser/eracheck/internal/proofkernel/xmlproof"
 )
 
 func validZeroDivisionUnaryOperator(operator string) bool {
@@ -61,11 +60,10 @@ func evaluatedCallArguments(c ExprCertificate, node ExprNode, args []uint32) []u
 	switch node.Symbol {
 	case "SAVETEXT", "LOADTEXT", "REGEXPMATCH", "ENUMFILES", "GETCHARA", "GETSPCHARA", "COLOR_FROMRGB", "CONVERT", "ALLSAMES", "ENCODETOUNI", "MAP_GETKEYS", "GETMETH", "GETMETHS", "GDRAWG", "XML_GET", "XML_GET_BYNAME",
 		"DT_COLUMN_ADD", "DT_COLUMN_EXIST", "DT_COLUMN_REMOVE",
-		"XML_REPLACE", "XML_REPLACE_BYNAME", "XML_REMOVENODE", "XML_REMOVENODE_BYNAME",
-		"XML_REMOVEATTRIBUTE", "XML_REMOVEATTRIBUTE_BYNAME", "XML_ADDATTRIBUTE", "XML_ADDATTRIBUTE_BYNAME":
+		"XML_REPLACE", "XML_REPLACE_BYNAME":
 		return expressionConditionalArguments(c, node, args, false)
 	}
-	if node.Symbol == "GCLEAR" || node.Symbol == "CBGSETBUTTONSPRITE" {
+	if HasResourceArgumentGuards(node.Symbol) || node.Symbol == "GCLEAR" || node.Symbol == "CBGSETBUTTONSPRITE" {
 		return expressionConditionalArguments(c, node, args, false)
 	}
 	if known, present := resourceCallState(c, node, args); known {
@@ -83,27 +81,6 @@ func evaluatedCallArguments(c ExprCertificate, node ExprNode, args []uint32) []u
 			if !present {
 				return orderedCallArguments(node.Symbol, args)
 			}
-		case "XML_ADDNODE", "XML_ADDNODE_BYNAME", "XML_ADDATTRIBUTE", "XML_ADDATTRIBUTE_BYNAME":
-			ordered := orderedCallArguments(node.Symbol, args)
-			if node.Symbol == "XML_ADDNODE" && len(args) >= 3 && len(args) <= 5 {
-				stable := true
-				for _, index := range []int{0, 1, 3, 4} {
-					if index < len(args) && expressionContainsStatefulCall(c, args[index], map[uint32]bool{}) {
-						stable = false
-						break
-					}
-				}
-				document, documentOK := verifyRoot(c, args[0])
-				path, pathOK := verifyRoot(c, args[1])
-				if stable && documentOK && pathOK && document.Kind == StringValue && path.Kind == StringValue && xmlproof.XMLXPathSelectsNodes(document.Text, path.Text) {
-					return ordered
-				}
-			}
-			prefix := xmlCallPrefixCount(node.Symbol, len(args))
-			if present {
-				prefix = xmlCallPrefixCount(node.Symbol, len(args)) + 1
-			}
-			return ordered[:min(prefix, len(ordered))]
 		default:
 			if present {
 				ordered := orderedCallArguments(node.Symbol, args)
@@ -118,10 +95,6 @@ func evaluatedCallArguments(c ExprCertificate, node ExprNode, args []uint32) []u
 				return ordered
 			}
 		}
-	}
-	if divisionRiskXMLCallName(node.Symbol) {
-		ordered := orderedCallArguments(node.Symbol, args)
-		return ordered[:min(xmlCallPrefixCount(node.Symbol, len(args)), len(ordered))]
 	}
 	if node.Symbol == "HTML_STRINGLINES" && len(args) >= 1 {
 		first, ok := verifyRoot(c, args[0])
@@ -211,23 +184,6 @@ func xmlSetPathIsValid(c ExprCertificate, args []uint32) bool {
 	}
 	path, valid := verifyRoot(c, args[1])
 	return valid && path.Kind == StringValue && XMLXPathCanSelectNodes(path.Text)
-}
-
-func divisionRiskXMLCallName(name string) bool {
-	switch name {
-	case "XML_ADDNODE", "XML_ADDNODE_BYNAME", "XML_ADDATTRIBUTE", "XML_ADDATTRIBUTE_BYNAME":
-		return true
-	default:
-		return false
-	}
-}
-
-func xmlCallPrefixCount(name string, count int) int {
-	if (name == "XML_ADDNODE" || name == "XML_ADDNODE_BYNAME") && count >= 4 ||
-		(name == "XML_ADDATTRIBUTE" || name == "XML_ADDATTRIBUTE_BYNAME") && count >= 5 {
-		return 2
-	}
-	return 1
 }
 
 func orderedCallArguments(name string, args []uint32) []uint32 {

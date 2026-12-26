@@ -102,7 +102,7 @@ func authenticateSourceLineConditions(certificate graph.CFGCertificate, nodes []
 		if index > 0 && (predecessors[index] != 1 || lastPredecessor[index] != index-1) {
 			clear(snapshots)
 		}
-		left, right, operator, assigned := syntax.AssignmentParts(line.text, certificate.SyntaxPolicy)
+		left, right, operator, assigned := syntax.StatementAssignmentParts(line.text, certificate.SyntaxPolicy)
 		if assigned {
 			rhs, safe := syntax.ParseExecution(syntax.NewArena(), right, certificate.NamePolicy, certificate.SyntaxPolicy)
 			if !safe || !straightRepeatReadOnly(rhs) {

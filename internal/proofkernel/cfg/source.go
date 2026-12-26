@@ -344,18 +344,18 @@ func labelTargetWithPolicy(source string, names policy.NamePolicy) string {
 }
 
 func targetWithPolicy(source string, names policy.NamePolicy) string {
+	target, _, _ := TargetPartsWithPolicy(source, names)
+	return target
+}
+
+func TargetPartsWithPolicy(source string, names policy.NamePolicy) (string, string, bool) {
 	source = strings.TrimLeft(source, " \t,:")
-	end := 0
-	for end < len(source) {
-		switch source[end] {
-		case ' ', '\t', ',', '(':
-			value, _ := names.Normalize(policy.NameFunctions, source[:end])
-			return value
-		}
-		end++
+	end := strings.IndexAny(source, " \t,([")
+	if end < 0 {
+		end = len(source)
 	}
-	value, _ := names.Normalize(policy.NameFunctions, source)
-	return value
+	target, ok := names.Normalize(policy.NameFunctions, source[:end])
+	return target, source[end:], ok && target != ""
 }
 
 func forRangeEmpty(source string, names policy.NamePolicy, syntaxPolicy policy.SyntaxPolicy) (bool, bool) {

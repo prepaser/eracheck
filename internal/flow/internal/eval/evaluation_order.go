@@ -925,6 +925,9 @@ func expressionAccessNodeID(arena *flowir.Arena, id model.ExprID, reader flowsta
 }
 
 func abstractCallPreservesState(reader flowstate.Reader, name string) bool {
+	if reader == nil {
+		return false
+	}
 	if spec, ok := flowir.BuiltinSpecForPolicy(flowstate.ReaderIdentifierPolicy(reader), name); ok && spec.SummaryPolicy().EvaluatesSource {
 		return false
 	}

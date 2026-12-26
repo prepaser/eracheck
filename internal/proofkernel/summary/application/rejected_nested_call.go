@@ -27,7 +27,7 @@ func TypedRejectedNestedCall(w CallSiteWitness) bool {
 	if !ok || header.ReturnDirective != "#FUNCTION" && header.ReturnDirective != "#FUNCTIONS" {
 		return false
 	}
-	left, right, operator, ok := syntax.AssignmentParts(w.Statement, w.SyntaxPolicy)
+	left, right, operator, ok := syntax.StatementAssignmentParts(w.Statement, w.SyntaxPolicy)
 	if !ok || operator != "=" {
 		return false
 	}

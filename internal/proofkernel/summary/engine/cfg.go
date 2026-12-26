@@ -254,10 +254,10 @@ func authenticatedCondition(node graph.Node, namePolicy policy2.NamePolicy, synt
 	var value value2.Value
 	ok := withSourceExpressionNamePolicy(node.Operand(), node.Condition.NamePolicy, syntax, func(expression summaryExprRef) bool {
 		result := evalCompactSourceConstantResultWithConstants(expression, nil, node.Condition.NamePolicy)
-		if result.state != compactConstantKnown || !result.value.Constant() {
+		if result.State != pksyntax.ConstantKnown || !result.Value.Constant() {
 			return false
 		}
-		value = result.value
+		value = result.Value
 		return true
 	})
 	if !ok {
@@ -552,7 +552,7 @@ func sourceSkipDisplayZero(node graph.Node, policy policy2.NamePolicy, syntax po
 	zero := withSourceExpressionNamePolicy(authenticated.Operand(), policy, syntax, func(expression summaryExprRef) bool {
 		parsed = true
 		result := evalCompactSourceConstantResultWithConstants(expression, nil, policy)
-		return result.state == compactConstantKnown && result.value.Kind == value2.IntegerValue && result.value.Constant() && result.value.Min == 0
+		return result.State == pksyntax.ConstantKnown && result.Value.Kind == value2.IntegerValue && result.Value.Constant() && result.Value.Min == 0
 	})
 	return parsed && zero
 }
@@ -600,7 +600,7 @@ func summaryNonReturningCallStates(targets map[string]bool) map[string]summarySt
 
 func sourceExactMandatoryCallTargetWithPolicy(node graph.Node, policy policy2.NamePolicy, syntax policy2.SyntaxPolicy, profile value2.EngineProfile) (string, bool) {
 	if node.Command == "CALL" || node.Command == "CALLF" {
-		target, actualSource, ok := sourceCallTargetAndActualWithPolicy(node.Operand(), policy)
+		target, actualSource, ok := proofcfg.TargetPartsWithPolicy(node.Operand(), policy)
 		if !ok {
 			return "", false
 		}
@@ -627,21 +627,6 @@ func sourceExactMandatoryCallTargetWithPolicy(node graph.Node, policy policy2.Na
 	}
 	_, ok := CallSiteActualParts(node.Operand()[len(name):], syntax)
 	return node.Target, ok
-}
-
-func sourceCallTargetAndActualWithPolicy(source string, policy policy2.NamePolicy) (string, string, bool) {
-	source = strings.TrimLeft(source, " \t,:")
-	end := 0
-	for end < len(source) {
-		switch source[end] {
-		case ' ', '\t', ',', '(':
-			target, _ := policy.Normalize(policy2.NameFunctions, source[:end])
-			return target, source[end:], target != ""
-		}
-		end++
-	}
-	target, _ := policy.Normalize(policy2.NameFunctions, source)
-	return target, "", target != ""
 }
 
 func sourceExpressionMustCallNonReturningWithPolicy(

@@ -34,6 +34,13 @@ func ParseAssignmentParts(source string, policy SyntaxPolicy) (AssignmentParts, 
 			if depth != 0 {
 				continue
 			}
+			if runtimelex.CompatibilityEqual(source, i) {
+				left := TrimSyntaxSpace(source[:i], policy)
+				base, _, _ := strings.Cut(left, ":")
+				if IsVariableIdentifier(base) {
+					return AssignmentParts{Start: i, Equal: i + 1, Operator: "="}, true
+				}
+			}
 			start := runtimelex.AssignmentStart(source, i)
 			if start < 0 {
 				continue

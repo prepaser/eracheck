@@ -1057,7 +1057,7 @@ func FirstCaseLiteralDecision(sources []string, head, at int, names policy.NameP
 			}
 			return false, false
 		}
-		left, right, assignment, ok := syntax.AssignmentParts(text, syntaxPolicy)
+		left, right, assignment, ok := syntax.StatementAssignmentParts(text, syntaxPolicy)
 		name, known := names.Normalize(policy.NameVariables, strings.TrimSpace(left))
 		integer, err := strconv.ParseInt(strings.TrimSpace(right), 10, 64)
 		target, parsed := syntax.ParseExecution(syntax.NewArena(), left, names, syntaxPolicy)

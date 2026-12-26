@@ -12,11 +12,11 @@ type ConstantResult struct {
 	zero  bool
 }
 
-func known(value value.Value) ConstantResult {
+func KnownConstant(value value.Value) ConstantResult {
 	return ConstantResult{Value: value, State: ConstantKnown}
 }
 
-func unknown() ConstantResult {
+func UnknownConstant() ConstantResult {
 	return ConstantResult{Value: value.Unknown(), State: ConstantUnknown}
 }
 
@@ -25,12 +25,12 @@ func fault(zero bool) ConstantResult {
 }
 
 func HasReachedConstantZeroDivision(expression Ref, constants map[string]int, names policy.NamePolicy) bool {
-	result := evalConstantResult(expression, constants, names)
+	result := EvaluateConstantResult(expression, constants, names)
 	return result.State == ConstantFault && result.zero
 }
 
 func evalConstant(expression Ref, constants map[string]int, names policy.NamePolicy) (value.Value, ConstantState) {
-	result := evalConstantResult(expression, constants, names)
+	result := EvaluateConstantResult(expression, constants, names)
 	return result.Value, result.State
 }
 
@@ -48,33 +48,33 @@ type bindings struct {
 	resolve   func(Ref) (value.Value, bool)
 }
 
-func evalConstantResult(expression Ref, constants map[string]int, names policy.NamePolicy) ConstantResult {
+func EvaluateConstantResult(expression Ref, constants map[string]int, names policy.NamePolicy) ConstantResult {
 	return bindings{constants: constants, names: names}.evaluate(expression)
 }
 
 func (b bindings) evaluate(expression Ref) ConstantResult {
 	if !expression.Valid() {
-		return unknown()
+		return UnknownConstant()
 	}
 	node := expression.Node()
 	switch node.Kind {
 	case Identifier, Array, Call:
 		if b.resolve != nil {
 			if v, ok := b.resolve(expression); ok {
-				return known(v)
+				return KnownConstant(v)
 			}
 		} else if node.Kind == Identifier {
 			name, valid := b.names.Normalize(policy.NameVariables, expression.Symbol())
 			if v, ok := b.constants[name]; valid && ok {
-				return known(value.Constant(v))
+				return KnownConstant(value.Constant(v))
 			}
 		}
 	case Integer:
-		return known(value.Constant(node.Value))
+		return KnownConstant(value.Constant(node.Value))
 	case String:
-		return known(value.String(expression.Symbol()))
+		return KnownConstant(value.String(expression.Symbol()))
 	case Unary:
-		return evalUnary(expression.Symbol(), b.evaluate(expression.Child(node.Left)))
+		return UnaryResult(expression.Symbol(), b.evaluate(expression.Child(node.Left)))
 	case Binary:
 		return b.evalBinary(expression.Symbol(), expression.Child(node.Left), expression.Child(node.Right))
 	case Conditional:
@@ -83,25 +83,25 @@ func (b bindings) evaluate(expression Ref) ConstantResult {
 			return condition
 		}
 		if condition.Value.Kind != value.Integer || !condition.Value.Constant() {
-			return unknown()
+			return UnknownConstant()
 		}
 		if condition.Value.Min != 0 {
 			return b.evaluate(expression.Child(node.Right))
 		}
 		return b.evaluate(expression.Child(node.Third))
 	}
-	return unknown()
+	return UnknownConstant()
 }
 
-func evalUnary(operator string, operand ConstantResult) ConstantResult {
+func UnaryResult(operator string, operand ConstantResult) ConstantResult {
 	if operand.State != ConstantKnown {
 		return operand
 	}
 	result := value.Unary(operator, operand.Value)
 	if !result.Tracked() {
-		return unknown()
+		return UnknownConstant()
 	}
-	return known(result)
+	return KnownConstant(result)
 }
 
 func (b bindings) evalBinary(operator string, leftRef, rightRef Ref) ConstantResult {
@@ -114,20 +114,20 @@ func (b bindings) evalBinary(operator string, leftRef, rightRef Ref) ConstantRes
 			return fault(true)
 		}
 		left := b.evaluate(leftRef)
-		return binaryResult(operator, left, right)
+		return BinaryResult(operator, left, right)
 	}
 	left := b.evaluate(leftRef)
 	if left.State != ConstantKnown {
 		return left
 	}
 	if short, ok := ShortCircuit(operator, left.Value); ok {
-		return known(short)
+		return KnownConstant(short)
 	}
 	right := b.evaluate(rightRef)
-	return binaryResult(operator, left, right)
+	return BinaryResult(operator, left, right)
 }
 
-func binaryResult(operator string, left, right ConstantResult) ConstantResult {
+func BinaryResult(operator string, left, right ConstantResult) ConstantResult {
 	if operator == "/" || operator == "%" {
 		if right.State == ConstantFault {
 			return right
@@ -144,7 +144,7 @@ func binaryResult(operator string, left, right ConstantResult) ConstantResult {
 	}
 	if operator == "/" || operator == "%" {
 		if left.Value.Kind != value.IntegerValue || right.Value.Kind != value.IntegerValue {
-			return unknown()
+			return UnknownConstant()
 		}
 		if right.Value.Constant() && right.Value.Min == 0 {
 			return fault(true)
@@ -154,14 +154,14 @@ func binaryResult(operator string, left, right ConstantResult) ConstantResult {
 		}
 		if right.Value.Min <= 0 && right.Value.Max >= 0 ||
 			left.Value.Min == value.MinInt() && right.Value.Min <= -1 && right.Value.Max >= -1 {
-			return unknown()
+			return UnknownConstant()
 		}
 	}
 	result := value.Binary(operator, left.Value, right.Value)
 	if !result.Tracked() {
-		return unknown()
+		return UnknownConstant()
 	}
-	return known(result)
+	return KnownConstant(result)
 }
 
 func ShortCircuit(operator string, left value.Value) (value.Value, bool) {

@@ -15,6 +15,8 @@ func CallSiteActualParts(source string, tokens policy.SyntaxPolicy) ([]string, b
 		return nil, true
 	}
 	switch source[0] {
+	case '[':
+		return nil, len(source) >= 2 && source[len(source)-1] == ']' && syntax.TrimSpace(source[1:len(source)-1], tokens) == ""
 	case '(':
 		end := runtimelex.ClosingDelimiter(source, '(', ')')
 		if end != len(source)-1 {

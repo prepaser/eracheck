@@ -129,7 +129,7 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 	if node.Command() == "CASE" {
 		evaluated = c.caseEvaluatedOperands(at, node)
 	}
-	if operands, ok := c.inlineXMLAddOperands(at, node, state); ok {
+	if operands, ok := c.inlineXMLReplaceOperands(at, node, state); ok {
 		evaluated = operands
 	}
 	if arguments := c.dataTableOptionsRuntimeOutcome(at, node, state); arguments.supported {
@@ -299,6 +299,9 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 			return
 		}
 	}
+	if !literal && strings.ContainsAny(node.Operands(), "/%") {
+		evaluated = c.xmlDivisionOperands(at, node, state, evaluated)
+	}
 	definite, uncertified, reason, diagnosticState, claimState := c.CheckAbstractOperands(at, node, state, evaluated, literal)
 	if definite && !verifiedNodeReachable(c.verifyReachable, at) {
 		return
@@ -319,98 +322,29 @@ func (c abstractCheckContext) suppressConstructionDivision(statement model.State
 	}
 }
 
-func (c abstractCheckContext) inlineXMLAddOperands(at int, node flowcfg.Node, state flowstate.Reader) ([]flowir.OperandIR, bool) {
+func (c abstractCheckContext) inlineXMLReplaceOperands(at int, node flowcfg.Node, state flowstate.Reader) ([]flowir.OperandIR, bool) {
 	name := flowir.Key(node.Command())
-	if name == "XML_REPLACE" {
-		operands := cfgNodeAllOperands(node)
-		if len(operands) != 4 || c.runtimeProof == nil || !floweval.BuiltinAvailableInState(name, state) || flowcertificate.AbstractBuiltinShadowed(state, name) {
-			return nil, false
-		}
-		for _, operand := range operands[:3] {
-			if !operand.Parsed || floweval.ExpressionHasStateMutation(operand.Arena, operand.Expression) || floweval.ExpressionHasUnsafeCall(operand.Arena, operand.Expression, state) {
-				return nil, false
-			}
-		}
-		statement := model.StatementID(flowcfg.CfgNodeIR(node).Index())
-		payload, payloadOK := c.verifiedRuntimeOperand(at, statement, operands[2], state)
-		document, documentOK := c.verifiedRuntimeOperand(at, statement, operands[0], state)
-		path, pathOK := c.verifiedRuntimeOperand(at, statement, operands[1], state)
-		if !payloadOK || !documentOK || !pathOK || payload.Kind != flowvalue.StringValue || document.Kind != flowvalue.StringValue || path.Kind != flowvalue.StringValue || !xmlproof.XMLSimpleElement(payload.Text) || !xmlproof.XMLXPathSelectsNodes(document.Text, path.Text) {
-			return nil, false
-		}
-		return []flowir.OperandIR{operands[2], operands[0], operands[1], operands[3]}, true
-	}
-	if name == "XML_REMOVENODE" || name == "XML_REMOVEATTRIBUTE" {
-		if c.runtimeProof == nil || !floweval.BuiltinAvailableInState(name, state) || flowcertificate.AbstractBuiltinShadowed(state, name) {
-			return nil, false
-		}
-		operands := cfgNodeAllOperands(node)
-		if len(operands) != 3 {
-			return nil, false
-		}
-		for _, operand := range operands[:2] {
-			if !operand.Parsed || floweval.ExpressionHasStateMutation(operand.Arena, operand.Expression) || floweval.ExpressionHasUnsafeCall(operand.Arena, operand.Expression, state) {
-				return nil, false
-			}
-		}
-		statement := model.StatementID(flowcfg.CfgNodeIR(node).Index())
-		document, documentOK := c.verifiedRuntimeOperand(at, statement, operands[0], state)
-		path, pathOK := c.verifiedRuntimeOperand(at, statement, operands[1], state)
-		if !documentOK || !pathOK || document.Kind != flowvalue.StringValue || path.Kind != flowvalue.StringValue || !xmlproof.XMLXPathSelectsNodes(document.Text, path.Text) {
-			return nil, false
-		}
-		return operands, true
-	}
-	if name != "XML_ADDNODE" && name != "XML_ADDNODE_BYNAME" && name != "XML_ADDATTRIBUTE" && name != "XML_ADDATTRIBUTE_BYNAME" || c.runtimeProof == nil || !floweval.BuiltinAvailableInState(name, state) || flowcertificate.AbstractBuiltinShadowed(state, name) {
+	if name != "XML_REPLACE" {
 		return nil, false
 	}
+
 	operands := cfgNodeAllOperands(node)
-	methodIndex := 3
-	maxArgs := 5
-	if name == "XML_ADDATTRIBUTE" || name == "XML_ADDATTRIBUTE_BYNAME" {
-		methodIndex = 4
-		maxArgs = 6
-	}
-	if len(operands) < 3 || len(operands) > maxArgs {
+	if len(operands) != 4 || c.runtimeProof == nil || !floweval.BuiltinAvailableInState(name, state) || flowcertificate.AbstractBuiltinShadowed(state, name) {
 		return nil, false
 	}
-	statement := model.StatementID(flowcfg.CfgNodeIR(node).Index())
-	if methodIndex < len(operands) {
-		value, valid := c.verifiedRuntimeOperand(at, statement, operands[methodIndex], state)
-		if !valid || !value.Known() {
-			for _, operand := range operands {
-				if !operand.Parsed || !pkexpr.CertifiesExpressionConstruction(c.printOperandCertificate(node, operand, state)) {
-					return nil, false
-				}
-			}
-			return []flowir.OperandIR{operands[methodIndex]}, true
-		}
-	}
-	if name != "XML_ADDNODE" && name != "XML_ADDATTRIBUTE" {
-		return nil, false
-	}
-	for _, operand := range operands[:2] {
+	for _, operand := range operands[:3] {
 		if !operand.Parsed || floweval.ExpressionHasStateMutation(operand.Arena, operand.Expression) || floweval.ExpressionHasUnsafeCall(operand.Arena, operand.Expression, state) {
 			return nil, false
 		}
 	}
+	statement := model.StatementID(flowcfg.CfgNodeIR(node).Index())
+	payload, payloadOK := c.verifiedRuntimeOperand(at, statement, operands[2], state)
 	document, documentOK := c.verifiedRuntimeOperand(at, statement, operands[0], state)
 	path, pathOK := c.verifiedRuntimeOperand(at, statement, operands[1], state)
-	if !documentOK || !pathOK || document.Kind != flowvalue.StringValue || path.Kind != flowvalue.StringValue ||
-		!xmlproof.XMLXPathSelectsNodes(document.Text, path.Text) {
+	if !payloadOK || !documentOK || !pathOK || payload.Kind != flowvalue.StringValue || document.Kind != flowvalue.StringValue || path.Kind != flowvalue.StringValue || !xmlproof.XMLSimpleElement(payload.Text) || !xmlproof.XMLXPathSelectsNodes(document.Text, path.Text) {
 		return nil, false
 	}
-	ordered := make([]flowir.OperandIR, 0, len(operands))
-	for _, index := range contracts.MethodArgumentOrder(name, len(operands), false) {
-		if name == "XML_ADDATTRIBUTE" && index == 3 {
-			attribute, known := c.verifiedRuntimeOperand(at, statement, operands[2], state)
-			if !known || attribute.Kind != flowvalue.StringValue || !xmlproof.XMLSimpleName(attribute.Text) {
-				break
-			}
-		}
-		ordered = append(ordered, operands[index])
-	}
-	return ordered, true
+	return []flowir.OperandIR{operands[2], operands[0], operands[1], operands[3]}, true
 }
 
 func (c abstractCheckContext) ordinaryFormattedOperands(at int, node flowcfg.Node, state flowstate.Reader) ([]flowir.OperandIR, bool) {
@@ -753,7 +687,7 @@ func (c abstractCheckContext) evaluatedOperands(at int, node flowcfg.Node, state
 	}
 	all := ir.CachedOperands().Slice()
 	name := flowir.FunctionReferenceName(flowstate.ReaderIdentifierPolicy(state), ir.Statement().Command)
-	if floweval.GuardedArgumentPlan(name) && floweval.BuiltinAvailableInState(name, state) && !flowcertificate.AbstractBuiltinShadowed(state, name) {
+	if (floweval.GuardedArgumentPlan(name) || pkexpr.HasResourceArgumentGuards(name)) && floweval.BuiltinAvailableInState(name, state) && !flowcertificate.AbstractBuiltinShadowed(state, name) {
 		evaluation := floweval.Context{Reader: state, Statement: model.StatementID(ir.Index())}
 		if runtime != nil {
 			evaluation.RuntimeProof = runtime
@@ -856,16 +790,9 @@ func resourceOperandsEvaluationCount(name string, operands []flowir.OperandIR, s
 		return 0
 	}
 	switch flowir.Key(name) {
-	case "MAP_SET", "MAP_FROMXML", "MAP_HAS", "MAP_GET", "MAP_REMOVE", "DT_CELL_GET", "DT_CELL_GETS", "DT_CELL_ISNULL",
+	case "MAP_SET", "MAP_FROMXML", "MAP_HAS", "MAP_GET", "MAP_REMOVE",
 		"GCREATEFROMFILE", "GLOAD", "GSAVE", "GSETFONT", "SPRITEANIMECREATE":
 		return len(operands)
-	case "XML_REMOVENODE", "XML_REMOVENODE_BYNAME", "XML_REMOVEATTRIBUTE", "XML_REMOVEATTRIBUTE_BYNAME":
-		return min(2, len(operands))
-	case "XML_ADDNODE", "XML_ADDNODE_BYNAME":
-		if len(operands) == 3 {
-			return 2
-		}
-		return 0
 	case "GCREATE", "GSETCOLOR", "GFILLRECTANGLE", "GCLEAR", "CBGSETG":
 		return resourceGraphicsEvaluationCount(name, operands, state)
 	case "SPRITECREATE", "SPRITEANIMEADDFRAME":

@@ -600,7 +600,7 @@ func runtimeMutationTargetShape(target string) (string, int) {
 
 func key(source string) string { return strings.ToUpper(strings.TrimSpace(source)) }
 func assignmentParts(source string) (string, string, string, bool) {
-	return pksyntax.AssignmentParts(source, pkpolicy.DefaultSyntaxPolicy())
+	return pksyntax.StatementAssignmentParts(source, pkpolicy.DefaultSyntaxPolicy())
 }
 func withSourceExpressionNamePolicy(source string, names pkpolicy.NamePolicy, syntaxPolicy pkpolicy.SyntaxPolicy, use func(pksyntax.Ref) bool) bool {
 	expression, ok := pksyntax.Parse(&pksyntax.Arena{}, source, names, syntaxPolicy)

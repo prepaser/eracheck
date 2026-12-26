@@ -60,7 +60,7 @@ func OrderedNumericStatementOperands(text string, syntaxPolicy policy.SyntaxPoli
 		operands, ok := syntax.GuardedSafeFormatExpressions(raw)
 		return "", operands, ok
 	}
-	left, right, operator, ok := syntax.AssignmentParts(text, syntaxPolicy)
+	left, right, operator, ok := syntax.StatementAssignmentParts(text, syntaxPolicy)
 	if !ok || !contracts.AssignmentFor(operator).Accepts(false, false) {
 		return "", nil, false
 	}

@@ -58,27 +58,39 @@ func TestOptionalMethodSkipsWrongKindActual(t *testing.T) {
 	}
 }
 
-func TestBracketedCallConstructionOrder(t *testing.T) {
-	for _, command := range []string{"CALL", "CALLFORM", "TRYCALLFORM"} {
-		for _, test := range []struct {
-			name, subname, actual string
-			first, last           bool
-		}{
-			{"subname fails", "1/0", "1", true, false},
-			{"subname unevaluated", "1/USER_Z", "1", false, true},
-			{"actual fails on construction", "USER_Z", "1/0", true, false},
-			{"actual fails at runtime", "1", "1/USER_Z", true, false},
-			{"both valid", "USER_Z", "1", false, true},
-		} {
-			t.Run(command+"/"+strings.ReplaceAll(test.name, " ", "_"), func(t *testing.T) {
-				source := "@MAIN\n#DIM USER_Z\n#DIM USER_L\nUSER_Z=0\nSKIPDISP 0\n" +
-					command + " USER_F[" + test.subname + "](" + test.actual + ")\nUSER_L=0\nPRINTV 1/USER_L\nRETURN\n@USER_F(ARG)\nRETURN\n"
-				result := analyzeSource(t, source, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-				if hasDiagnostic(result, "ERA146", 6) != test.first || hasDiagnostic(result, "ERA146", 8) != test.last {
-					t.Fatalf("diagnostics: %+v", result.Diagnostics)
-				}
-			})
-		}
+func TestBracketedCallSyntax(t *testing.T) {
+	for _, test := range []struct {
+		call    string
+		invalid bool
+	}{
+		{"CALL USER_F[1]", true}, {"CALLFORM USER_F[1,2]", true},
+		{"TRYCALL MISSING[1/0](1)", true}, {"TRYCALLFORM MISSING [](1)", true},
+		{"CALL USER_F[],1", true}, {"CALL USER_F[]", false}, {"CALLFORM USER_F(1,)", false}, {"CALL USER_F,1,", false},
+	} {
+		t.Run(test.call, func(t *testing.T) {
+			source := "@MAIN\n" + test.call + "\nPRINTL after\nRETURN\n@USER_F(ARG=0)\nQUIT\n"
+			result := analyzeSource(t, source, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
+			if hasDiagnostic(result, "ERA159", 2) != test.invalid || hasDiagnostic(result, "ERA146", 2) || hasDiagnostic(result, "ERA200", 3) == test.invalid {
+				t.Fatalf("%+v", result.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestInvalidCallCannotSelectCatch(t *testing.T) {
+	source := `@MAIN
+#DIM USER_Z
+USER_Z = 0
+TRYCCALL MISSING[1]
+PRINTL body
+CATCH
+PRINTV 1/USER_Z
+ENDCATCH
+RETURN
+`
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
+	if !hasDiagnostic(result, "ERA159", 4) || hasDiagnostic(result, "ERA200", 5) || hasDiagnostic(result, "ERA146", 7) {
+		t.Fatalf("%+v", result.Diagnostics)
 	}
 }
 

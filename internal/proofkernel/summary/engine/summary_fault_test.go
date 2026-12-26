@@ -1,6 +1,7 @@
 package engine
 
 import (
+	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	"testing"
 
 	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
@@ -63,15 +64,15 @@ func TestSummaryVerifierRejectsValuesAfterFaultPrefix(t *testing.T) {
 }
 
 func TestSummaryBoundExpressionPreservesFaultStatus(t *testing.T) {
-	for source, want := range map[string]compactConstantState{
-		"(ARG / 0) && 0": compactConstantFault,
-		"0 && (ARG / 0)": compactConstantKnown,
-		"ABS(ARG / 0)":   compactConstantFault,
+	for source, want := range map[string]pksyntax.ConstantState{
+		"(ARG / 0) && 0": pksyntax.ConstantFault,
+		"0 && (ARG / 0)": pksyntax.ConstantKnown,
+		"ABS(ARG / 0)":   pksyntax.ConstantFault,
 	} {
 		if !withSourceExpression(source, func(expression summaryExprRef) bool {
 			got := evalSummaryResult(expression, []string{"ARG"}, []value.Value{Constant(2)}, []bool{false}, nil)
-			if got.state != want {
-				t.Fatalf("%s: got %d want %d", source, got.state, want)
+			if got.State != want {
+				t.Fatalf("%s: got %d want %d", source, got.State, want)
 			}
 			return true
 		}) {

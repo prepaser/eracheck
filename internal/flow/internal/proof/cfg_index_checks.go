@@ -369,17 +369,7 @@ func walkSequentialExpressionArraysNode(
 			applySequentialDiagnosticExpression(arena, selected, state, memo, runtimeProof, statement)
 		}
 	case model.ExprCall:
-		args := floweval.RuntimeEvaluatedCallArguments(arena, node, state)
-		name := flowir.FunctionReferenceName(flowstate.ReaderIdentifierPolicy(state), arena.SymbolValue(node.Symbol()))
-		if spec, ok := flowir.BuiltinSpecForPolicy(flowstate.ReaderIdentifierPolicy(state), name); ok && spec.HasEagerPrefix && !flowcertificate.AbstractBuiltinShadowed(state, name) {
-			args = args[:min(floweval.DivisionRiskEagerArgumentCount(arena, args, name, spec.EagerArguments, floweval.Context{Reader: state}), len(args))]
-		}
-		if !flowcertificate.AbstractBuiltinShadowed(state, name) {
-			args = floweval.DivisionRiskResourceEvaluationOrder(name, args)
-			if name == "HTML_STRINGLINES" {
-				args = floweval.HtmlStringLinesEvaluatedArgs(arena, args, state)
-			}
-		}
+		args := floweval.EvaluatedCallArguments(arena, id, floweval.Context{Reader: state, RuntimeProof: runtimeProof, Statement: statement})
 		for _, arg := range args {
 			walkSequentialExpressionArraysNode(arena, arg, state, memo, runtimeProof, statement, visit)
 			applySequentialDiagnosticExpression(arena, arg, state, memo, runtimeProof, statement)

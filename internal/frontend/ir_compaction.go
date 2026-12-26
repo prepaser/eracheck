@@ -69,14 +69,6 @@ func (c *statementCompactor) compactEvaluated() {
 		return
 	}
 	spans := evaluatedOperandSpansWithAssignment(c.statement, c.context.expressionPolicy, c.context.policyKnown, c.context.debug, c.context.syntaxPolicy, c.assignment)
-	if subnames, arguments, ok := bracketCallSpans(c.statement, c.context.syntaxPolicy); ok && len(subnames) != 0 {
-		operands := make([]model.OperandID, 0, len(subnames)+len(arguments))
-		for _, span := range append(subnames, arguments...) {
-			ref := builder.SliceText(text, uint32(span.start), uint32(span.end-span.start))
-			operands = append(operands, builder.AddOperandWithPolicy(ref, c.context.syntaxPolicy))
-		}
-		c.detail.Construction = builder.AddOperandRange(operands)
-	}
 	formatted := []expressionSpan(nil)
 	if c.assignment.Operator == "'=" && !rawTextCommand(c.statement.Command) {
 		equal := c.assignment.Equal
@@ -229,9 +221,9 @@ func (c *statementCompactor) compactAssignment() {
 			Target: targetID, Value: valueID, Operator: builder.Intern(parts.Operator), RawDetail: c.rawAssignmentDetail(),
 		})
 		setMutationTarget(&c.record, builder, target)
-	}
-	if start, end, ok := doubleEqualTargetSpan(statement.Text); ok {
-		c.detail.DoubleEqual = builder.AddOperandWithPolicy(builder.SliceText(text, uint32(start), uint32(end-start)), c.context.syntaxPolicy)
+		if parts.Operator == "=" && parts.Equal > parts.Start {
+			c.detail.DoubleEqual = targetID
+		}
 	}
 }
 

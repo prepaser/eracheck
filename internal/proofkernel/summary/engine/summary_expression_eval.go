@@ -32,41 +32,41 @@ func evalSummaryExpression(expression summaryExprRef, params []string, states ma
 
 func evalSummaryExpressionWithArgs(expression summaryExprRef, params []string, args []value2.Value, refs []bool, states map[string]summaryState, profiles ...value2.EngineProfile) (value2.Value, bool) {
 	result := evalSummaryResult(expression, params, args, refs, states, profiles...)
-	return result.value, result.state == compactConstantKnown
+	return result.Value, result.State == pksyntax.ConstantKnown
 }
 
-func evalSummaryResult(expression summaryExprRef, params []string, args []value2.Value, refs []bool, states map[string]summaryState, profiles ...value2.EngineProfile) compactConstantResult {
+func evalSummaryResult(expression summaryExprRef, params []string, args []value2.Value, refs []bool, states map[string]summaryState, profiles ...value2.EngineProfile) pksyntax.ConstantResult {
 	return evalSummaryResultIn(expression, params, args, refs, states, nil, profiles...)
 }
 
-func evalSummaryResultIn(expression summaryExprRef, params []string, args []value2.Value, refs []bool, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) compactConstantResult {
+func evalSummaryResultIn(expression summaryExprRef, params []string, args []value2.Value, refs []bool, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) pksyntax.ConstantResult {
 	if !expression.valid() {
-		return compactUnknown()
+		return pksyntax.UnknownConstant()
 	}
 	node := expression.node()
 	switch node.kind {
 	case sourceInteger:
-		return compactKnown(Constant(node.value))
+		return pksyntax.KnownConstant(Constant(node.value))
 	case sourceString:
-		return compactKnown(String(expression.symbol()))
+		return pksyntax.KnownConstant(String(expression.symbol()))
 	case sourceIdentifier:
 		policy := expression.arena.policy
 		index := summaryParameterIndex(params, expression.symbol(), policy)
 		if index >= 0 && index < len(args) && args[index].Tracked() {
-			return compactKnown(args[index])
+			return pksyntax.KnownConstant(args[index])
 		}
 		name, _ := policy.Normalize(policy2.NameVariables, expression.symbol())
 		if name == "" && !policy.Configured {
 			name = key(expression.symbol())
 		}
 		if value, ok := environment[name]; ok && value.Tracked() {
-			return compactKnown(value)
+			return pksyntax.KnownConstant(value)
 		}
-		return compactUnknown()
+		return pksyntax.UnknownConstant()
 	case sourceArray:
 		return evalSummaryArrayIn(expression, node, params, refs, args, states, environment, profiles...)
 	case sourceUnary:
-		return compactUnaryResult(expression.symbol(), evalSummaryResultIn(expression.child(node.left), params, args, refs, states, environment, profiles...))
+		return pksyntax.UnaryResult(expression.symbol(), evalSummaryResultIn(expression.child(node.left), params, args, refs, states, environment, profiles...))
 	case sourceBinary:
 		return evalSummaryBinaryIn(expression, node, params, args, refs, states, environment, profiles...)
 	case sourceConditional:
@@ -74,21 +74,21 @@ func evalSummaryResultIn(expression summaryExprRef, params []string, args []valu
 	case sourceCall:
 		return evalSummaryCallIn(expression, node, params, args, refs, states, environment, profiles...)
 	}
-	return compactUnknown()
+	return pksyntax.UnknownConstant()
 }
 
-func evalSummaryActualsIn(expression summaryExprRef, count int, params []string, refs []bool, args []value2.Value, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) ([]value2.Value, compactConstantState) {
+func evalSummaryActualsIn(expression summaryExprRef, count int, params []string, refs []bool, args []value2.Value, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) ([]value2.Value, pksyntax.ConstantState) {
 	actuals := make([]value2.Value, count)
 	for i := range count {
 		value := evalSummaryResultIn(expression.arg(i), params, args, refs, states, environment, profiles...)
-		if value.state != compactConstantKnown {
-			return nil, value.state
+		if value.State != pksyntax.ConstantKnown {
+			return nil, value.State
 		}
-		actuals[i] = value.value
+		actuals[i] = value.Value
 	}
-	return actuals, compactConstantKnown
+	return actuals, pksyntax.ConstantKnown
 }
-func evalSummaryArrayIn(expression summaryExprRef, node summaryExprNode, params []string, refs []bool, args []value2.Value, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) compactConstantResult {
+func evalSummaryArrayIn(expression summaryExprRef, node summaryExprNode, params []string, refs []bool, args []value2.Value, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) pksyntax.ConstantResult {
 	policy := expression.arena.policy
 	name, _ := policy.Normalize(policy2.NameVariables, expression.symbol())
 	if name == "" && !policy.Configured {
@@ -96,7 +96,7 @@ func evalSummaryArrayIn(expression summaryExprRef, node summaryExprNode, params 
 	}
 	if suffix, ok := summaryExactSuffixIn(expression, params, args, refs, states, environment, profiles...); ok {
 		if value, exists := environment[summaryArrayPrefix+name+suffix]; exists && value.Tracked() {
-			return compactKnown(value)
+			return pksyntax.KnownConstant(value)
 		}
 		if index := summaryArrayParameterIndexIn(params, refs, name+suffix, policy); index >= 0 && index < len(args) {
 			return compactResult(args[index], args[index].Tracked())
@@ -104,11 +104,11 @@ func evalSummaryArrayIn(expression summaryExprRef, node summaryExprNode, params 
 	}
 	contract, builtin := verifierContractForCall(name, contracts.VerifierMethodKind, summaryEvaluationProfile(profiles), int(node.count))
 	if !builtin || contract.Disposition != "modeled" || contract.ArgumentPolicy != "eager" {
-		return compactUnknown()
+		return pksyntax.UnknownConstant()
 	}
 	actuals, status := evalSummaryActualsIn(expression, int(node.count), params, refs, args, states, environment, profiles...)
-	if status != compactConstantKnown {
-		return compactConstantResult{state: status}
+	if status != pksyntax.ConstantKnown {
+		return pksyntax.ConstantResult{State: status}
 	}
 	if value, ok := BuiltinResultForProfile(summaryEvaluationProfile(profiles), name, actuals); ok {
 		return compactResult(value, true)
@@ -125,68 +125,68 @@ func summaryExactSuffixIn(expression summaryExprRef, params []string, args []val
 	var out strings.Builder
 	for index := range int(node.count) {
 		value := evalSummaryResultIn(expression.arg(index), params, args, refs, states, environment, profiles...)
-		if value.state != compactConstantKnown || value.value.Kind != value2.IntegerValue || !value.value.Constant() {
+		if value.State != pksyntax.ConstantKnown || value.Value.Kind != value2.IntegerValue || !value.Value.Constant() {
 			return "", false
 		}
 		out.WriteByte(':')
-		out.WriteString(strconv.Itoa(value.value.Min))
+		out.WriteString(strconv.Itoa(value.Value.Min))
 	}
 	return out.String(), true
 }
-func evalSummaryBinaryIn(expression summaryExprRef, node summaryExprNode, params []string, args []value2.Value, refs []bool, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) compactConstantResult {
+func evalSummaryBinaryIn(expression summaryExprRef, node summaryExprNode, params []string, args []value2.Value, refs []bool, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) pksyntax.ConstantResult {
 	if expression.symbol() == "/" || expression.symbol() == "%" {
 		right := evalSummaryResultIn(expression.child(node.right), params, args, refs, states, environment, profiles...)
-		if right.state == compactConstantFault || right.state == compactConstantKnown && right.value == Constant(0) {
-			return compactFault()
+		if right.State == pksyntax.ConstantFault || right.State == pksyntax.ConstantKnown && right.Value == Constant(0) {
+			return pksyntax.ConstantResult{State: pksyntax.ConstantFault}
 		}
 		left := evalSummaryResultIn(expression.child(node.left), params, args, refs, states, environment, profiles...)
-		return compactBinaryResult(expression.symbol(), left, right)
+		return pksyntax.BinaryResult(expression.symbol(), left, right)
 	}
 	left := evalSummaryResultIn(expression.child(node.left), params, args, refs, states, environment, profiles...)
-	if left.state != compactConstantKnown {
+	if left.State != pksyntax.ConstantKnown {
 		return left
 	}
-	if value, short := pksyntax.ShortCircuit(expression.symbol(), left.value); short {
-		return compactKnown(value)
+	if value, short := pksyntax.ShortCircuit(expression.symbol(), left.Value); short {
+		return pksyntax.KnownConstant(value)
 	}
 	right := evalSummaryResultIn(expression.child(node.right), params, args, refs, states, environment, profiles...)
-	return compactBinaryResult(expression.symbol(), left, right)
+	return pksyntax.BinaryResult(expression.symbol(), left, right)
 }
-func evalSummaryConditionalIn(expression summaryExprRef, node summaryExprNode, params []string, args []value2.Value, refs []bool, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) compactConstantResult {
+func evalSummaryConditionalIn(expression summaryExprRef, node summaryExprNode, params []string, args []value2.Value, refs []bool, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) pksyntax.ConstantResult {
 	condition := evalSummaryResultIn(expression.child(node.left), params, args, refs, states, environment, profiles...)
-	if condition.state != compactConstantKnown {
+	if condition.State != pksyntax.ConstantKnown {
 		return condition
 	}
-	if !condition.value.Constant() {
-		return compactUnknown()
+	if !condition.Value.Constant() {
+		return pksyntax.UnknownConstant()
 	}
-	if condition.value.Min != 0 {
+	if condition.Value.Min != 0 {
 		return evalSummaryResultIn(expression.child(node.right), params, args, refs, states, environment, profiles...)
 	}
 	return evalSummaryResultIn(expression.child(node.third), params, args, refs, states, environment, profiles...)
 }
-func evalSummaryCallIn(expression summaryExprRef, node summaryExprNode, params []string, args []value2.Value, refs []bool, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) compactConstantResult {
+func evalSummaryCallIn(expression summaryExprRef, node summaryExprNode, params []string, args []value2.Value, refs []bool, states map[string]summaryState, environment map[string]value2.Value, profiles ...value2.EngineProfile) pksyntax.ConstantResult {
 	policy := expression.arena.policy
 	name, nameOK := policy.Normalize(policy2.NameFunctions, expression.symbol())
 	if !nameOK || name == "" {
-		return compactUnknown()
+		return pksyntax.UnknownConstant()
 	}
 	if _, user := states[name]; !user {
 		if expression.arena.shadowed[name] {
-			return compactUnknown()
+			return pksyntax.UnknownConstant()
 		}
 		contract, ok := verifierContractForCall(name, contracts.VerifierMethodKind, summaryEvaluationProfile(profiles), int(node.count))
 		if !ok || contract.Disposition != "modeled" || contract.ArgumentPolicy != "eager" {
-			return compactUnknown()
+			return pksyntax.UnknownConstant()
 		}
 	}
 	actuals, status := evalSummaryActualsIn(expression, int(node.count), params, refs, args, states, environment, profiles...)
-	if status != compactConstantKnown {
-		return compactConstantResult{state: status}
+	if status != pksyntax.ConstantKnown {
+		return pksyntax.ConstantResult{State: status}
 	}
 	if state, ok := states[name]; ok {
 		if state.profile != summaryEvaluationProfile(profiles) {
-			return compactUnknown()
+			return pksyntax.UnknownConstant()
 		}
 		if state.returnKnown {
 			return compactResult(state.returnValue, true)
@@ -198,7 +198,7 @@ func evalSummaryCallIn(expression summaryExprRef, node summaryExprNode, params [
 			}
 			return evalSummaryResult(state.expression, targets, actuals, state.refParameters, states, profiles...)
 		}
-		return compactUnknown()
+		return pksyntax.UnknownConstant()
 	}
 	if value, ok := BuiltinResultForProfile(summaryEvaluationProfile(profiles), name, actuals); ok {
 		return compactResult(value, true)

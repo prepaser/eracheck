@@ -219,6 +219,14 @@ func TopLevelEqual(source string) int {
 // operands. It recognizes compound assignments and prefix/postfix increments
 // while ignoring operators nested in calls, arrays, braces, and strings.
 func AssignmentParts(source string, syntax policy.SyntaxPolicy) (left, right, operator string, ok bool) {
+	return assignmentParts(source, syntax, false)
+}
+
+func StatementAssignmentParts(source string, syntax policy.SyntaxPolicy) (left, right, operator string, ok bool) {
+	return assignmentParts(source, syntax, true)
+}
+
+func assignmentParts(source string, syntax policy.SyntaxPolicy, statement bool) (left, right, operator string, ok bool) {
 	source = TrimSpace(source, syntax)
 	var scan topLevelSplitState
 	for index := 0; index < len(source); index++ {
@@ -228,6 +236,12 @@ func AssignmentParts(source string, syntax policy.SyntaxPolicy) (left, right, op
 		}
 		if source[index] != '=' || !topLevel {
 			continue
+		}
+		if statement && runtimelex.CompatibilityEqual(source, index) {
+			left := TrimSpace(source[:index], syntax)
+			if ref, valid := ParseExecution(NewArena(), left, policy.DefaultNamePolicy(), syntax); valid && (ref.Kind() == Identifier || ref.Kind() == Array) {
+				return left, TrimSpace(source[index+2:], syntax), "=", true
+			}
 		}
 		start := runtimelex.AssignmentStart(source, index)
 		if start < 0 {
@@ -257,7 +271,7 @@ func AssignmentParts(source string, syntax policy.SyntaxPolicy) (left, right, op
 }
 
 func AssignmentWritesName(source, name string, names policy.NamePolicy, syntax policy.SyntaxPolicy) bool {
-	left, _, _, ok := AssignmentParts(source, syntax)
+	left, _, _, ok := StatementAssignmentParts(source, syntax)
 	if !ok {
 		return false
 	}

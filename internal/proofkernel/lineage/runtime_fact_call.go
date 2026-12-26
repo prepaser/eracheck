@@ -130,7 +130,7 @@ func VerifyRuntimeFactCall(w RuntimeFactCallWitness) bool {
 		if !VerifyRuntimeFactLineage(*w.Input) {
 			return false
 		}
-		left, _, operator, assignment := syntax.AssignmentParts(w.Site.Statement, w.Site.SyntaxPolicy)
+		left, _, operator, assignment := syntax.StatementAssignmentParts(w.Site.Statement, w.Site.SyntaxPolicy)
 		if !assignment || operator != "=" || !w.Site.NamePolicy.Equal(NameVariables, strings.TrimSpace(left), fact) {
 			return false
 		}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	proofcfg "github.com/prepaser/eracheck/internal/proofkernel/cfg"
 	"maps"
 	"slices"
 	"strconv"
@@ -149,7 +150,7 @@ func RefCallForSource(authority *graph.CFGAuthority, callerName, source string, 
 			source = operands
 		}
 	}
-	target, actualSource, ok := SourceTargetPartsWithPolicy(source, names)
+	target, actualSource, ok := proofcfg.TargetPartsWithPolicy(source, names)
 	if !ok {
 		return TerminalOutcome{}, value.Unknown(), nil
 	}
@@ -531,7 +532,7 @@ func refMethodCall(authority *graph.CFGAuthority, callerName string, call syntax
 		case "PRINTL", "ELSE", "ENDIF":
 		default:
 			if !strings.HasPrefix(node.Command, "#") {
-				left, right, op, valid := syntax.AssignmentParts(node.Source, function.SyntaxPolicy)
+				left, right, op, valid := syntax.StatementAssignmentParts(node.Source, function.SyntaxPolicy)
 				if !valid || op != "=" && op != "'=" {
 					return TerminalOutcome{}, value.Unknown(), nil
 				}

@@ -1160,8 +1160,24 @@ UNKNOWN == 1
 	}
 	assertNoUnexpectedErrors(t, r)
 	lines := diagnosticLines(r.Diagnostics, "ERA211")
-	if want := []int{3, 4}; r.Warnings != len(want) || !slices.Equal(lines, want) {
+	if want := []int{3, 4}; !slices.Equal(lines, want) || !hasDiagnostic(r, "ERA200", 5) {
 		t.Fatalf("%+v", r.Diagnostics)
+	}
+}
+
+func TestDoubleEqualAssignmentAffectsAnalysis(t *testing.T) {
+	result := analyzeSource(t, `@MAIN
+#DIM USER_N
+USER_N = 0
+USER_N == 1
+IF USER_N == 0
+    PRINTV 1 / USER_N
+ENDIF
+LOCALS == bonus(15)
+`, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
+	if hasDiagnostic(result, "ERA146", 6) || hasDiagnostic(result, "ERA177", 8) ||
+		!hasDiagnostic(result, "ERA200", 5) || !hasDiagnostic(result, "ERA211", 4) || !hasDiagnostic(result, "ERA211", 8) {
+		t.Fatalf("diagnostics: %+v", result.Diagnostics)
 	}
 }
 

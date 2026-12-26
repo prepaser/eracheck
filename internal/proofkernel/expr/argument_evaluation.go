@@ -456,10 +456,10 @@ func BuiltinArgumentEvaluation(name string, index, count int, c ArgumentEvaluati
 		if index == 1 {
 			return guarded(present, known)
 		}
-		if !strings.HasSuffix(name, "_BYNAME") && (name == "XML_ADDATTRIBUTE" || name == "XML_REMOVENODE" || name == "XML_REMOVEATTRIBUTE") {
+		if !strings.HasSuffix(name, "_BYNAME") {
 			document, docKnown := valueAt(0)
 			path, pathKnown := valueAt(1)
-			if docKnown && pathKnown && document.Kind == StringValue && path.Kind == StringValue && xmlproof.XMLXPathSelectsNodes(document.Text, path.Text) {
+			if docKnown && pathKnown && document.Kind == StringValue && path.Kind == StringValue && xmlXPathMatched(document.Text, path.Text) {
 				if name != "XML_ADDATTRIBUTE" || index != 3 {
 					return ArgumentMustEvaluate
 				}
@@ -515,4 +515,21 @@ func regexDefinitelyInvalid(pattern string) bool {
 
 func RegexDefinitelyInvalid(pattern string) bool {
 	return regexDefinitelyInvalid(pattern)
+}
+
+func xmlXPathMatched(document, path string) bool {
+	return xmlproof.XMLXPathSelectsNodes(document, path) || xmlproof.XMLXPathSelectsAttribute(document, path) || xmlproof.XMLXPathSelectsNonElement(document, path)
+}
+
+func HasResourceArgumentGuards(name string) bool {
+	return name == "DT_CELL_GET" || name == "DT_CELL_GETS" || name == "DT_CELL_ISNULL" || XMLAddOrRemove(name)
+}
+
+func XMLAddOrRemove(name string) bool {
+	switch name {
+	case "XML_ADDNODE", "XML_ADDNODE_BYNAME", "XML_ADDATTRIBUTE", "XML_ADDATTRIBUTE_BYNAME",
+		"XML_REMOVENODE", "XML_REMOVENODE_BYNAME", "XML_REMOVEATTRIBUTE", "XML_REMOVEATTRIBUTE_BYNAME":
+		return true
+	}
+	return false
 }

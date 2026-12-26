@@ -91,7 +91,7 @@ func sourceCommandWithPolicy(source string, syntaxPolicy SyntaxPolicy) (string, 
 }
 
 func summarySourceAssignmentParts(source string) (string, string, string, bool) {
-	return syntax.AssignmentParts(source, proofpolicy.DefaultSyntaxPolicy())
+	return syntax.StatementAssignmentParts(source, proofpolicy.DefaultSyntaxPolicy())
 }
 
 func sourceCallNamesRaw(source string) []string {

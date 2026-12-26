@@ -279,6 +279,8 @@ func replayOrderedNumericExpression(c ExprCertificate, initialWrites map[string]
 		defer func() { visiting[id] = false }()
 		node := c.Nodes[id]
 		switch node.Kind {
+		case ExprString:
+			return node.Value, node.Provenance == LiteralProvenance && node.Value == String(node.Symbol)
 		case ExprInteger:
 			return node.Value, node.Provenance == LiteralProvenance && node.Value.Kind == IntegerValue && node.Value.Constant()
 		case ExprFact:
@@ -396,6 +398,12 @@ func replayOrderedNumericExpression(c ExprCertificate, initialWrites map[string]
 			if !valid {
 				return Unknown(), false
 			}
+			if leftValue.Kind == StringValue && node.Symbol == "+" {
+				if kind, known := zeroDivisionActualKind(c, right); known && kind == StringValue {
+					replay(right)
+				}
+				return Unknown(), false
+			}
 			if !leftValue.Constant() {
 				if contracts.BinaryFor(node.Symbol).Lazy {
 					return Unknown(), false
@@ -420,6 +428,12 @@ func replayOrderedNumericExpression(c ExprCertificate, initialWrites map[string]
 			name := key(node.Symbol)
 			count := 1
 			switch name {
+			case "TOSTR":
+				// Only the numeric argument is needed to establish an earlier failure.
+				if args, ok := nodeArgs(c, node); ok && (len(args) == 1 || len(args) == 2) {
+					replay(args[0])
+				}
+				return Unknown(), false
 			case "ABS", "SQRT", "CBRT", "LOG", "LOG10", "EXPONENT":
 			case "GETBIT", "POWER":
 				count = 2

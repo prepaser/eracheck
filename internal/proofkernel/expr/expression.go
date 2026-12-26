@@ -1775,7 +1775,27 @@ func validateZeroDivisionNode(c ExprCertificate, id uint32, visiting []bool) zer
 				return zeroDivisionValidation{}
 			}
 		}
+		ordered := node.Kind == ExprCall && node.Provenance == BuiltinProvenance && HasResourceArgumentGuards(node.Symbol)
+		var writes map[string]Value
 		for index, child := range children {
+			if ordered && (len(writes) != 0 || index+1 < len(children) && expressionContainsStatefulCall(c, child, map[uint32]bool{})) {
+				part := c
+				part.Root = child
+				value, next, complete, failure := replayOrderedNumericExpression(part, writes)
+				if failure.Kind == OrderedZeroDivisor {
+					return zeroDivisionValidation{valid: true, fault: true}
+				}
+				if !complete || !value.Constant() {
+					if len(writes) == 0 {
+						if result := validateZeroDivisionNode(c, child, visiting); result.fault {
+							return result
+						}
+					}
+					return zeroDivisionValidation{}
+				}
+				writes = next
+				continue
+			}
 			result := validateZeroDivisionNode(c, child, visiting)
 			if !result.valid || result.fault {
 				return result

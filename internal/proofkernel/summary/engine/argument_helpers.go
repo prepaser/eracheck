@@ -4,6 +4,7 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/expr"
 	"github.com/prepaser/eracheck/internal/proofkernel/policy"
+	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	"github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
@@ -12,7 +13,7 @@ const ArgumentMustEvaluate = expr.ArgumentMustEvaluate
 func summaryArgumentContext(expression summaryExprRef, parameters []string, refs []bool, states map[string]summaryState, profile value.EngineProfile) expr.ArgumentEvaluationContext {
 	return expr.ArgumentEvaluationContext{Profile: profile, ValueAt: func(index int) (value.Value, bool) {
 		result := evalSummaryResult(expression.arg(index), parameters, nil, refs, states, profile)
-		return result.value, result.state == compactConstantKnown
+		return result.Value, result.State == pksyntax.ConstantKnown
 	}}
 }
 
@@ -49,7 +50,7 @@ func summaryArgumentEvaluation(expression summaryExprRef, node summaryExprNode, 
 		}
 		if name == "REPLACE" && node.count == 4 && index == 2 {
 			r := evalSummaryResult(expression.arg(3), parameters, nil, refs, states, profile)
-			if r.state == compactConstantKnown && r.value == Constant(1) {
+			if r.State == pksyntax.ConstantKnown && r.Value == Constant(1) {
 				return expr.ArgumentSkipped
 			}
 		}

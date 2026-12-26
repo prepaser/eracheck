@@ -553,36 +553,7 @@ func abstractCallEvaluatedArguments(call abstractCallIR, state Context) []model.
 	if call.arena == nil || !call.arena.Contains(call.id) {
 		return nil
 	}
-	node := call.arena.NodeAt(call.id)
-	arguments := RuntimeEvaluatedCallArguments(call.arena, node, state.Reader)
-	name := flowir.FunctionReferenceName(state.Policy(), call.name)
-	if flowcertificate.AbstractBuiltinShadowed(state.Reader, name) {
-		return arguments
-	}
-	if name == "HTML_STRINGLINES" {
-		arguments = HtmlStringLinesEvaluatedArgs(call.arena, arguments, state.Reader)
-	}
-	spec, hasSpec := flowir.BuiltinSpecForPolicy(state.Policy(), name)
-	if hasSpec && spec.HasEagerPrefix {
-		if GuardedArgumentPlan(name) {
-			return guardedCallArguments(call.arena, call.id, name, arguments, state)
-		}
-		gate := state
-		gate.Editor = nil
-		gate.Memo = nil
-		count := DivisionRiskEagerArgumentCount(call.arena, arguments, name, spec.EagerArguments, gate)
-		orderedPrefix := false
-		if divisionRiskXMLCall(name) || name == "XML_SET" || name == "XML_SET_BYNAME" {
-			arguments = DivisionRiskResourceEvaluationOrder(name, arguments)
-			orderedPrefix = true
-		}
-		arguments = arguments[:min(count, len(arguments))]
-		if !orderedPrefix {
-			arguments = DivisionRiskResourceEvaluationOrder(name, arguments)
-		}
-		return arguments
-	}
-	return DivisionRiskResourceEvaluationOrder(name, arguments)
+	return EvaluatedCallArguments(call.arena, call.id, state)
 }
 
 func evalAbstractExistCSV(call abstractCallIR, state Context) (flowvalue.Value, bool) {

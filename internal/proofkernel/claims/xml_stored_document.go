@@ -2,6 +2,7 @@ package claims
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	proofcfg "github.com/prepaser/eracheck/internal/proofkernel/cfg"
@@ -60,57 +61,115 @@ func (v *XMLStoredDocumentVerifier) Document(at int, key string) (string, bool) 
 		return "", false
 	}
 	certificate := v.certificate
-	seen := make(map[int]bool)
-	var find func(int, bool) (string, bool)
-	find = func(position int, requireRelease bool) (string, bool) {
-		if position <= 0 || seen[position] {
-			return "", false
-		}
-		seen[position] = true
-		defer delete(seen, position)
-		parents := v.predecessors.ListBuilt(position, v.reachable)
-		if len(parents) != 1 {
-			return "", false
-		}
-		position = int(parents[0])
+	type query struct {
+		position       int
+		key            string
+		requireRelease bool
+	}
+	type result struct {
+		document string
+		known    bool
+	}
+	cache := make(map[query]result)
+	var find func(int, string, bool) (string, bool)
+	after := func(position int, key string, requireRelease bool) (string, bool) {
 		source := certificate.Nodes[position].Source
 		name, args, call := dataTableColumnSourceCallRelaxed(certificate, source)
-		if call && name == "XML_RELEASE" && len(args) == 1 {
-			id, literal := dataTableColumnLiteral(args[0])
-			if literal && id == key && requireRelease {
-				return "", true
+		if call && len(args) > 0 && (name == "XML_RELEASE" || name == "XML_DOCUMENT") {
+			id, literal := xmlStoredKeyLiteral(args[0])
+			if !literal {
+				return "", false
 			}
-		}
-		if call && name == "XML_DOCUMENT" && len(args) == 2 && !requireRelease {
-			id, idKnown := dataTableColumnLiteral(args[0])
-			doc, docKnown := dataTableColumnLiteral(args[1])
-			if idKnown && id == key && docKnown && xmlproof.ValidLiteralXMLDocument(doc) {
-				_, released := find(position, true)
-				return doc, released
-			}
-		}
-		if xmlSourceMayMutateDocument(source, name, call, certificate) {
-			if !requireRelease && call {
-				if document, known := find(position, false); known {
-					return xmlStoredLiteralMutation(name, args, key, document)
+			switch name {
+			case "XML_RELEASE":
+				if len(args) != 1 {
+					return "", false
+				}
+				if id == key {
+					return "", requireRelease
+				}
+			case "XML_DOCUMENT":
+				if len(args) != 2 {
+					return "", false
+				}
+				doc, ok := dataTableColumnLiteral(args[1])
+				if !ok || !xmlproof.ValidLiteralXMLDocument(doc) {
+					return "", false
+				}
+				if id == key {
+					if requireRelease {
+						return "", false
+					}
+					_, ok = find(position, key, true)
+					return doc, ok
 				}
 			}
+		} else if xmlSourceMayMutateDocument(source, name, call, certificate) {
+			if !call || len(args) == 0 {
+				return "", false
+			}
+			id, ok := xmlStoredMutationKey(name, args[0])
+			if !ok || id == key && requireRelease {
+				return "", false
+			}
+			doc, ok := find(position, id, false)
+			if !ok {
+				return "", false
+			}
+			updated, ok := xmlStoredLiteralMutation(name, args, doc)
+			if !ok || id == key {
+				return updated, ok
+			}
+		} else if !lineage.ResourceSourcePreservesFamily(source, "xml", certificate.NamePolicy, certificate.SyntaxPolicy, certificate.Authority, certificate.Profile) {
 			return "", false
 		}
-		if call && len(args) > 0 {
-			id, literal := dataTableColumnLiteral(args[0])
-			if literal && id != key && (name == "XML_RELEASE" && len(args) == 1 || name == "XML_DOCUMENT" && len(args) == 2 && xmlStoredLiteralDocument(args[1])) {
-				return find(position, requireRelease)
-			}
-		}
-		if lineage.ResourceSourcePreservesFamily(source, "xml", certificate.NamePolicy, certificate.SyntaxPolicy, certificate.Authority, certificate.Profile) {
-			return find(position, requireRelease)
-		}
-		return "", false
+		return find(position, key, requireRelease)
 	}
-	document, found := find(at, false)
+	find = func(position int, key string, requireRelease bool) (string, bool) {
+		if position <= 0 {
+			return "", false
+		}
+		request := query{position, key, requireRelease}
+		if prior, ok := cache[request]; ok {
+			return prior.document, prior.known
+		}
+		// An edge back into an unfinished query cannot prove a unique history.
+		cache[request] = result{}
+		parents := v.predecessors.ListBuilt(position, v.reachable)
+		if len(parents) == 0 {
+			return "", false
+		}
+		var document string
+		for i, parent := range parents {
+			value, known := after(int(parent), key, requireRelease)
+			if !known || i > 0 && value != document {
+				return "", false
+			}
+			document = value
+		}
+		cache[request] = result{document, true}
+		return document, true
+	}
+	document, found := find(at, key, false)
 	return document, found && v.certificate.Authority.Valid() && v.certificate.Authority.Catalog() == catalog &&
 		(catalog.HasPrivateSnapshot() || catalog.SnapshotCurrent())
+}
+
+func xmlStoredKeyLiteral(source string) (string, bool) {
+	if sourceContainsEvaluatedFormat(source) {
+		return "", false
+	}
+	value, ok := runtimeFactLiteral(source)
+	if !ok {
+		return "", false
+	}
+	if value.Kind == StringValue {
+		return value.Text, true
+	}
+	if value.Constant() {
+		return strconv.Itoa(value.Min), true
+	}
+	return "", false
 }
 
 func xmlSourceMayMutateDocument(source, name string, direct bool, certificate CFGCertificate) bool {
@@ -130,8 +189,8 @@ func xmlSourceMayMutateDocument(source, name string, direct bool, certificate CF
 	return slices.ContainsFunc(syntax.CallNamesRaw(source, certificate.SyntaxPolicy), mutates)
 }
 
-func xmlStoredLiteralMutation(name string, args []string, key, document string) (string, bool) {
-	if name != "XML_SET_BYNAME" && name != "XML_ADDNODE_BYNAME" || len(args) < 3 || len(args) > 5 {
+func xmlStoredLiteralMutation(name string, args []string, document string) (string, bool) {
+	if len(args) < 3 || len(args) > 5 {
 		return "", false
 	}
 	for _, arg := range args {
@@ -139,10 +198,9 @@ func xmlStoredLiteralMutation(name string, args []string, key, document string) 
 			return "", false
 		}
 	}
-	id, idKnown := dataTableColumnLiteral(args[0])
 	path, pathKnown := dataTableColumnLiteral(args[1])
 	content, contentKnown := dataTableColumnLiteral(args[2])
-	if !idKnown || id != key || !pathKnown || !contentKnown {
+	if !pathKnown || !contentKnown {
 		return "", false
 	}
 	for _, arg := range args[3:] {
@@ -151,7 +209,7 @@ func xmlStoredLiteralMutation(name string, args []string, key, document string) 
 			return "", false
 		}
 	}
-	if name == "XML_SET_BYNAME" {
+	if name == "XML_SET_BYNAME" || name == "XML_SET" {
 		if len(args) != 5 {
 			return "", false
 		}
@@ -170,7 +228,18 @@ func xmlStoredLiteralMutation(name string, args []string, key, document string) 
 	return xmlproof.XMLRootInnerMutation(document, path, content, true)
 }
 
-func xmlStoredLiteralDocument(source string) bool {
-	document, known := dataTableColumnLiteral(source)
-	return known && xmlproof.ValidLiteralXMLDocument(document)
+func xmlStoredMutationKey(name, source string) (string, bool) {
+	switch name {
+	case "XML_SET_BYNAME", "XML_ADDNODE_BYNAME":
+		return dataTableColumnLiteral(source)
+	case "XML_SET", "XML_ADDNODE":
+		if sourceContainsEvaluatedFormat(source) {
+			return "", false
+		}
+		value, known := runtimeFactLiteral(source)
+		if known && value.Constant() {
+			return strconv.Itoa(value.Min), true
+		}
+	}
+	return "", false
 }

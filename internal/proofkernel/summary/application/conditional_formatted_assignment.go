@@ -27,7 +27,7 @@ func ConditionalFormattedAssignment(w CallSiteWitness) (string, bool) {
 	if !ok || function.statements[w.StatementID] != strings.TrimSpace(w.Statement) {
 		return "", false
 	}
-	left, body, operator, ok := syntax.AssignmentParts(w.Statement, w.SyntaxPolicy)
+	left, body, operator, ok := syntax.StatementAssignmentParts(w.Statement, w.SyntaxPolicy)
 	if !ok || operator != "=" {
 		return "", false
 	}

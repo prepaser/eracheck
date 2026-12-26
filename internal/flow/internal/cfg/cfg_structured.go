@@ -895,7 +895,7 @@ func (context cfgBuildContext) ApplyCatchEdges(nodes []Node, edges []flowgraph.E
 		return
 	}
 	target, knownTarget := context.namePolicy.NormalizeLiteral(pkpolicy.NameFunctions, nodes[op.start].TargetName())
-	knownTarget = knownTarget && target != ""
+	knownTarget = knownTarget && target != "" && !nodes[op.start].UncertainOperands
 	targetDefinite, targetDeclared := context.available[target]
 	if applyCatchJumpEdges(edges, op, failure, len(nodes), knownTarget, targetDefinite) {
 		return

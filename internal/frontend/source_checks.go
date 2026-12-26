@@ -147,35 +147,6 @@ func assignmentEqual(source string) int {
 	return -1
 }
 
-func doubleEqualTargetSpan(source string) (int, int, bool) {
-	quoted, escaped := false, false
-	for i := 0; i+1 < len(source); i++ {
-		if quoted {
-			switch {
-			case escaped:
-				escaped = false
-			case source[i] == '\\':
-				escaped = true
-			case source[i] == '"':
-				quoted = false
-			}
-			continue
-		}
-		if source[i] == '"' {
-			quoted = true
-			continue
-		}
-		if source[i:i+2] != "==" {
-			continue
-		}
-		left := source[:i]
-		start := len(left) - len(strings.TrimLeftFunc(left, model.IsSyntaxSpace))
-		end := len(strings.TrimRightFunc(left, model.IsSyntaxSpace))
-		return start, end, start < end
-	}
-	return 0, 0, false
-}
-
 func syntaxIssues(source string, printValue bool) (bool, string) {
 	s := syntaxScanner{}
 	for i := 0; i < len(source); i++ {

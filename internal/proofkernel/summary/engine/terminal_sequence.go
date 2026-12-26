@@ -284,7 +284,7 @@ func callMethod(authority *graph.CFGAuthority, target string, actuals []Value, g
 			source := node.Operand()
 			target := ""
 			if node.Command != "RETURNF" {
-				left, right, op, assigned := syntax.AssignmentParts(node.Source, function.SyntaxPolicy)
+				left, right, op, assigned := syntax.StatementAssignmentParts(node.Source, function.SyntaxPolicy)
 				if !assigned || op != "=" {
 					return MethodResult{}
 				}
@@ -562,7 +562,7 @@ func collectTerminalNames(function SummaryFunction, mentioned map[string]bool, c
 				}
 			}
 		default:
-			if left, right, _, ok := syntax.AssignmentParts(node.Source, function.SyntaxPolicy); ok {
+			if left, right, _, ok := syntax.StatementAssignmentParts(node.Source, function.SyntaxPolicy); ok {
 				parse(left)
 				parse(right)
 			} else {

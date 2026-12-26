@@ -1,5 +1,7 @@
 package expr
 
+import pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
+
 import (
 	"reflect"
 	"testing"
@@ -461,7 +463,7 @@ func TestIntervalRemainderRejectsSignedMinimumOverflow(t *testing.T) {
 			t.Fatalf("overflowing remainder was proven: %+v", value)
 		}
 	}
-	if value := compactBinaryResult("%", compactKnown(Constant(minInt())), compactKnown(Constant(-1))); value.state != compactConstantFault {
+	if value := pksyntax.BinaryResult("%", pksyntax.KnownConstant(Constant(minInt())), pksyntax.KnownConstant(Constant(-1))); value.State != pksyntax.ConstantFault {
 		t.Fatalf("exact overflowing remainder was not a fault: %+v", value)
 	}
 	if value := binary("%", Interval(minInt()+1, -1), Constant(-1)); value != Constant(0) {

@@ -125,7 +125,7 @@ func divisionRiskConditional(arena *flowir.Arena, node model.ExprNode, state Con
 func divisionRiskCall(arena *flowir.Arena, id model.ExprID, node model.ExprNode, state Context) (bool, bool) {
 	args := arena.ArgSpan(node.Left, node.Count)
 	name := flowir.FunctionReferenceName(state.Policy(), arena.SymbolValue(node.Symbol()))
-	if (name == "XML_ADDATTRIBUTE" || name == "XML_REMOVENODE" || name == "XML_REMOVEATTRIBUTE" || name == "XML_REPLACE") && state.RuntimeProof != nil && state.Statement != 0 && BuiltinAvailableInState(name, state.Reader) && !flowcertificate.AbstractBuiltinShadowed(state.Reader, name) {
+	if (pkexpr.HasResourceArgumentGuards(name) || name == "XML_REPLACE") && state.RuntimeProof != nil && state.Statement != 0 && BuiltinAvailableInState(name, state.Reader) && !flowcertificate.AbstractBuiltinShadowed(state.Reader, name) {
 		if sourceProvenZeroDivision(arena, id, state) {
 			return true, false
 		}
@@ -151,39 +151,7 @@ func divisionRiskCall(arena *flowir.Arena, id model.ExprID, node model.ExprNode,
 			return true, false
 		}
 	}
-	if !flowcertificate.AbstractBuiltinShadowed(state.Reader, name) {
-		args = RuntimeEvaluatedCallArguments(arena, node, state.Reader)
-	}
-	orderedPrefix := false
-	if spec, ok := flowir.BuiltinSpecForPolicy(state.Policy(), name); ok && (spec.HasEagerPrefix || name == "SAVETEXT" || name == "LOADTEXT" || name == "REGEXPMATCH" || name == "ENUMFILES") && !flowcertificate.AbstractBuiltinShadowed(state.Reader, name) {
-		if GuardedArgumentPlan(name) {
-			args = guardedCallArguments(arena, id, name, args, state)
-			orderedPrefix = true
-		} else {
-			count := DivisionRiskEagerArgumentCount(arena, args, name, spec.EagerArguments, state)
-			if name == "VARSETEX" && state.RuntimeProof != nil && state.Statement != 0 {
-				owner := state.RuntimeProof.Evidence.Owner(state.Statement)
-				certificate := BuildSourceProofCertificateWithSummaryDeclarationsOwner(
-					flowir.ExprRef{Arena: arena, ID: id}, state.Reader, flowir.ExpressionSourceID(arena, id),
-					flowcertificate.SummaryDeclarationSource{Authority: state.RuntimeProof, Owner: owner, Statement: state.Statement}, owner,
-				)
-				if pkclaims.CertifiesNamedSetterTarget(flowcertificate.KernelProofCertificate(certificate)) {
-					count = len(args)
-				}
-			}
-			if divisionRiskXMLCall(name) || name == "XML_SET" || name == "XML_SET_BYNAME" {
-				args = DivisionRiskResourceEvaluationOrder(name, args)
-				orderedPrefix = true
-			}
-			args = args[:min(count, len(args))]
-		}
-	}
-	if !orderedPrefix && !flowcertificate.AbstractBuiltinShadowed(state.Reader, name) {
-		args = DivisionRiskResourceEvaluationOrder(name, args)
-	}
-	if name == "HTML_STRINGLINES" {
-		args = HtmlStringLinesEvaluatedArgs(arena, args, state.Reader)
-	}
+	args = EvaluatedCallArguments(arena, id, state)
 	var definite, possible, written bool
 	for _, argument := range args {
 		access := expressionAccessID(arena, argument, state.Reader, written)
@@ -195,6 +163,42 @@ func divisionRiskCall(arena *flowir.Arena, id model.ExprID, node model.ExprNode,
 		written = access.writes
 	}
 	return definite, possible
+}
+
+// EvaluatedCallArguments selects guaranteed reads in execution order without applying their effects.
+func EvaluatedCallArguments(arena *flowir.Arena, id model.ExprID, state Context) []model.ExprID {
+	node := arena.NodeAt(id)
+	name := flowir.FunctionReferenceName(state.Policy(), arena.SymbolValue(node.Symbol()))
+	if flowcertificate.AbstractBuiltinShadowed(state.Reader, name) {
+		return arena.ArgSpan(node.Left, node.Count)
+	}
+	state.Editor, state.Memo = nil, nil
+	args := RuntimeEvaluatedCallArguments(arena, node, state.Reader)
+	if name == "HTML_STRINGLINES" {
+		args = HtmlStringLinesEvaluatedArgs(arena, args, state.Reader)
+	}
+	spec, ok := flowir.BuiltinSpecForPolicy(state.Policy(), name)
+	if !ok || !spec.HasEagerPrefix && !nativeFrontierArgumentPlan(name) {
+		return DivisionRiskResourceEvaluationOrder(name, args)
+	}
+	if GuardedArgumentPlan(name) || pkexpr.HasResourceArgumentGuards(name) {
+		return guardedCallArguments(arena, id, name, args, state)
+	}
+	count := divisionRiskEagerArgumentCount(arena, args, name, spec.EagerArguments, state)
+	if name == "VARSETEX" && state.RuntimeProof != nil && state.Statement != 0 {
+		owner := state.RuntimeProof.Evidence.Owner(state.Statement)
+		certificate := BuildSourceProofCertificateWithSummaryDeclarationsOwner(
+			flowir.ExprRef{Arena: arena, ID: id}, state.Reader, flowir.ExpressionSourceID(arena, id),
+			flowcertificate.SummaryDeclarationSource{Authority: state.RuntimeProof, Owner: owner, Statement: state.Statement}, owner,
+		)
+		if pkclaims.CertifiesNamedSetterTarget(flowcertificate.KernelProofCertificate(certificate)) {
+			count = len(args)
+		}
+	}
+	if name == "XML_SET" || name == "XML_SET_BYNAME" {
+		return DivisionRiskResourceEvaluationOrder(name, args)[:min(count, len(args))]
+	}
+	return DivisionRiskResourceEvaluationOrder(name, args[:min(count, len(args))])
 }
 
 func sourceProvenZeroDivision(arena *flowir.Arena, id model.ExprID, state Context) bool {
@@ -258,51 +262,14 @@ func DivisionRiskResourcePresent(arena *flowir.Arena, first model.ExprID, name s
 	return true
 }
 
-func divisionRiskXMLCall(name string) bool {
-	switch flowir.Key(name) {
-	case "XML_ADDNODE", "XML_ADDNODE_BYNAME", "XML_ADDATTRIBUTE", "XML_ADDATTRIBUTE_BYNAME":
-		return true
-	default:
-		return false
-	}
-}
-
-func divisionRiskXMLCallPrefix(name string, count int, present bool) int {
-	prefix := 1
-	if (name == "XML_ADDNODE" || name == "XML_ADDNODE_BYNAME") && count >= 4 ||
-		(name == "XML_ADDATTRIBUTE" || name == "XML_ADDATTRIBUTE_BYNAME") && count >= 5 {
-		prefix++
-	}
-	if present {
-		prefix++
-	}
-	return min(prefix, count)
-}
-
 func divisionRiskResourceArgumentCount(arena *flowir.Arena, args []model.ExprID, name string, state Context) int {
 	if len(args) == 0 || !DivisionRiskResourcePresent(arena, args[0], name, state) {
 		return 0
 	}
 	switch flowir.Key(name) {
-	case "MAP_SET", "MAP_FROMXML", "MAP_HAS", "MAP_GET", "MAP_REMOVE", "DT_CELL_GET", "DT_CELL_GETS", "DT_CELL_ISNULL",
+	case "MAP_SET", "MAP_FROMXML", "MAP_HAS", "MAP_GET", "MAP_REMOVE",
 		"GCREATEFROMFILE", "GLOAD":
 		return len(args)
-	case "XML_REMOVENODE", "XML_REMOVENODE_BYNAME", "XML_REMOVEATTRIBUTE", "XML_REMOVEATTRIBUTE_BYNAME":
-		return min(2, len(args))
-	case "XML_ADDNODE":
-		if len(args) >= 3 && len(args) <= 5 {
-			for _, index := range []int{0, 1, 3, 4} {
-				if index < len(args) && (ExpressionHasStateMutation(arena, args[index]) || ExpressionHasUnsafeCall(arena, args[index], state.Reader)) {
-					return 0
-				}
-			}
-			document := EvalAbstractStateID(arena, args[0], state)
-			path := EvalAbstractStateID(arena, args[1], state)
-			if document.Kind == flowvalue.StringValue && path.Kind == flowvalue.StringValue && xmlproof.XMLXPathSelectsNodes(document.Text, path.Text) {
-				return len(args)
-			}
-		}
-		return 0
 	case "GCREATE", "GSETCOLOR", "GFILLRECTANGLE", "CBGSETG":
 		return divisionRiskGraphicsArgumentCount(arena, args, name, state)
 	case "GSAVE", "GSETFONT":
@@ -351,7 +318,7 @@ func DivisionRiskResourceEvaluationOrder(name string, args []model.ExprID) []mod
 	return evaluated
 }
 
-func DivisionRiskEagerArgumentCount(
+func divisionRiskEagerArgumentCount(
 	arena *flowir.Arena,
 	args []model.ExprID,
 	name string,
@@ -378,9 +345,6 @@ func DivisionRiskEagerArgumentCount(
 	}
 	if name == "SPRITEANIMEADDFRAME" && len(args) > 1 && DivisionRiskResourcePresent(arena, args[0], name, state) && DivisionRiskResourcePresent(arena, args[1], "GSETCOLOR", state) {
 		return divisionRiskGraphicsArgumentCount(arena, args, name, state)
-	}
-	if divisionRiskXMLCall(name) {
-		return divisionRiskXMLCallPrefix(name, len(args), DivisionRiskResourcePresent(arena, args[0], name, state))
 	}
 	return count
 }

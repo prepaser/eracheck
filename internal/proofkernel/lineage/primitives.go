@@ -163,7 +163,7 @@ func sourceCommandWithPolicy(input string, syntaxPolicy SyntaxPolicy) (string, s
 }
 
 func summarySourceAssignmentParts(source string) (string, string, string, bool) {
-	return syntax.AssignmentParts(source, defaultSyntaxPolicy())
+	return syntax.StatementAssignmentParts(source, defaultSyntaxPolicy())
 }
 
 func sourceSyntaxFields(source string) []string {

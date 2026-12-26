@@ -179,3 +179,35 @@ func TestLoadReductionDoesNotTreatMutableDivisorsAsLiterals(t *testing.T) {
 		t.Fatalf("mutable divisor was treated as a literal load-time fault: %+v", result.Diagnostics)
 	}
 }
+
+func TestResourceReadsFollowEarlierArguments(t *testing.T) {
+	const doc = "XML_RELEASE 1\nXML_DOCUMENT 1, \"<r/>\""
+	for _, tc := range []struct {
+		setup, method, args string
+		fault               bool
+	}{
+		{doc, "XML_ADDNODE", `1, "/r", TOSTR(1/USER_Z), XML_RELEASE(1), 0`, false},
+		{doc, "XML_ADDNODE", `1, "/r", TOSTR(1/USER_Z), XML_RELEASE(2), 0`, true},
+		{doc, "XML_ADDNODE_BYNAME", `"1", "/missing", TOSTR(1/USER_Z), 0`, false},
+		{doc, "XML_ADDNODE", `1, TOSTR(1/USER_Z), "<x/>", 0`, true},
+		{"USER_XML '= \"<r/>\"", "XML_ADDATTRIBUTE", `USER_XML, "/r", TOSTR(1/USER_Z), "v", 0, USER_Z++`, false},
+		{"USER_XML '= \"<r/>\"", "XML_ADDATTRIBUTE", `USER_XML, "/r", "x" + TOSTR(1/USER_Z), "v", 0, USER_OTHER++`, true},
+		{"USER_XML '= \"<r a='v'/>\"", "XML_REMOVEATTRIBUTE", `USER_XML, "/r/@a", ABS(1/USER_Z)`, true},
+		{"USER_Z=1\nDT_CREATE \"t\"", "DT_CELL_GET", `"t",1/USER_Z,"id",--USER_Z`, true},
+		{"USER_Z=1\nDT_RELEASE \"t\"", "DT_CELL_GET", `"t",1/USER_Z,"id",--USER_Z`, false},
+	} {
+		call := tc.method + "(" + tc.args + ")"
+		forms := []string{tc.method + " " + tc.args, "USER_N = " + call, "PRINTV " + call}
+		if tc.method == "XML_ADDNODE" {
+			forms = append(forms, "PRINTV ABS("+call+")")
+		}
+		for _, stmt := range forms {
+			src := "@MAIN\n#DIM USER_N\n#DIM USER_Z\n#DIM USER_OTHER\n#DIMS USER_XML\nUSER_Z=0\nUSER_OTHER=0\n" + tc.setup + "\n" + stmt + "\nRETURN\n"
+			r := analyzeLateArgumentFixture(t, []byte(src))
+			assertNoUnexpectedErrors(t, r, "ERA146")
+			if hasAnyDiagnostic(r, "ERA146") != tc.fault {
+				t.Errorf("%s after %s: %+v", stmt, tc.setup, r.Diagnostics)
+			}
+		}
+	}
+}

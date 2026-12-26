@@ -420,8 +420,8 @@ func (s *cfgStream) BuildNode(sourceIndex int, line flowir.Statement) flowcfg.No
 				node.Target = binding.Target
 			}
 		}
+		node.OptionalTargetAbsent = floweval.OptionalStaticTargetAbsent(st, s.ClosedProfile, s.Available, s.NamePolicy) || flowcfg.OptionalMethodTargetAbsent(node, s.RuntimeProof)
 	}
-	node.OptionalTargetAbsent = floweval.OptionalStaticTargetAbsent(st, s.ClosedProfile, s.Available, s.NamePolicy) || flowcfg.OptionalMethodTargetAbsent(node, s.RuntimeProof)
 	return node
 }
 

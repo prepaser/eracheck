@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
+	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	"maps"
 
 	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
@@ -338,8 +339,8 @@ func transferSummaryLocalValues(at int, op summaryOperation, context summaryPost
 			op.assignment.value, summaryFunctionParameterTargets(context.function), nil,
 			context.function.RefParameters, context.states, environment, context.function.Profile,
 		)
-		if result.state == compactConstantKnown && result.value.Tracked() {
-			next, known = result.value, true
+		if result.State == pksyntax.ConstantKnown && result.Value.Tracked() {
+			next, known = result.Value, true
 		}
 	}
 	if summaryLocalStateInvalidated(at, op, context) {

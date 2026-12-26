@@ -170,10 +170,10 @@ func (c abstractCheckContext) executeStatement(at int, plan execution.Plan, node
 		}
 		return execution.Outcome{}
 	case contracts.OpXML:
-		switch command {
-		case "XML_DOCUMENT":
+		switch {
+		case command == "XML_DOCUMENT":
 			return c.outcomes.recordDomain(at, c.xmlDocumentExecution(at, node, state))
-		case "XML_ADDNODE", "XML_ADDATTRIBUTE", "XML_SET", "XML_ADDNODE_BYNAME", "XML_ADDATTRIBUTE_BYNAME", "XML_SET_BYNAME":
+		case command == "XML_SET" || command == "XML_SET_BYNAME" || pkexpr.XMLAddOrRemove(command):
 			return c.outcomes.recordDomain(at, c.xmlMutationExecution(at, node, state))
 		}
 	case contracts.OpCVarSet:

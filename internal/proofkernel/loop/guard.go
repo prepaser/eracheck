@@ -169,7 +169,7 @@ func guardedSafeRoots(arena *syntax.Arena, source string) ([]syntax.Ref, bool) {
 		return nil, false
 	}
 	var parts []string
-	if left, right, _, assignment := syntax.AssignmentParts(source, pkpolicy.DefaultSyntaxPolicy()); assignment {
+	if left, right, _, assignment := syntax.StatementAssignmentParts(source, pkpolicy.DefaultSyntaxPolicy()); assignment {
 		parts = []string{left, right}
 	} else {
 		command, operand := sourceCommand(strings.TrimSpace(source))
@@ -864,7 +864,7 @@ func guardedSafeStatementPreservesCounter(source string, witness RangeWitness, r
 		return true
 	}
 	if sourceIsAssignment(source) {
-		left, right, op, ok := syntax.AssignmentParts(source, pkpolicy.DefaultSyntaxPolicy())
+		left, right, op, ok := syntax.StatementAssignmentParts(source, pkpolicy.DefaultSyntaxPolicy())
 		if !ok {
 			return false
 		}

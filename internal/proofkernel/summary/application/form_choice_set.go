@@ -118,7 +118,7 @@ func FormCandidates(statement string, names policy.NamePolicy, tokens policy.Syn
 // FormAssignedCandidates discovers literal strings written by a local assignment.
 // Source authority and complete reaching definitions are checked separately.
 func FormAssignedCandidates(statement string, names policy.NamePolicy, tokens policy.SyntaxPolicy) (string, []string) {
-	left, right, op, ok := syntax.AssignmentParts(statement, tokens)
+	left, right, op, ok := syntax.StatementAssignmentParts(statement, tokens)
 	if !ok || op != "'=" {
 		return "", nil
 	}

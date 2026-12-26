@@ -35,7 +35,7 @@ func summaryOperationFault(op summaryOperation, operands []summaryExprRef, funct
 		if assignment.operator == "/=" || assignment.operator == "%=" {
 			left := evalSummaryResult(assignment.target, parameters, nil, function.RefParameters, states, function.Profile)
 			right := evalSummaryResult(assignment.value, parameters, nil, function.RefParameters, states, function.Profile)
-			return compactBinaryResult(assignment.operator[:1], left, right).state == compactConstantFault
+			return pksyntax.BinaryResult(assignment.operator[:1], left, right).State == pksyntax.ConstantFault
 		}
 		return false
 	}
@@ -61,7 +61,7 @@ func summaryExpressionFault(
 		return false
 	}
 	result := evalSummaryResult(expression, parameters, nil, refs, states, profile)
-	if result.state == compactConstantFault {
+	if result.State == pksyntax.ConstantFault {
 		return true
 	}
 	node := expression.node()
@@ -75,7 +75,7 @@ func summaryExpressionFault(
 				return true
 			}
 			divisor := evalSummaryResult(right, parameters, nil, refs, states, profile)
-			if divisor.state == compactConstantKnown && divisor.value == Constant(0) {
+			if divisor.State == pksyntax.ConstantKnown && divisor.Value == Constant(0) {
 				return true
 			}
 		}
@@ -84,8 +84,8 @@ func summaryExpressionFault(
 			return true
 		}
 		leftResult := evalSummaryResult(left, parameters, nil, refs, states, profile)
-		if leftResult.state == compactConstantKnown {
-			if _, skipped := pksyntax.ShortCircuit(expression.symbol(), leftResult.value); skipped {
+		if leftResult.State == pksyntax.ConstantKnown {
+			if _, skipped := pksyntax.ShortCircuit(expression.symbol(), leftResult.Value); skipped {
 				return false
 			}
 		} else if contracts.BinaryFor(expression.symbol()).Lazy {
@@ -98,11 +98,11 @@ func summaryExpressionFault(
 			return true
 		}
 		conditionResult := evalSummaryResult(condition, parameters, nil, refs, states, profile)
-		if conditionResult.state != compactConstantKnown || !conditionResult.value.Constant() {
+		if conditionResult.State != pksyntax.ConstantKnown || !conditionResult.Value.Constant() {
 			return summaryExpressionFault(expression.child(node.right), parameters, refs, states, profile) &&
 				summaryExpressionFault(expression.child(node.third), parameters, refs, states, profile)
 		}
-		if conditionResult.value.Min != 0 {
+		if conditionResult.Value.Min != 0 {
 			return summaryExpressionFault(expression.child(node.right), parameters, refs, states, profile)
 		}
 		return summaryExpressionFault(expression.child(node.third), parameters, refs, states, profile)

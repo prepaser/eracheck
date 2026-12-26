@@ -161,7 +161,7 @@ func VerifyFormVariableCandidates(authority *graph.CFGAuthority, owner, statemen
 		case "RETURN", "QUIT":
 			continue
 		default:
-			left, right, op, assigned := syntax.AssignmentParts(source, tokens)
+			left, right, op, assigned := syntax.StatementAssignmentParts(source, tokens)
 			lhs, a := syntax.Parse(syntax.NewArena(), left, names, tokens)
 			rhs, b := syntax.Parse(syntax.NewArena(), right, names, tokens)
 			if !assigned || !a || !b || lhs.Kind() != syntax.Identifier {

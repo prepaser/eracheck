@@ -1,6 +1,7 @@
 package engine
 
 import (
+	proofcfg "github.com/prepaser/eracheck/internal/proofkernel/cfg"
 	"maps"
 	"slices"
 	"strconv"
@@ -21,7 +22,7 @@ func LiteralAssignmentCallCannotReturn(function SummaryFunction, index int) bool
 	if authority == nil || !authority.Valid() || index < 0 || index >= len(function.CFG.Nodes) {
 		return false
 	}
-	left, right, operator, ok := syntax.AssignmentParts(function.CFG.Nodes[index].Source, function.SyntaxPolicy)
+	left, right, operator, ok := syntax.StatementAssignmentParts(function.CFG.Nodes[index].Source, function.SyntaxPolicy)
 	if !ok || operator != "=" || !strings.Contains(right, "(") {
 		return false
 	}
@@ -332,7 +333,7 @@ func terminalStep(function SummaryFunction, index int, state *terminalState) (Te
 		}
 		return TerminalFault{}, terminalUnknown
 	}
-	left, right, operator, ok := syntax.AssignmentParts(node.Source, function.SyntaxPolicy)
+	left, right, operator, ok := syntax.StatementAssignmentParts(node.Source, function.SyntaxPolicy)
 	if !ok || operator != "=" {
 		return TerminalFault{}, terminalUnknown
 	}
@@ -505,7 +506,7 @@ func (p *TerminalFaultPlan) OutcomeForCall(inputs, actualFacts map[string]int, s
 			source = operands
 		}
 	}
-	target, actualSource, known := SourceTargetPartsWithPolicy(source, p.function.NamePolicy)
+	target, actualSource, known := proofcfg.TargetPartsWithPolicy(source, p.function.NamePolicy)
 	if !known {
 		return TerminalOutcome{}
 	}

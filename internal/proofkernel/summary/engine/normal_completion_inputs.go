@@ -3,6 +3,7 @@ package engine
 import (
 	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
+	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 
 	"crypto/sha256"
 	"encoding/hex"
@@ -253,7 +254,7 @@ func normalCompletionConstantExpressionWithPolicy(source string, constants map[s
 		return 0, false
 	}
 	result := evalCompactSourceConstantResultWithConstants(expression, constants)
-	return result.value.Min, result.state == compactConstantKnown && result.value.Kind == value2.IntegerValue && result.value.Constant()
+	return result.Value.Min, result.State == pksyntax.ConstantKnown && result.Value.Kind == value2.IntegerValue && result.Value.Constant()
 }
 
 func normalCompletionConstantTree(expression summaryExprRef, constants map[string]int) bool {

@@ -114,12 +114,12 @@ func sourceForCounterHeaderWithPolicy(text, counter string, names policy.NamePol
 }
 
 func sourceIsAssignment(text string) bool {
-	_, _, _, ok := syntax.AssignmentParts(text, policy.DefaultSyntaxPolicy())
+	_, _, _, ok := syntax.StatementAssignmentParts(text, policy.DefaultSyntaxPolicy())
 	return ok
 }
 
 func sourceAssignmentParts(text string) (string, string, string, bool) {
-	return syntax.AssignmentParts(text, policy.DefaultSyntaxPolicy())
+	return syntax.StatementAssignmentParts(text, policy.DefaultSyntaxPolicy())
 }
 
 func sourceWritesCounter(text, counter string, policies ...policy.NamePolicy) bool {

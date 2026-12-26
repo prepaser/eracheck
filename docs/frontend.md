@@ -68,6 +68,10 @@ Method validation distinguishes argument shape/type checks, argument constructio
 
 ## Typed and reparsed source
 
+A statement such as `LOCALS == text` uses the compatibility spelling of assignment. The parser keeps the source span for ERA211 and treats the right side like an ordinary `=` assignment. Equality in expressions and array selectors is unchanged.
+
+Call argument parsing accepts empty `[]` on its own. A nonempty bracketed suffix or additional arguments after `[]` fail before argument evaluation. A trailing comma in a regular argument list adds no slot.
+
 The model statement store retains typed assignments, structured operands, array-index uses, FORM targets, compact expression IDs, and a compact source core. Locations are `FileID + line + column`; command, function, label, target, and leading-word names are project symbol IDs. Operand text is reconstructed from an offset and length in the retained statement text. Reporter and CFG boundaries restore paths and names only when needed.
 
 CFG evaluation operands use a function-scoped scratch arena. Argument policy comes from `BuiltinSpec`; raw-text, debug-only, and eager-prefix commands are parsed according to the runtime evaluation boundary. The CFG consumes the resulting `operandIR` values for division, call, and array-index proofs, then releases the arena immediately after reporting the function.

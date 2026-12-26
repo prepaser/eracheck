@@ -2,7 +2,6 @@ package engine
 
 import (
 	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
-	"strings"
 
 	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
 
@@ -26,19 +25,6 @@ func SummaryBuiltinResultWithPolicy(name string, arity int, policy policy2.NameP
 
 func SourceTargetWithPolicy(source string, names policy2.NamePolicy) string {
 	return sourceTargetWithPolicy(source, names)
-}
-
-func SourceTargetPartsWithPolicy(source string, names policy2.NamePolicy) (string, string, bool) {
-	source = strings.TrimLeft(source, " \t,:")
-	end := strings.IndexAny(source, " \t,(")
-	if end < 0 {
-		end = len(source)
-	}
-	if end == 0 {
-		return "", "", false
-	}
-	target, known := names.Normalize(policy2.NameFunctions, source[:end])
-	return target, source[end:], known && target != ""
 }
 
 func ScopedLocalBase(name string) bool { return summaryScopedLocalBase(name) }

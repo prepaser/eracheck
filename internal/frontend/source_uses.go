@@ -222,7 +222,7 @@ func compactFormTarget(statement model.Statement, command string, forceAmbiguous
 	base := int(operandStart(statement))
 	fragments, rest, complete := runtimelex.ParseFormTarget(statement.Operands)
 	parts, ambiguous, structured := compactFormParts(fragments, base, text, builder, policy)
-	_, arguments, valid := callSuffixSpans(statement.Operands[rest:], base+rest, policy)
+	arguments, valid := callSuffixSpans(statement.Operands[rest:], base+rest, policy)
 	hasArguments, hasSubname := formTargetSyntax(statement.Operands[rest:])
 	return builder.AddFormTarget(model.FormTargetRecord{
 		Parts: builder.AddFormParts(parts), Arguments: compactCallArguments(arguments, text, builder, policy),

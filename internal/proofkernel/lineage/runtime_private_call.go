@@ -170,7 +170,7 @@ func StaticPrivateCallPost(site CallSiteWitness, capability *SummaryCapability, 
 			inIf, sawElse = false, false
 			active = !ended
 		default:
-			left, right, operator, assignment := syntax.AssignmentParts(text, site.SyntaxPolicy)
+			left, right, operator, assignment := syntax.StatementAssignmentParts(text, site.SyntaxPolicy)
 			if !active || ended {
 				if assignment || command == "RETURN" || command == "CALL" || valueOutput(command) {
 					continue
@@ -369,7 +369,7 @@ func staticExpressionCallsCannotReenter(authority *CFGAuthority, target, owner s
 				return false
 			}
 		default:
-			left, right, op, assigned := syntax.AssignmentParts(text, syntaxPolicy)
+			left, right, op, assigned := syntax.StatementAssignmentParts(text, syntaxPolicy)
 			if !assigned || (op != "=" && op != "'=") || !parse(left) || !parse(right) {
 				return false
 			}
@@ -449,7 +449,7 @@ func staticCallMayReenter(authority *CFGAuthority, target, owner string, policy 
 				return true
 			}
 		default:
-			left, right, operator, assignment := syntax.AssignmentParts(text, syntaxPolicy)
+			left, right, operator, assignment := syntax.StatementAssignmentParts(text, syntaxPolicy)
 			if !assignment || operator != "=" {
 				return true
 			}

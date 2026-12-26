@@ -12,7 +12,7 @@ import (
 func TestCallReferencesPreserveArgumentSlots(t *testing.T) {
 	root := t.TempDir()
 	body := "TARGET,," + `@"{VALUE　%　60}",@"%TOSTR(N%2)%",` + "\u00a0,"
-	source := "@MAIN\nCALL " + body + "\nCALLFORM " + body + "\nCALL TARGET[1]()\nCALLFORM TARGET[1]()\n"
+	source := "@MAIN\nCALL " + body + "\nCALLFORM " + body + "\nCALL TARGET[]\nCALLFORM TARGET[]\n"
 	if err := os.WriteFile(filepath.Join(root, semanticTestFile), []byte("\ufeff"+source), 0o600); err != nil {
 		t.Fatal(err)
 	}

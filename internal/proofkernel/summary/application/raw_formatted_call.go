@@ -59,7 +59,7 @@ func RawFormattedCallDestination(w CallSiteWitness) (string, bool) {
 	if !ok || function.statements[w.StatementID] != strings.TrimSpace(w.Statement) {
 		return "", false
 	}
-	left, right, operator, ok := syntax.AssignmentParts(w.Statement, w.SyntaxPolicy)
+	left, right, operator, ok := syntax.StatementAssignmentParts(w.Statement, w.SyntaxPolicy)
 	right = strings.TrimSpace(right)
 	command, call := cfg.CommandWithPolicy(strings.TrimSpace(w.Source), w.SyntaxPolicy)
 	if !ok || operator != "=" || len(right) < 3 || right[0] != '{' || right[len(right)-1] != '}' ||

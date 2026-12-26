@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 	"testing"
 
 	value2 "github.com/prepaser/eracheck/internal/proofkernel/value"
@@ -10,35 +11,35 @@ import (
 func TestCompactConstantResultDistinguishesFaultUnknownAndKnown(t *testing.T) {
 	tests := []struct {
 		source string
-		state  compactConstantState
+		state  pksyntax.ConstantState
 		value  value2.Value
 	}{
-		{"1 + 2", compactConstantKnown, Constant(3)},
-		{"1 / 0", compactConstantFault, Unknown()},
-		{"1 % 0", compactConstantFault, Unknown()},
-		{"9223372036854775807 + 1", compactConstantUnknown, Unknown()},
-		{"0 && (1 / 0)", compactConstantKnown, Constant(0)},
-		{"1 || (1 / 0)", compactConstantKnown, Constant(1)},
-		{"2 && 3", compactConstantKnown, Constant(1)},
-		{"0 || 3", compactConstantKnown, Constant(1)},
-		{"UNKNOWN && 0", compactConstantUnknown, Unknown()},
-		{"UNKNOWN && (1 / 0)", compactConstantUnknown, Unknown()},
-		{"(9223372036854775807 + 1) && 0", compactConstantUnknown, Unknown()},
-		{"(-9223372036854775807 - 1) / -1", compactConstantFault, Unknown()},
-		{`"text" && 0`, compactConstantUnknown, Unknown()},
-		{"0 !& (1 / 0)", compactConstantKnown, Constant(1)},
-		{"1 !| (1 / 0)", compactConstantKnown, Constant(0)},
-		{"1 ? 3 # (1 / 0)", compactConstantKnown, Constant(3)},
-		{"0 ? (1 / 0) # 4", compactConstantKnown, Constant(4)},
+		{"1 + 2", pksyntax.ConstantKnown, Constant(3)},
+		{"1 / 0", pksyntax.ConstantFault, Unknown()},
+		{"1 % 0", pksyntax.ConstantFault, Unknown()},
+		{"9223372036854775807 + 1", pksyntax.ConstantUnknown, Unknown()},
+		{"0 && (1 / 0)", pksyntax.ConstantKnown, Constant(0)},
+		{"1 || (1 / 0)", pksyntax.ConstantKnown, Constant(1)},
+		{"2 && 3", pksyntax.ConstantKnown, Constant(1)},
+		{"0 || 3", pksyntax.ConstantKnown, Constant(1)},
+		{"UNKNOWN && 0", pksyntax.ConstantUnknown, Unknown()},
+		{"UNKNOWN && (1 / 0)", pksyntax.ConstantUnknown, Unknown()},
+		{"(9223372036854775807 + 1) && 0", pksyntax.ConstantUnknown, Unknown()},
+		{"(-9223372036854775807 - 1) / -1", pksyntax.ConstantFault, Unknown()},
+		{`"text" && 0`, pksyntax.ConstantUnknown, Unknown()},
+		{"0 !& (1 / 0)", pksyntax.ConstantKnown, Constant(1)},
+		{"1 !| (1 / 0)", pksyntax.ConstantKnown, Constant(0)},
+		{"1 ? 3 # (1 / 0)", pksyntax.ConstantKnown, Constant(3)},
+		{"0 ? (1 / 0) # 4", pksyntax.ConstantKnown, Constant(4)},
 	}
 	for _, test := range tests {
-		var result compactConstantResult
+		var result pksyntax.ConstantResult
 		ok := withSourceExpression(test.source, func(expression summaryExprRef) bool {
 			result = evalCompactSourceConstantResult(expression)
 			return true
 		})
-		if !ok || result.state != test.state || result.value != test.value {
-			t.Errorf("%q: got state=%d value=%+v, want state=%d value=%+v", test.source, result.state, result.value, test.state, test.value)
+		if !ok || result.State != test.state || result.Value != test.value {
+			t.Errorf("%q: got state=%d value=%+v, want state=%d value=%+v", test.source, result.State, result.Value, test.state, test.value)
 		}
 	}
 }
@@ -59,25 +60,25 @@ func TestCompactConstantResultWithBoundConstantsPreservesFaults(t *testing.T) {
 	constants := map[string]int{"ZERO": 0, "ONE": 1, "MAX": maxInt()}
 	for _, test := range []struct {
 		source string
-		state  compactConstantState
+		state  pksyntax.ConstantState
 		value  value2.Value
 	}{
-		{"1 / ZERO", compactConstantFault, Unknown()},
-		{"0 && (1 / ZERO)", compactConstantKnown, Constant(0)},
-		{"1 && (1 / ZERO)", compactConstantFault, Unknown()},
-		{"0 ? (1 / ZERO) # 3", compactConstantKnown, Constant(3)},
-		{"MAX + 1", compactConstantUnknown, Unknown()},
-		{"(MAX + 1) && 0", compactConstantUnknown, Unknown()},
+		{"1 / ZERO", pksyntax.ConstantFault, Unknown()},
+		{"0 && (1 / ZERO)", pksyntax.ConstantKnown, Constant(0)},
+		{"1 && (1 / ZERO)", pksyntax.ConstantFault, Unknown()},
+		{"0 ? (1 / ZERO) # 3", pksyntax.ConstantKnown, Constant(3)},
+		{"MAX + 1", pksyntax.ConstantUnknown, Unknown()},
+		{"(MAX + 1) && 0", pksyntax.ConstantUnknown, Unknown()},
 	} {
-		var got compactConstantResult
+		var got pksyntax.ConstantResult
 		if !withSourceExpression(test.source, func(expression summaryExprRef) bool {
 			got = evalCompactSourceConstantResultWithConstants(expression, constants)
 			return true
 		}) {
 			t.Fatalf("failed to parse %q", test.source)
 		}
-		if got.state != test.state || got.value != test.value {
-			t.Errorf("%q: got state=%d value=%+v, want state=%d value=%+v", test.source, got.state, got.value, test.state, test.value)
+		if got.State != test.state || got.Value != test.value {
+			t.Errorf("%q: got state=%d value=%+v, want state=%d value=%+v", test.source, got.State, got.Value, test.state, test.value)
 		}
 	}
 }
@@ -91,24 +92,24 @@ func TestCompactConstantResultConcreteFaultOrderOracle(t *testing.T) {
 				assertConcreteConstantResult(t, expression, arithmetic)
 				for _, test := range []struct {
 					format string
-					want   compactConstantResult
+					want   pksyntax.ConstantResult
 				}{
-					{"0 && (%s)", concreteLogicalResult("&&", compactKnown(Constant(0)), arithmetic)},
-					{"1 && (%s)", concreteLogicalResult("&&", compactKnown(Constant(1)), arithmetic)},
-					{"0 || (%s)", concreteLogicalResult("||", compactKnown(Constant(0)), arithmetic)},
-					{"1 || (%s)", concreteLogicalResult("||", compactKnown(Constant(1)), arithmetic)},
-					{"0 !& (%s)", concreteLogicalResult("!&", compactKnown(Constant(0)), arithmetic)},
-					{"1 !& (%s)", concreteLogicalResult("!&", compactKnown(Constant(1)), arithmetic)},
-					{"0 !| (%s)", concreteLogicalResult("!|", compactKnown(Constant(0)), arithmetic)},
-					{"1 !| (%s)", concreteLogicalResult("!|", compactKnown(Constant(1)), arithmetic)},
-					{"(%s) && 0", concreteLogicalResult("&&", arithmetic, compactKnown(Constant(0)))},
-					{"(%s) || 1", concreteLogicalResult("||", arithmetic, compactKnown(Constant(1)))},
-					{"(%s) !& 0", concreteLogicalResult("!&", arithmetic, compactKnown(Constant(0)))},
-					{"(%s) !| 1", concreteLogicalResult("!|", arithmetic, compactKnown(Constant(1)))},
-					{"0 ? (%s) # 7", concreteConditionalResult(0, arithmetic, compactKnown(Constant(7)))},
-					{"1 ? (%s) # 7", concreteConditionalResult(1, arithmetic, compactKnown(Constant(7)))},
-					{"0 ? 7 # (%s)", concreteConditionalResult(0, compactKnown(Constant(7)), arithmetic)},
-					{"1 ? 7 # (%s)", concreteConditionalResult(1, compactKnown(Constant(7)), arithmetic)},
+					{"0 && (%s)", concreteLogicalResult("&&", pksyntax.KnownConstant(Constant(0)), arithmetic)},
+					{"1 && (%s)", concreteLogicalResult("&&", pksyntax.KnownConstant(Constant(1)), arithmetic)},
+					{"0 || (%s)", concreteLogicalResult("||", pksyntax.KnownConstant(Constant(0)), arithmetic)},
+					{"1 || (%s)", concreteLogicalResult("||", pksyntax.KnownConstant(Constant(1)), arithmetic)},
+					{"0 !& (%s)", concreteLogicalResult("!&", pksyntax.KnownConstant(Constant(0)), arithmetic)},
+					{"1 !& (%s)", concreteLogicalResult("!&", pksyntax.KnownConstant(Constant(1)), arithmetic)},
+					{"0 !| (%s)", concreteLogicalResult("!|", pksyntax.KnownConstant(Constant(0)), arithmetic)},
+					{"1 !| (%s)", concreteLogicalResult("!|", pksyntax.KnownConstant(Constant(1)), arithmetic)},
+					{"(%s) && 0", concreteLogicalResult("&&", arithmetic, pksyntax.KnownConstant(Constant(0)))},
+					{"(%s) || 1", concreteLogicalResult("||", arithmetic, pksyntax.KnownConstant(Constant(1)))},
+					{"(%s) !& 0", concreteLogicalResult("!&", arithmetic, pksyntax.KnownConstant(Constant(0)))},
+					{"(%s) !| 1", concreteLogicalResult("!|", arithmetic, pksyntax.KnownConstant(Constant(1)))},
+					{"0 ? (%s) # 7", concreteConditionalResult(0, arithmetic, pksyntax.KnownConstant(Constant(7)))},
+					{"1 ? (%s) # 7", concreteConditionalResult(1, arithmetic, pksyntax.KnownConstant(Constant(7)))},
+					{"0 ? 7 # (%s)", concreteConditionalResult(0, pksyntax.KnownConstant(Constant(7)), arithmetic)},
+					{"1 ? 7 # (%s)", concreteConditionalResult(1, pksyntax.KnownConstant(Constant(7)), arithmetic)},
 				} {
 					assertConcreteConstantResult(t, fmt.Sprintf(test.format, expression), test.want)
 				}
@@ -117,60 +118,60 @@ func TestCompactConstantResultConcreteFaultOrderOracle(t *testing.T) {
 	}
 }
 
-func concreteArithmeticResult(left, right int, operator string) compactConstantResult {
+func concreteArithmeticResult(left, right int, operator string) pksyntax.ConstantResult {
 	if right == 0 {
-		return compactFault()
+		return pksyntax.ConstantResult{State: pksyntax.ConstantFault}
 	}
 	if operator == "/" {
-		return compactKnown(Constant(left / right))
+		return pksyntax.KnownConstant(Constant(left / right))
 	}
-	return compactKnown(Constant(left % right))
+	return pksyntax.KnownConstant(Constant(left % right))
 }
 
-func concreteLogicalResult(operator string, left, right compactConstantResult) compactConstantResult {
-	if left.state == compactConstantFault {
+func concreteLogicalResult(operator string, left, right pksyntax.ConstantResult) pksyntax.ConstantResult {
+	if left.State == pksyntax.ConstantFault {
 		return left
 	}
-	if left.state != compactConstantKnown || left.value.Kind != value2.IntegerValue {
-		return compactUnknown()
+	if left.State != pksyntax.ConstantKnown || left.Value.Kind != value2.IntegerValue {
+		return pksyntax.UnknownConstant()
 	}
-	truthy := left.value.Min != 0
+	truthy := left.Value.Min != 0
 	if operator == "&&" && !truthy || operator == "||" && truthy || operator == "!&" && !truthy || operator == "!|" && truthy {
 		if operator == "!&" || operator == "!|" {
-			return compactKnown(Constant(1 - boolean(operator == "!|")))
+			return pksyntax.KnownConstant(Constant(1 - boolean(operator == "!|")))
 		}
-		return compactKnown(Constant(boolean(operator == "||")))
+		return pksyntax.KnownConstant(Constant(boolean(operator == "||")))
 	}
-	if right.state != compactConstantKnown {
+	if right.State != pksyntax.ConstantKnown {
 		return right
 	}
-	if right.value.Kind != value2.IntegerValue {
-		return compactUnknown()
+	if right.Value.Kind != value2.IntegerValue {
+		return pksyntax.UnknownConstant()
 	}
-	rightTruthy := right.value.Min != 0
+	rightTruthy := right.Value.Min != 0
 	if operator == "!&" || operator == "!|" {
-		return compactKnown(Constant(boolean(!rightTruthy)))
+		return pksyntax.KnownConstant(Constant(boolean(!rightTruthy)))
 	}
-	return compactKnown(Constant(boolean(rightTruthy)))
+	return pksyntax.KnownConstant(Constant(boolean(rightTruthy)))
 }
 
-func concreteConditionalResult(condition int, yes, no compactConstantResult) compactConstantResult {
+func concreteConditionalResult(condition int, yes, no pksyntax.ConstantResult) pksyntax.ConstantResult {
 	if condition != 0 {
 		return yes
 	}
 	return no
 }
 
-func assertConcreteConstantResult(t *testing.T, source string, want compactConstantResult) {
+func assertConcreteConstantResult(t *testing.T, source string, want pksyntax.ConstantResult) {
 	t.Helper()
-	var got compactConstantResult
+	var got pksyntax.ConstantResult
 	if !withSourceExpression(source, func(expression summaryExprRef) bool {
 		got = evalCompactSourceConstantResult(expression)
 		return true
 	}) {
 		t.Fatalf("failed to parse %q", source)
 	}
-	if got.state != want.state || got.value != want.value {
-		t.Errorf("%q: got state=%d value=%+v, want state=%d value=%+v", source, got.state, got.value, want.state, want.value)
+	if got.State != want.State || got.Value != want.Value {
+		t.Errorf("%q: got state=%d value=%+v, want state=%d value=%+v", source, got.State, got.Value, want.State, want.Value)
 	}
 }

@@ -267,7 +267,7 @@ func verifyCallSite(w CallSiteWitness, pureArguments bool) bool {
 		}
 		actualSource = operands[len(name):]
 	} else {
-		target, remainder, known := engine.SourceTargetPartsWithPolicy(operands, w.NamePolicy)
+		target, remainder, known := cfg.TargetPartsWithPolicy(operands, w.NamePolicy)
 		if !known || !w.NamePolicy.Equal(policy2.NameFunctions, target, w.Target) {
 			return false
 		}
@@ -311,7 +311,7 @@ func verifyCallSiteStatement(w CallSiteWitness, pureArguments bool) bool {
 	if nestedNumericCall(w, pureArguments) {
 		return true
 	}
-	_, right, _, ok := syntax.AssignmentParts(w.Statement, policy2.SyntaxPolicy{})
+	_, right, _, ok := syntax.StatementAssignmentParts(w.Statement, policy2.SyntaxPolicy{})
 	if !ok || strings.TrimSpace(right) == "" {
 		return false
 	}
@@ -354,7 +354,7 @@ func nestedNumericCall(w CallSiteWitness, pureArguments bool) bool {
 	if !ok || function.statements[w.StatementID] != strings.TrimSpace(w.Statement) {
 		return false
 	}
-	_, source, operator, assignment := syntax.AssignmentParts(w.Statement, w.SyntaxPolicy)
+	_, source, operator, assignment := syntax.StatementAssignmentParts(w.Statement, w.SyntaxPolicy)
 	condition := false
 	printValues := false
 	if !assignment || operator != "=" {
@@ -718,7 +718,7 @@ func VerifyReadOnlyCall(site CallSiteWitness) bool {
 			return false
 		}
 	} else {
-		_, rest, ok = engine.SourceTargetPartsWithPolicy(args, site.NamePolicy)
+		_, rest, ok = cfg.TargetPartsWithPolicy(args, site.NamePolicy)
 	}
 	if !ok || strings.Contains(rest, `@"`) {
 		return false
@@ -746,7 +746,7 @@ func GraphicsReturnGuard(site CallSiteWitness) engine.GraphicsReturnGuard {
 	if site.Authority == nil || site.Profile != site.Authority.Profile() || !site.ProfileBound() || site.Optional || site.Tail || len(site.Actuals) != 0 || !VerifyCallSite(site) {
 		return engine.GraphicsReturnGuard{}
 	}
-	left, right, op, ok := syntax.AssignmentParts(site.Statement, site.SyntaxPolicy)
+	left, right, op, ok := syntax.StatementAssignmentParts(site.Statement, site.SyntaxPolicy)
 	if !ok || op != "=" || !callSiteWithExpression(left, site.NamePolicy, site.SyntaxPolicy, func(ref syntax.Ref) bool {
 		return ref.Node().Kind == syntax.Identifier
 	}) || !callSiteWithExpression(right, site.NamePolicy, site.SyntaxPolicy, func(ref syntax.Ref) bool {

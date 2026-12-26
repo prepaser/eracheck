@@ -125,7 +125,7 @@ func CertifiesArrayAssignmentSpan(target, index ExprCertificate, values, indexes
 			!lineage.VerifyRuntimeFactLineage(*count) {
 			return Value{}, 0, false
 		}
-		left, value, assignment, matched := syntax.AssignmentParts(count.CFG.Nodes[count.Node].Source, target.SyntaxPolicy)
+		left, value, assignment, matched := syntax.StatementAssignmentParts(count.CFG.Nodes[count.Node].Source, target.SyntaxPolicy)
 		if !matched || assignment != operator || syntax.TrimSpace(left, target.SyntaxPolicy) != syntax.TrimSpace(target.Source, target.SyntaxPolicy) ||
 			syntax.TrimSpace(value, target.SyntaxPolicy) != syntax.TrimSpace(right, target.SyntaxPolicy) {
 			return Value{}, 0, false

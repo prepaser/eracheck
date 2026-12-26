@@ -87,7 +87,7 @@ func VerifyResourceState(witness ResourceStateWitness) bool {
 // ParseStateCall keeps the source spelling for the later name and authority checks.
 func ParseStateCall(input string, policy SyntaxPolicy) (string, []string, VerifierContractKind, bool) {
 	input = syntax.TrimSpace(input, policy)
-	_, right, _, assignment := syntax.AssignmentParts(input, policy)
+	_, right, _, assignment := syntax.StatementAssignmentParts(input, policy)
 	if assignment {
 		input = right
 	}

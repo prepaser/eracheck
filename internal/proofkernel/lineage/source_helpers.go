@@ -49,7 +49,7 @@ func sourceIsAssignment(source string) bool {
 	if source == "" || strings.HasPrefix(source, ";") || strings.HasPrefix(source, "#") || strings.HasPrefix(source, "@") {
 		return false
 	}
-	if _, _, _, ok := syntax.AssignmentParts(source, defaultSyntaxPolicy()); ok {
+	if _, _, _, ok := syntax.StatementAssignmentParts(source, defaultSyntaxPolicy()); ok {
 		return true
 	}
 	state := sourceAssignmentState{}

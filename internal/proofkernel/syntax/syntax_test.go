@@ -168,6 +168,25 @@ func TestAssignmentPartsIgnoresNestedEquals(t *testing.T) {
 	}
 }
 
+func TestStatementAssignmentPartsCompatibilityEqual(t *testing.T) {
+	syntax := policy.DefaultSyntaxPolicy()
+	for _, test := range []struct {
+		source, left, right string
+	}{
+		{"VALUE == 1", "VALUE", "1"},
+		{"VALUE:(ARG == 1) == 2", "VALUE:(ARG == 1)", "2"},
+		{"LOCALS ===bonus(15)", "LOCALS", "=bonus(15)"},
+	} {
+		left, right, op, ok := StatementAssignmentParts(test.source, syntax)
+		if !ok || left != test.left || right != test.right || op != "=" {
+			t.Errorf("%q: got %q, %q, %q, %t", test.source, left, right, op, ok)
+		}
+	}
+	if _, _, _, ok := StatementAssignmentParts("IF VALUE == 1", syntax); ok {
+		t.Fatal("condition was accepted as an assignment")
+	}
+}
+
 func TestParseRejectsAdjacentUnaryOperators(t *testing.T) {
 	for _, test := range []struct {
 		source string

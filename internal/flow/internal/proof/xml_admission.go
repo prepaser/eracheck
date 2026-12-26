@@ -84,14 +84,11 @@ func (c abstractCheckContext) xmlGetNestedExpressionFault(at int, node flowcfg.N
 }
 
 func (c abstractCheckContext) xmlMutationNestedExpressionFault(at int, node flowcfg.Node, operand flowir.OperandIR, state flowstate.Reader) bool {
-	if execution.Inspect(operand)&execution.Call == 0 {
-		return false
-	}
-	candidate := false
-	visitExpressionCallNodes(operand.Arena, operand.Expression, func(call model.ExprNode) {
-		candidate = candidate || contracts.ExecutionFor(flowir.Key(operand.Arena.SymbolValue(call.Symbol()))).Operation == contracts.OpXML
-	})
-	if !candidate {
+	return c.walkNestedXML(at, node, operand, state, nil)
+}
+
+func (c abstractCheckContext) walkNestedXML(at int, node flowcfg.Node, operand flowir.OperandIR, state flowstate.Reader, division *[]flowir.OperandIR) bool {
+	if execution.Inspect(operand)&execution.Call == 0 || !xmlArgumentReadsDocument(operand) {
 		return false
 	}
 	return c.reachedNestedFault(at, node, operand, state, func(reached flowir.OperandIR) bool {
@@ -100,8 +97,11 @@ func (c abstractCheckContext) xmlMutationNestedExpressionFault(at int, node flow
 			return false
 		}
 		name := reached.Arena.SymbolValue(call.Symbol())
-		if !c.namePolicy.Equal(pkpolicy.NameFunctions, name, flowir.Key(name)) ||
-			flowcfg.CfgNodeIR(node).MetadataBuiltinShadowed(name) {
+		key := flowir.Key(name)
+		if !pkexpr.XMLAddOrRemove(key) && (division != nil || key != "XML_SET" && key != "XML_SET_BYNAME") {
+			return false
+		}
+		if !c.namePolicy.Equal(pkpolicy.NameFunctions, name, key) || flowcfg.CfgNodeIR(node).MetadataBuiltinShadowed(name) {
 			return false
 		}
 		ids := reached.Arena.ArgSpan(call.Left, call.Count)
@@ -109,7 +109,14 @@ func (c abstractCheckContext) xmlMutationNestedExpressionFault(at int, node flow
 		for i, id := range ids {
 			args[i] = reached.Subexpression(id)
 		}
-		outcome := c.xmlMutationPrefix(at, node, name, args, state)
+		outcome := c.walkXMLMutation(at, node, key, args, state, division)
+		if division != nil {
+			if outcome.failure == domainXMLOperand || reached.Expression == operand.Expression && len(*division) > 0 {
+				return true
+			}
+			*division = nil
+			return outcome.Stops()
+		}
 		if outcome.Failed() && len(args) > 0 {
 			outcome.name = flowir.Key(name)
 			outcome.arena, outcome.operand = args[0].Arena, args[0].Expression
@@ -171,11 +178,6 @@ func (c abstractCheckContext) xmlGetPrefix(at int, node flowcfg.Node, name strin
 		return domainOutcome{}
 	}
 	stored := document.IsConstant() || name == "XML_GET_BYNAME"
-	if document.IsConstant() {
-		document = flowvalue.StringConstant(strconv.Itoa(document.Min))
-	} else if document.Kind != flowvalue.StringValue {
-		return domainOutcome{}
-	}
 	if stored {
 		var found bool
 		document.Text, found = c.storedXMLDocument(node, state, document)
@@ -226,7 +228,8 @@ func (c abstractCheckContext) xmlDocumentExecution(at int, node flowcfg.Node, st
 }
 
 func (c abstractCheckContext) storedXMLDocument(node flowcfg.Node, state flowstate.Reader, id flowvalue.Value) (string, bool) {
-	if id.Kind != flowvalue.StringValue {
+	key, known := xmlStorageKey(id)
+	if !known {
 		return "", false
 	}
 	certificate, at, ok := c.dataTableOptionsSourceCFG(node, state)
@@ -236,14 +239,14 @@ func (c abstractCheckContext) storedXMLDocument(node flowcfg.Node, state flowsta
 	cache := c.dataTableOptionsCache
 	if cache == nil || certificate.Authority == nil || certificate.Authority.Catalog() == nil ||
 		!certificate.Authority.Catalog().HasPrivateSnapshot() {
-		return pkclaims.XMLStoredDocument(certificate, at, c.functionName, id.Text)
+		return pkclaims.XMLStoredDocument(certificate, at, c.functionName, key)
 	}
 	if cache.xmlAuthority != certificate.Authority || cache.xmlIdentity != certificate.FunctionIdentity {
 		cache.xmlAuthority = certificate.Authority
 		cache.xmlIdentity = certificate.FunctionIdentity
 		cache.xmlVerifier = pkclaims.NewXMLStoredDocumentVerifier(certificate, c.functionName)
 	}
-	return cache.xmlVerifier.Document(at, id.Text)
+	return cache.xmlVerifier.Document(at, key)
 }
 
 func (c abstractCheckContext) xmlMutationTypeRejected(name string, args []flowir.OperandIR, state flowstate.Reader) bool {
@@ -256,6 +259,8 @@ func (c abstractCheckContext) xmlMutationTypeRejected(name string, args []flowir
 		stringCount = 4
 	case "XML_ADDNODE", "XML_SET":
 		stringCount = 3
+	case "XML_REMOVENODE", "XML_REMOVEATTRIBUTE":
+		stringCount = 2
 	default:
 		return false
 	}
@@ -284,14 +289,22 @@ func (c abstractCheckContext) xmlMutationExecution(at int, node flowcfg.Node, st
 }
 
 func (c abstractCheckContext) xmlMutationPrefix(at int, node flowcfg.Node, name string, args []flowir.OperandIR, state flowstate.Reader) domainOutcome {
+	return c.walkXMLMutation(at, node, name, args, state, nil)
+}
+
+func (c abstractCheckContext) walkXMLMutation(at int, node flowcfg.Node, name string, args []flowir.OperandIR, state flowstate.Reader, selectedArgs *[]flowir.OperandIR) domainOutcome {
 	name = flowir.Key(name)
 	baseName := strings.TrimSuffix(name, "_BYNAME")
-	if baseName != "XML_ADDATTRIBUTE" && baseName != "XML_ADDNODE" && baseName != "XML_SET" || c.runtimeProof == nil ||
+	remove := baseName == "XML_REMOVENODE" || baseName == "XML_REMOVEATTRIBUTE"
+	if !pkexpr.XMLAddOrRemove(name) && baseName != "XML_SET" || c.runtimeProof == nil ||
 		!floweval.BuiltinAvailableInState(name, state) || flowcertificate.AbstractBuiltinShadowed(state, name) ||
 		flowcfg.CfgNodeIR(node).MetadataBuiltinShadowed(name) {
 		return domainOutcome{}
 	}
 	minimum, maximum := 3, 5
+	if remove {
+		minimum, maximum = 2, 3
+	}
 	if baseName == "XML_ADDATTRIBUTE" {
 		maximum = 6
 	}
@@ -313,7 +326,7 @@ func (c abstractCheckContext) xmlMutationPrefix(at int, node flowcfg.Node, name 
 	values := make([]flowvalue.Value, len(args))
 	current := cloneSequentialDiagnosticState(state)
 	order := contracts.MethodArgumentOrder(name, len(args), floweval.ResourceContractEngine(state) == "emuera-em")
-	if len(order) != len(args) {
+	if !remove && len(order) != len(args) {
 		return domainOutcome{}
 	}
 	reached := 0
@@ -327,22 +340,55 @@ func (c abstractCheckContext) xmlMutationPrefix(at int, node flowcfg.Node, name 
 		setAll = 3
 	}
 	var nonElement, attribute, selected bool
-	for _, index := range order {
+	var released string
+	hasRelease := false
+	for position := range args {
+		index := position
+		if order != nil {
+			index = order[position]
+		}
 		reached++
 		arg := args[index]
+		if hasRelease && xmlArgumentReadsDocument(arg) {
+			return domainOutcome{}
+		}
+		if selectedArgs != nil {
+			*selectedArgs = append(*selectedArgs, arg)
+		}
 		if c.ordinaryZeroOperand(at, node, arg, current) {
+			if selectedArgs != nil && current.revision == 0 {
+				// Preserve the verified site without executing a completed call again.
+				*selectedArgs = []flowir.OperandIR{arg}
+			}
 			return failed(domainXMLOperand)
 		}
-		value, known := c.verifiedSequentialOperand(at, statement, arg, current)
+		value, known := c.verifiedRuntimeOperand(at, statement, arg, current)
+		if !known && index >= 2 {
+			if reached == 1 {
+				if key, ok := c.xmlReleaseKey(at, node, arg, current); ok {
+					released, hasRelease = key, true
+					continue
+				}
+			}
+			value, known = c.xmlNumericOperand(at, node, arg, current)
+		}
 		if !known {
 			return domainOutcome{}
 		}
 		values[index] = value
 		switch index {
 		case 0:
-			if strings.HasSuffix(name, "_BYNAME") {
-				document, known := c.storedXMLDocument(node, current, values[0])
+			if strings.HasSuffix(name, "_BYNAME") || values[0].IsConstant() {
+				if hasRelease {
+					if key, ok := xmlStorageKey(value); !ok || key == released {
+						return domainOutcome{}
+					}
+				}
+				document, known := c.storedXMLDocument(node, current, value)
 				if !known {
+					if selectedArgs != nil && c.xmlResourceExists(at, current, values[0]) {
+						*selectedArgs = append(*selectedArgs, args[1])
+					}
 					return domainOutcome{}
 				}
 				values[0] = flowvalue.StringConstant(document)
@@ -366,18 +412,34 @@ func (c abstractCheckContext) xmlMutationPrefix(at int, node flowcfg.Node, name 
 			nonElement = xmlproof.XMLXPathSelectsNonElement(values[0].Text, values[1].Text)
 			attribute = xmlproof.XMLXPathSelectsAttribute(values[0].Text, values[1].Text)
 			selected = nonElement || attribute || xmlproof.XMLXPathSelectsNodes(values[0].Text, values[1].Text)
+
 			if !selected && baseName != "XML_SET" {
 				return domainOutcome{}
 			}
 		case 2:
+			if remove {
+				return domainOutcome{}
+			}
 			if values[2].Kind != flowvalue.StringValue || !selected {
 				return domainOutcome{}
 			}
-			if baseName == "XML_ADDATTRIBUTE" && xmlproof.InvalidXMLAttributeName(values[2].Text) ||
-				baseName == "XML_ADDNODE" && xmlproof.InvalidXMLDocument(values[2].Text) {
-				return failed(domainXMLContent)
+			switch baseName {
+			case "XML_ADDATTRIBUTE":
+				if xmlproof.InvalidXMLAttributeName(value.Text) {
+					return failed(domainXMLContent)
+				}
+				if !xmlproof.XMLSimpleName(value.Text) {
+					return domainOutcome{}
+				}
+			case "XML_ADDNODE":
+				if xmlproof.InvalidXMLDocument(value.Text) {
+					return failed(domainXMLContent)
+				}
 			}
 		}
+	}
+	if remove || hasRelease {
+		return domainOutcome{}
 	}
 	if !nonElement && !attribute && !xmlproof.XMLXPathSelectsSingleNode(values[0].Text, values[1].Text) &&
 		(setAll >= len(values) || !values[setAll].Known() || values[setAll].Min <= 0 && values[setAll].Max >= 0) {
@@ -416,4 +478,89 @@ func (c abstractCheckContext) xmlMutationPrefix(at int, node flowcfg.Node, name 
 		return failed(domainXMLInsertion)
 	}
 	return domainOutcome{}
+}
+
+func xmlArgumentReadsDocument(arg flowir.OperandIR) bool {
+	found := false
+	visitExpressionCallNodes(arg.Arena, arg.Expression, func(call model.ExprNode) {
+		if contracts.ExecutionFor(flowir.Key(arg.Arena.SymbolValue(call.Symbol()))).Operation == contracts.OpXML {
+			found = true
+		}
+	})
+	return found
+}
+
+func xmlStorageKey(value flowvalue.Value) (string, bool) {
+	if value.IsConstant() {
+		return strconv.Itoa(value.Min), true
+	}
+	return value.Text, value.Kind == flowvalue.StringValue
+}
+
+func (c abstractCheckContext) xmlResourceExists(at int, state flowstate.Reader, id flowvalue.Value) bool {
+	key, ok := floweval.ResourceStateKeyValueForProfile(contracts.BuiltinResourceXML, id, flowcertificate.KernelProofProfile(state))
+	if !ok {
+		return false
+	}
+	present, found := state.LookupFact(flowstate.NewFactKey(key))
+	return found && present.IsConstant() && present.Min == 1 && c.FactLineage().VerifyResourceOrigin(at, key, present)
+}
+
+func (c abstractCheckContext) xmlReleaseKey(at int, node flowcfg.Node, arg flowir.OperandIR, state flowstate.Reader) (string, bool) {
+	call, ok := arg.Node()
+	if !ok || call.Kind != model.ExprCall || call.Count != 1 {
+		return "", false
+	}
+	name := flowir.FunctionReferenceName(arg.ArenaPolicy(), arg.Arena.SymbolValue(call.Symbol()))
+	if name != "XML_RELEASE" || !floweval.BuiltinAvailableInState(name, state) || flowcertificate.AbstractBuiltinShadowed(state, name) || flowcfg.CfgNodeIR(node).MetadataBuiltinShadowed(name) {
+		return "", false
+	}
+	id, known := c.verifiedRuntimeOperand(at, node.Plan().ID, arg.Subexpression(arg.Arena.ArgumentAt(int(call.Left))), state)
+	if !known {
+		return "", false
+	}
+	return xmlStorageKey(id)
+}
+
+func (c abstractCheckContext) xmlNumericOperand(at int, node flowcfg.Node, arg flowir.OperandIR, state *sequentialDiagnosticState) (flowvalue.Value, bool) {
+	if !c.FactLineage().VerifyExpression(at, flowir.ExprRef{Arena: arg.Arena, ID: arg.Expression}) {
+		return flowvalue.Unknown(), false
+	}
+	value, writes, ok, _ := pkexpr.ReplayOrderedNumericExpression(c.printOperandCertificate(node, arg, state), nil)
+	if !ok {
+		return flowvalue.Unknown(), false
+	}
+	for name, v := range writes {
+		state.SetFact(flowstate.NewFactKey(name), flowvalue.Constant(v.Min))
+	}
+	return flowvalue.Constant(value.Min), true
+}
+
+func (c abstractCheckContext) xmlDivisionOperands(at int, node flowcfg.Node, state flowstate.Reader, fallback []flowir.OperandIR) []flowir.OperandIR {
+	name := flowir.Key(node.Command())
+	var reached []flowir.OperandIR
+	if pkexpr.XMLAddOrRemove(name) {
+		outcome := c.walkXMLMutation(at, node, name, cfgNodeAllOperands(node), state, &reached)
+		if outcome.failure == domainXMLType {
+			return nil
+		}
+	} else {
+		ir := flowcfg.CfgNodeIR(node)
+		if assignment, ok := ir.CachedAssignment(); ok && !node.RawStringAssignment {
+			target, valid := assignment.Target.Node()
+			if valid && target.Kind == model.ExprName && assignment.Operator == "=" {
+				c.walkNestedXML(at, node, assignment.Value, state, &reached)
+			}
+		} else if flowir.PrintValueCommand(name) {
+			for _, arg := range ordinaryPrintedOperands(ir) {
+				if c.walkNestedXML(at, node, arg, state, &reached) || !c.ordinaryOperandCompletes(at, node, arg, state) {
+					break
+				}
+			}
+		}
+	}
+	if len(reached) == 0 {
+		return fallback
+	}
+	return reached
 }

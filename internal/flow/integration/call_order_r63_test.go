@@ -63,20 +63,20 @@ func TestCallRejectsArgumentsBeforeEvaluation(t *testing.T) {
 }
 
 func TestCallConstructionRejectsActualBeforeReduction(t *testing.T) {
-	for _, command := range []string{
-		`CALL USER_F[1](STRLENS(1))`,
-		`CALL USER_F[1/0](STRLENS(1))`,
-		`CALL USER_F [1/0] (STRLENS(1))`,
-		`CALL USER_F(1,STRLENS("a",2))`,
-	} {
-		t.Run(command, func(t *testing.T) {
-			source := "@MAIN\n#DIM USER_Z\nUSER_Z=0\nSKIPDISP 0\n" + command +
-				"\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F(ARG,ARG:1)\nRETURN\n"
-			result := analyzeSource(t, source, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
-			if !hasDiagnostic(result, "ERA178", 5) || hasDiagnostic(result, "ERA146", 5) || hasDiagnostic(result, "ERA146", 7) {
-				t.Fatalf("%+v", result.Diagnostics)
-			}
-		})
+	source := `@MAIN
+#DIM USER_Z
+USER_Z=0
+SKIPDISP 0
+CALL USER_F(1,STRLENS("a",2))
+USER_Z=0
+PRINTV 1/USER_Z
+RETURN
+@USER_F(ARG,ARG:1)
+RETURN
+`
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
+	if !hasDiagnostic(result, "ERA178", 5) || hasDiagnostic(result, "ERA146", 5) || hasDiagnostic(result, "ERA146", 7) {
+		t.Fatalf("%+v", result.Diagnostics)
 	}
 }
 

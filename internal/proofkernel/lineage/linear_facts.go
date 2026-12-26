@@ -120,7 +120,7 @@ func preservesOrdinaryStorage(cfg CFGCertificate, command, operands string) bool
 }
 
 func linearFactWrite(cfg CFGCertificate, owner string, shapes *proofsource.VariableShapeIndex, source string) (string, Value) {
-	left, right, op, ok := syntax.AssignmentParts(source, cfg.SyntaxPolicy)
+	left, right, op, ok := syntax.StatementAssignmentParts(source, cfg.SyntaxPolicy)
 	if !ok {
 		return "", Unknown()
 	}

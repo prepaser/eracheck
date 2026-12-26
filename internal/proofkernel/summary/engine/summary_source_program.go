@@ -346,7 +346,7 @@ func compileSummarySourceAssignment(
 }
 
 func summarySourceAssignmentParts(source string) (string, string, string, bool) {
-	return syntax.AssignmentParts(source, defaultSyntaxPolicy())
+	return syntax.StatementAssignmentParts(source, defaultSyntaxPolicy())
 }
 
 func compileSummarySourceOperands(source string, expressions *summaryExpressionCache) []summarySourceOperand {

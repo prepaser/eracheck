@@ -354,8 +354,12 @@ func zeroDivisionActualKindDepth(c ExprCertificate, id uint32, depth int) (kind 
 	case ExprArray:
 		return zeroDivisionArrayKind(c, node)
 	case ExprCall:
-		if key(node.Symbol) == "GETBIT" && node.Provenance == BuiltinProvenance && c.UseVerifierContracts {
+		name := key(node.Symbol)
+		if (name == "GETBIT" || name == "XML_RELEASE" || HasResourceArgumentGuards(name)) && node.Provenance == BuiltinProvenance && c.UseVerifierContracts {
 			if _, ok := contractsVerifierMethod(node.Symbol, c.Profile, int(node.Count)); ok {
+				if contracts.MethodReturnTypes[name] == contracts.StateResultString {
+					return StringValue, true
+				}
 				return IntegerValue, true
 			}
 		}
