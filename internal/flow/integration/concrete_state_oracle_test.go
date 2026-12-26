@@ -2,37 +2,18 @@ package integration
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestConcreteForArrayOracle(t *testing.T) {
-	dir := t.TempDir()
 	source, want, mixed := concreteForArrayCases()
 	if !mixed {
 		t.Fatal("oracle did not include a mixed in-bounds/out-of-bounds iteration")
 	}
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[int]bool{}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA164" {
-			got[diagnostic.Line] = true
-		}
-	}
-	for line, expected := range want {
-		if got[line] != expected {
-			t.Fatalf("line %d: ERA164=%t, want %t", line, got[line], expected)
-		}
-		delete(got, line)
-	}
-	if len(got) != 0 {
-		t.Fatalf("unexpected ERA164 lines: %v", got)
-	}
+	assertExecutedRangeOracle(t, source, want)
 }
 
 func concreteForArrayCases() (string, map[int]bool, bool) {
@@ -61,8 +42,13 @@ func appendForArrayCases(source *strings.Builder, want map[int]bool, line *int, 
 func appendForStepCases(source *strings.Builder, want map[int]bool, line *int, size, start, end int) bool {
 	mixed := false
 	for _, step := range []int{-3, -2, -1, 1, 2, 3} {
+		values := concreteForValues(start, end, step)
+		// Keep equal and reversed bounds for each step without enumerating every empty loop.
+		if len(values) == 0 && (start != 0 || end < -1 || end > 1) {
+			continue
+		}
 		for _, offset := range []int{-1, 0, 1} {
-			hasOOB, hasInBounds := concreteIndexBounds(concreteForValues(start, end, step), offset, size)
+			hasOOB, hasInBounds := concreteIndexBounds(values, offset, size)
 			mixed = mixed || hasOOB && hasInBounds
 			fmt.Fprintf(source, "FOR I, %d, %d, %d\n", start, end, step)
 			*line++
@@ -91,7 +77,8 @@ func concreteForValues(start, end, step int) []int {
 	values := []int{}
 	for value := start; ; {
 		values = append(values, value)
-		if step > 0 && value+step >= end || step < 0 && value+step <= end {
+		if step > 0 && (value > math.MaxInt-step || value+step >= end) ||
+			step < 0 && (value < math.MinInt-step || value+step <= end) {
 			return values
 		}
 		value += step

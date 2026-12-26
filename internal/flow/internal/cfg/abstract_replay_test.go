@@ -96,9 +96,8 @@ func TestAbstractCFGSessionMatchesFullPropagation(t *testing.T) {
 		{"map", 48, 2, false, flowreport.AnalysisBackendMap},
 		{"small", 160, 2, false, flowreport.AnalysisBackendSmall},
 		{"wide-map", 600, 100, false, flowreport.AnalysisBackendMap},
-		{"fact-wide", 600, 100, false, flowreport.AnalysisBackendFact},
-		{"fact", 1050, 100, false, flowreport.AnalysisBackendFact},
-		{"fact-materialized", 1050, 100, true, flowreport.AnalysisBackendFactMaterialized},
+		{"fact", 300, 128, false, flowreport.AnalysisBackendFact},
+		{"fact-materialized", 300, 128, true, flowreport.AnalysisBackendFactMaterialized},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

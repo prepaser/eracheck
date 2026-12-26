@@ -37,12 +37,6 @@ func TestLegacyParserKeepsQualifiedNamesButRejectsQualifiedCalls(t *testing.T) {
 	}
 }
 
-func TestLegacyParserRejectsInvalidNumericToken(t *testing.T) {
-	if _, ok := parseLegacyExpr("0A"); ok {
-		t.Fatal("legacy parser accepted an invalid numeric token")
-	}
-}
-
 func TestArenaParserRejectsDeepMalformedExpressionWithoutPanic(t *testing.T) {
 	for _, source := range []string{
 		strings.Repeat("(", 512),

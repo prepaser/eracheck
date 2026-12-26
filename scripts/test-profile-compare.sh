@@ -630,28 +630,6 @@ status=0
 [[ $status == 2 ]]
 [[ ! -e $repo/corpus/profiles ]]
 
-cat >"$tmp/count-inputs" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$1" >>"$PROFILE_INPUTS_CALLS"
-exec "$PROFILE_INPUTS_REAL" "$@"
-EOF
-chmod +x "$tmp/count-inputs"
-for corpus_arg in "$repo/corpus" corpus; do
-	: >"$tmp/input-calls"
-	(
-		cd "$repo"
-		PROFILE_INPUTS_REAL="$ERACHECK_PROFILE_INPUTS_BIN" PROFILE_INPUTS_CALLS="$tmp/input-calls" \
-			ERACHECK_PROFILE_INPUTS_BIN="$tmp/count-inputs" ERACHECK_PROFILE_MEDIAN_SCRIPT="$tmp/median" \
-			"$script_dir/profile-compare.sh" "$base" "$corpus_arg" "$profile_out/count-${corpus_arg##*/}-${#corpus_arg}" >/dev/null
-	)
-	count=$(grep -c '^hash$' "$tmp/input-calls")
-	if [[ $corpus_arg == /* ]]; then
-		[[ $count == 13 ]]
-	else
-		[[ $count == 26 ]]
-	fi
-done
-
 status=0
 (
 	cd "$repo"

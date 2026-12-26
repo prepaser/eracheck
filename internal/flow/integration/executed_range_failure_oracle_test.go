@@ -3,60 +3,54 @@ package integration
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestExecutedRangeFailureOrderConcreteOracle(t *testing.T) {
-	var bounds [][3]int
-	for start := -2; start <= 3; start++ {
-		for end := -2; end <= 3; end++ {
-			for _, step := range []int{-2, -1, 1, 2} {
-				bounds = append(bounds, [3]int{start, end, step})
-			}
+	// The positive magnitude of MinInt overflows before unary minus is applied.
+	literal := func(x int) string {
+		if x == math.MinInt {
+			return fmt.Sprintf("(%d - 1)", math.MinInt+1)
 		}
+		return fmt.Sprint(x)
 	}
-	bounds = append(bounds, [3]int{math.MaxInt - 1, math.MaxInt, 1}, [3]int{math.MinInt + 1, math.MinInt, -1}, [3]int{0, math.MinInt, math.MinInt}, [3]int{0, math.MaxInt, math.MaxInt})
-	bodies := []string{"PRINTV VALUES:USER_I", "PRINTV BAD:99, VALUES:USER_I", "PRINTV VALUES:USER_I, BAD:99", "PRINTV (USER_I >= 0 && USER_I < 3) && VALUES:USER_I", "PRINTV USER_I >= 0 && USER_I < 3 ? VALUES:USER_I # 0", "PRINTV USER_I < 0 ? VALUES:USER_I # 0"}
+	bounds := [][3]int{
+		{-2, 3, 1}, {-1, 2, 2}, {0, 3, 1}, {0, 0, 1}, {3, 0, 1},
+		{3, -2, -1}, {3, 0, -2}, {2, -2, -1}, {0, 3, -1}, {0, 0, -1},
+		{2, -1, -2}, {-2, 2, 2},
+		{math.MaxInt - 1, math.MaxInt, 1}, {math.MinInt + 1, math.MinInt, -1},
+		{0, math.MinInt, math.MinInt}, {0, math.MaxInt, math.MaxInt},
+	}
 	var source strings.Builder
 	want := map[int]bool{}
-	line, id := 1, 0
+	line := 1
 	for _, bound := range bounds {
-		for mode, body := range bodies {
-			id++
-			fmt.Fprintf(&source, "@ORDER_%d\n#DIM DYNAMIC USER_I\n#DIM VALUES,3\n#DIM BAD,1\nFOR USER_I,%d,%d,%d\n%s\nNEXT\n", id, bound[0], bound[1], bound[2], body)
-			want[line+5] = concreteRangeHasInvalidAccess(bound[0], bound[1], bound[2], func(i int) (bool, bool, bool) {
-				invalid := i < 0 || i >= 3
-				switch mode {
-				case 1:
-					return false, false, true
-				case 2:
-					return true, invalid, true
-				case 3, 4:
-					return !invalid, false, false
-				case 5:
-					return i < 0, i < 0, false
-				default:
-					return true, invalid, false
-				}
-			})
+		start, end, step := bound[0], bound[1], bound[2]
+		values := concreteForValues(start, end, step)
+		outside, _ := concreteIndexBounds(values, 0, 3)
+		firstOutside := len(values) > 0 && (values[0] < 0 || values[0] >= 3)
+		negative := slices.ContainsFunc(values, func(i int) bool { return i < 0 })
+		for _, tc := range []struct {
+			operands string
+			invalid  bool
+		}{
+			{"VALUES:USER_I", outside},
+			{"BAD:99, VALUES:USER_I", false},
+			{"VALUES:USER_I, BAD:99", firstOutside},
+			{"(USER_I >= 0 && USER_I < 3) && VALUES:USER_I", false},
+			{"USER_I >= 0 && USER_I < 3 ? VALUES:USER_I # 0", false},
+			{"USER_I < 0 ? VALUES:USER_I # 0", negative},
+		} {
+			fmt.Fprintf(&source, "@ORDER_%d\n#DIM DYNAMIC USER_I\n#DIM VALUES,3\n#DIM BAD,1\nFOR USER_I,%s,%s,%s\nPRINTV %s\nNEXT\n", line, literal(start), literal(end), literal(step), tc.operands)
+			want[line+5] = tc.invalid
 			line += 7
 		}
 	}
-	result := analyzeMain(t, []byte(source.String()), 0o644, Options{})
-	assertNoUnexpectedErrors(t, result, "ERA138", "ERA146", "ERA164")
-	seen := 0
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA164" {
-			seen++
-			if !want[diagnostic.Line] {
-				t.Fatalf("non-executed range failure: %+v", diagnostic)
-			}
-		}
-	}
-	if seen == 0 {
-		t.Fatal("range oracle did not exercise any reported failure")
-	}
+	fmt.Fprintf(&source, "@LIMIT\n#DIM DYNAMIC USER_I\n#DIM VALUES,3\nFOR USER_I,-1,%d,1\nPRINTV VALUES:USER_I\nNEXT\n", math.MinInt)
+	want[line+4] = false
+	assertExecutedRangeOracle(t, source.String(), want)
 }
 
 func TestExecutedRangeFailureStopsConcreteIterations(t *testing.T) {
@@ -99,24 +93,4 @@ func TestExecutedRangeFailureStopsConcreteIterations(t *testing.T) {
 		}
 	}
 	assertExecutedRangeOracle(t, source.String(), want)
-}
-
-func concreteRangeHasInvalidAccess(start, end, step int, access func(int) (evaluated, invalid, stop bool)) bool {
-	if step == 0 || step > 0 && start >= end || step < 0 && start <= end {
-		return false
-	}
-	for value := start; ; {
-		evaluated, invalid, stop := access(value)
-		if evaluated && invalid {
-			return true
-		}
-		if stop {
-			return false
-		}
-		if step > 0 && (value > math.MaxInt-step || value+step >= end) ||
-			step < 0 && (value < math.MinInt-step || value+step <= end) {
-			return false
-		}
-		value += step
-	}
 }

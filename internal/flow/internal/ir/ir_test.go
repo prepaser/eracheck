@@ -216,7 +216,7 @@ func TestModelBackedExpressionArenaIsReadOnly(t *testing.T) {
 	}
 }
 
-func TestModelFlowFileMatchesLegacyLineAndFunctionProjection(t *testing.T) {
+func TestModelFlowFileLineAndFunctionProjection(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "main.erb")
 	contents := "@FIRST\nPRINT 1\n@SECOND\nPRINT 2\n"
@@ -236,8 +236,10 @@ func TestModelFlowFileMatchesLegacyLineAndFunctionProjection(t *testing.T) {
 	}
 	flowFile := model.NewFlowFile(source, flowLines)
 	assertFlowLines(t, flowFile, flowLines)
-	legacy := legacyFlowFunctions(source, flowFile)
-	assertFlowFunctions(t, flowFile, legacy)
+	assertFlowFunctions(t, flowFile, []model.FlowFunctionRange{
+		{Name: source.Functions[0].Name, Header: source.Functions[0].Header, Declaration: 0, End: 2},
+		{Name: source.Functions[1].Name, Header: source.Functions[1].Header, Declaration: 2, End: 4},
+	})
 	masked := append([]model.FlowLine(nil), flowLines...)
 	masked[0] = masked[0].WithEmpty()
 	if got := model.NewFlowFile(source, masked).FunctionCount(); got != 1 {
@@ -269,28 +271,6 @@ func assertFlowFunctions(t *testing.T, flow model.FlowFile, want []model.FlowFun
 			t.Fatalf("function %d = %#v, %v; want %#v", index, got, ok, expected)
 		}
 	}
-}
-
-func legacyFlowFunctions(source model.SourceFile, lines model.FlowFile) []model.FlowFunctionRange {
-	var functions []model.FlowFunctionRange
-	for index := 0; index < lines.LineCount(); index++ {
-		line, _ := lines.Line(index)
-		if line.Empty() {
-			continue
-		}
-		record, ok := source.IR.Statement(line.Statement())
-		if !ok || record.Kind != model.StatementFunction {
-			continue
-		}
-		if len(functions) > 0 {
-			functions[len(functions)-1].End = uint32(index)
-		}
-		functions = append(functions, model.FlowFunctionRange{
-			Name: record.Name, Header: line.Statement(),
-			Declaration: uint32(index), End: uint32(lines.LineCount()),
-		})
-	}
-	return functions
 }
 
 func TestArenaParserRollsBackFailedExpression(t *testing.T) {

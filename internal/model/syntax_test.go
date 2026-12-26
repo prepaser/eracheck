@@ -83,6 +83,9 @@ func TestParseStatement(t *testing.T) {
 			t.Errorf("ParseStatement(%q) = %#v", test.source, got)
 		}
 	}
+	if got := ParseStatement("PRINTV " + strings.Repeat("0,", 32767) + "1").TokenCount; got != 65535 {
+		t.Errorf("token count at 65536 tokens = %d, want 65535", got)
+	}
 }
 
 func TestNativeBracketDirectivePreservesCase(t *testing.T) {

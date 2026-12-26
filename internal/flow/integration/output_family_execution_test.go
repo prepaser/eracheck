@@ -3,6 +3,7 @@ package integration
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/contracts"
@@ -10,66 +11,60 @@ import (
 )
 
 func TestOutputFamilyCallEvaluation(t *testing.T) {
-	var commands []string
-	for _, spec := range contracts.BuiltinSpecs() {
-		execution := contracts.ExecutionFor(spec.Name)
-		if execution.DebugOnly || execution.Operation != contracts.OpPrintValue && execution.Operation != contracts.OpPrintForm {
-			continue
-		}
-		commands = append(commands, spec.Name)
-	}
-	if len(commands) == 0 {
-		t.Fatal("no registered output commands")
-	}
-	for _, command := range commands {
-		spec, ok := contracts.BuiltinView(command)
-		if !ok {
-			t.Fatalf("missing builtin %s", command)
-		}
-		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
-			if !contracts.BuiltinSemanticsAvailableForCommand(spec, engine) {
-				continue
+	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
+		t.Run(engine, func(t *testing.T) {
+			var source strings.Builder
+			want := map[int]string{}
+			line := 1
+			for spec := range contracts.BuiltinViews {
+				execution := contracts.ExecutionFor(spec.Name)
+				if execution.DebugOnly || execution.Operation != contracts.OpPrintValue && execution.Operation != contracts.OpPrintForm {
+					continue
+				}
+				if !contracts.BuiltinSemanticsAvailableForCommand(spec, engine) {
+					continue
+				}
+				for _, tc := range []struct {
+					name        string
+					value, skip int
+					expr        string
+					wantLine    int
+				}{
+					{"failure", 0, 0, "USER_F()", 5},
+					{"safe", 1, 0, "USER_F()", 8},
+					{"skip", 0, 1, "USER_F()", 8},
+					{"lazy", 0, 0, "0?USER_F()#1", 8},
+				} {
+					expr := tc.expr
+					if execution.Operation == contracts.OpPrintForm {
+						expr = "{" + expr + "}"
+					}
+					fmt.Fprintf(&source, "@CASE_%d\n#DIM USER_Z\nSKIPDISP %d\nUSER_G=%d\n%s %s\nSKIPDISP 0\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n", line, tc.skip, tc.value, spec.Name, expr)
+					want[line+tc.wantLine-1] = spec.Name + "/" + tc.name
+					line += 9
+				}
 			}
-			for _, tc := range []struct {
-				name             string
-				zero, skip, lazy bool
-			}{
-				{"failure", true, false, false},
-				{"safe", false, false, false},
-				{"skip", true, true, false},
-				{"lazy", true, false, true},
-			} {
-				t.Run(command+"/"+engine+"/"+tc.name, func(t *testing.T) {
-					root := t.TempDir()
-					mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
-					expression := "USER_F()"
-					if tc.lazy {
-						expression = "0?USER_F()#1"
-					}
-					if contracts.ExecutionFor(command).Operation == contracts.OpPrintForm {
-						expression = "{" + expression + "}"
-					}
-					value := 1
-					if tc.zero {
-						value = 0
-					}
-					source := fmt.Sprintf("@MAIN\n#DIM USER_Z\nSKIPDISP %d\nUSER_G=%d\n%s %s\nSKIPDISP 0\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F\n#FUNCTION\nRETURNF 1/USER_G\n", boolInt(tc.skip), value, command, expression)
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-					if err != nil {
-						t.Fatal(err)
-					}
-					want := 8
-					if tc.zero && !tc.skip && !tc.lazy {
-						want = 5
-					}
-					lines := diagnosticLines(result.Diagnostics, "ERA146")
-					if len(lines) != 1 || lines[0] != want {
-						t.Fatalf("ERA146 lines %v, want [%d]: %+v", lines, want, result.Diagnostics)
-					}
-				})
+			if len(want) == 0 {
+				t.Fatal("no registered output commands")
 			}
-		}
+			source.WriteString("@USER_F\n#FUNCTION\nRETURNF 1/USER_G\n")
+			root := t.TempDir()
+			mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
+			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source.String()), 0o600)
+			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range diagnosticLines(result.Diagnostics, "ERA146") {
+				if _, ok := want[line]; !ok {
+					t.Errorf("unexpected ERA146 on line %d", line)
+				}
+				delete(want, line)
+			}
+			for line, name := range want {
+				t.Errorf("%s: missing ERA146 on line %d", name, line)
+			}
+		})
 	}
 }
 
