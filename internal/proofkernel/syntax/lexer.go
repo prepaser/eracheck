@@ -149,7 +149,7 @@ func tokenEnd(source string, start int, syntax policy.SyntaxPolicy) int {
 		if r == '\x00' {
 			break
 		}
-		if (r == '+' || r == '-') && exponentPrefix(source[start:at]) {
+		if (r == '+' || r == '-') && numericSignPrefix(source[start:at]) {
 			at += size
 			continue
 		}

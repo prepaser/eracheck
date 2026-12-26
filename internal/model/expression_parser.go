@@ -572,7 +572,7 @@ func nativeNumericWordEnd(source string, start int) int {
 	for at < len(source) {
 		r, size := utf8.DecodeRuneInString(source[at:])
 		prefix := source[start:at]
-		if (r == '+' || r == '-') && rawExponentSignPrefix(prefix) {
+		if (r == '+' || r == '-') && numericSignPrefix(prefix, true) {
 			at += size
 			continue
 		}
@@ -582,21 +582,6 @@ func nativeNumericWordEnd(source string, start int) int {
 		at += size
 	}
 	return at
-}
-
-func rawExponentSignPrefix(prefix string) bool {
-	if len(prefix) < 2 {
-		return false
-	}
-	lower := strings.ToLower(prefix)
-	marker := lower[len(lower)-1]
-	if strings.HasPrefix(lower, "0x") {
-		return marker == 'p'
-	}
-	if strings.HasPrefix(lower, "0b") {
-		return marker == 'e' || marker == 'p'
-	}
-	return marker == 'e' || marker == 'p'
 }
 
 func formattedExpressionContainsNativeInvalidNumericLiteral(source string) bool {

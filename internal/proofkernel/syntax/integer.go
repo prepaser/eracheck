@@ -21,26 +21,19 @@ func ParseInteger(token string) (int, bool) {
 	return int(value), true
 }
 
-func exponentPrefix(prefix string) bool {
+func numericSignPrefix(prefix string) bool {
 	if len(prefix) < 2 {
 		return false
 	}
-	lower := strings.ToLower(prefix)
-	marker, significand, base := lower[len(lower)-1], prefix[:len(prefix)-1], 10
-	if strings.HasPrefix(lower, "0x") {
-		if marker != 'p' {
-			return false
-		}
-		base, significand = 16, significand[2:]
-	} else if strings.HasPrefix(lower, "0b") {
-		if marker != 'e' && marker != 'p' {
-			return false
-		}
-		base, significand = 2, significand[2:]
-	} else if marker != 'e' && marker != 'p' {
+	base, start := exponentBase(prefix)
+	if start == len(prefix) {
+		return true
+	}
+	marker := exponentMarker(prefix, start, base)
+	if marker != len(prefix)-1 {
 		return false
 	}
-	_, ok := parseNativeInteger(significand, base)
+	_, ok := parseNativeInteger(prefix[start:marker], base)
 	return ok
 }
 

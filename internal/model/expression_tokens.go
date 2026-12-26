@@ -136,7 +136,7 @@ func expressionWordEnd(source string, start int, policy SyntaxPolicy) int {
 			break
 		}
 		prefix := source[start:at]
-		if (r == '+' || r == '-') && (exponentSignPrefix(prefix) || radixSignPrefix(prefix)) {
+		if (r == '+' || r == '-') && numericSignPrefix(prefix, false) {
 			at += size
 			continue
 		}
@@ -251,31 +251,22 @@ func (c *ExpressionTokenCursor) Done() bool {
 	return !ok
 }
 
-func exponentSignPrefix(prefix string) bool {
+func numericSignPrefix(prefix string, raw bool) bool {
 	if len(prefix) < 2 {
 		return false
 	}
-	lower := strings.ToLower(prefix)
-	marker := lower[len(lower)-1]
-	significand := prefix[:len(prefix)-1]
-	base := 10
-	if strings.HasPrefix(lower, "0x") {
-		if marker != 'p' {
-			return false
-		}
-		base, significand = 16, significand[2:]
-	} else if strings.HasPrefix(lower, "0b") {
-		if marker != 'e' && marker != 'p' {
-			return false
-		}
-		base, significand = 2, significand[2:]
-	} else if marker != 'e' && marker != 'p' {
+	base, start := exponentLiteralBase(prefix)
+	if start == len(prefix) {
+		return true
+	}
+	last := len(prefix) - 1
+	if exponentMarker(prefix, last, base) < 0 {
 		return false
 	}
-	_, ok := parseNativeInteger(significand, base)
+	// The raw scan must retain invalid exponents for diagnostics.
+	if raw {
+		return true
+	}
+	_, ok := parseNativeInteger(prefix[start:last], base)
 	return ok
-}
-
-func radixSignPrefix(prefix string) bool {
-	return len(prefix) == 2 && prefix[0] == '0' && (prefix[1] == 'b' || prefix[1] == 'B' || prefix[1] == 'x' || prefix[1] == 'X')
 }

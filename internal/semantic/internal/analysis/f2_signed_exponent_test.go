@@ -60,6 +60,7 @@ func TestSignedNondecimalExponentMetadataIsRejected(t *testing.T) {
 		name, source, code, message string
 	}{
 		{"dimension", "@MAIN\n#DIM USER_BAD, 0b1p-1\nRETURN\n", "ERA151", "dimension has an invalid numeric expression"},
+		{"signed significand", "@MAIN\n#DIM USER_BAD, 0x+1p-1\nRETURN\n", "ERA151", "dimension has an invalid numeric expression"},
 		{"dimension negative exponent digit", "@MAIN\n#DIM USER_BAD, 0b1p-2\nRETURN\n", "ERA151", "dimension has an invalid numeric expression"},
 		{"dimension trailing exponent sign", "@MAIN\n#DIM USER_BAD, 0b1p-\nRETURN\n", "ERA151", "dimension has an invalid numeric expression"},
 		{"ref dimension", "@MAIN\n#DIM REF USER_BAD, 0b1p-1\nRETURN\n", "ERA170", "REF dimension has an invalid numeric expression"},

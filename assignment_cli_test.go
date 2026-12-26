@@ -45,6 +45,8 @@ RETURN
 @BAD_RHS
 #DIM USER_N
 #DIMS USER_S
+USER_N = 0x-1 ; light ERA159
+USER_N = 0b+ ; light ERA159
 USER_N = 0 <> 0 ; light ERA159
 USER_N <<= 1..2 ; light ERA159
 USER_S *= 1 $ 2 ; light ERA159
@@ -112,6 +114,11 @@ USER_N = 1 ? 2 # 3 ? 4 # 5
 USER_N = 1 ? USER_F(1,2) # 3
 USER_N = USER_F(1 ? 2 # 3, 4)
 USER_S '= TOSTR(USER_F(1,2))
+RETURN
+@SIGNED_RADIX
+#DIM USER_N
+USER_N = 0x+1 - 0b+1
+PRINTV 1 / USER_N ; medium ERA146
 RETURN
 `)
 	for i, tc := range []struct {
