@@ -18,6 +18,8 @@ func TestPrintVFormattedConstruction(t *testing.T) {
 		{"apostrophe then quoted form", `PRINTV 'literal @"{1/1}",STRLENS(@"{1/0}")`, true},
 		{"apostrophe unclosed quote then form", `PRINTV 'literal "x,STRLENS(@"{1/0}")`, true},
 		{"apostrophe escaped comma", `PRINTV 'literal\,STRLENS(@"{1/0}")`, false},
+		{"apostrophe escaped comma followed by division text", `PRINTV 'literal\,1/0`, false},
+		{"apostrophe escaped slash followed by division", `PRINTV 'literal\\,1/0`, true},
 		{"apostrophe escaped slash then form", `PRINTV 'literal\\,STRLENS(@"{1/0}")`, true},
 		{"quoted form", `PRINTV STRLENS(@"{1/0}")`, true},
 		{"safe quoted form", `PRINTV STRLENS(@"{1/1}")`, false},

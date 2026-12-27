@@ -58,7 +58,7 @@ func evaluatedOperandSpansWithAssignment(statement model.Statement, policy model
 		}
 		return topLevelOperandSpans(statement.Operands, base, -1)
 	case model.ExpressionEvaluationTopLevel:
-		if printValueExpressionCommand(statement.Command) {
+		if printValueLexingCommand(statement.Command) {
 			return printValueOperandSpans(statement, syntaxPolicy)
 		}
 		return topLevelOperandSpans(statement.Operands, base, -1)
@@ -96,36 +96,16 @@ func stringAssignmentEvaluatedSpans(statement model.Statement, policy model.Synt
 	return appendUniqueExpressionSpans(spans, fields.spans(false))
 }
 
-func printValueRawEnd(source string, start int) int {
-	end := start + 1
-	for end < len(source) && source[end] != ',' {
-		if source[end] == '\\' && end+1 < len(source) {
-			end++
-		}
-		end++
-	}
-	return end
-}
-
 func printValueOperandSpans(statement model.Statement, policy model.SyntaxPolicy) []callArgumentSpan {
 	source, base := statement.Operands, int(operandStart(statement))
 	var spans []callArgumentSpan
-	for offset := 0; offset < len(source); {
-		start, _ := syntaxTrimBounds(source, offset, len(source), policy)
-		if start == len(source) {
-			break
+	offset := 0
+	for _, part := range model.PrintValueOperands(source, policy) {
+		start, end := syntaxTrimBounds(part, 0, len(part), policy)
+		if start < end && part[start] != '\'' {
+			spans = append(spans, callArgumentSpan{base + offset + start, base + offset + end})
 		}
-		if source[start] == '\'' {
-			offset = printValueRawEnd(source, start) + 1
-			continue
-		}
-		cursor := model.NewTopLevelCursor(source[offset:])
-		_, begin, end, ok := cursor.Next()
-		if !ok {
-			break
-		}
-		spans = append(spans, callArgumentSpan{base + offset + begin, base + offset + end})
-		offset += end + 1
+		offset += len(part) + 1
 	}
 	return spans
 }
@@ -264,6 +244,14 @@ func statementCallsWithAssignment(statement model.Statement, policy model.Expres
 	}
 	if policyKnown && policy.Mode == model.ExpressionEvaluationNone {
 		return nil
+	}
+	if printValueLexingCommand(statement.Command) {
+		spans := printValueOperandSpans(statement, syntaxPolicy)
+		var calls []expressionCallSyntax
+		for _, span := range spans {
+			calls = append(calls, expressionCallsWithPolicy(statement.Text[span.start:span.end], span.start, "", false, syntaxPolicy)...)
+		}
+		return appendUniqueExpressionCalls(calls, printValueFields(statement.Text, spans, syntaxPolicy).calls(statement.Text, syntaxPolicy))
 	}
 	changed := false
 	if !rawFormStringCommand(statement.Command) {

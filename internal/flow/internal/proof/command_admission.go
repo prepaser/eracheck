@@ -2,6 +2,7 @@ package proof
 
 import (
 	"slices"
+	"strings"
 
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
 
@@ -44,6 +45,36 @@ func (c abstractCheckContext) operandStringType(operand flowir.OperandIR, state 
 func (c abstractCheckContext) commandTypeAdmission(node flowcfg.Node, state flowstate.Reader) bool {
 	plan := node.Plan()
 	operands := flowcfg.CfgNodeIR(node).CachedOperands().Slice()
+	if plan.Operation == contracts.OpPrintString || plan.Operation == contracts.OpPrintForms {
+		printed := ordinaryPrintedOperands(flowcfg.CfgNodeIR(node))
+		if len(printed) > 0 {
+			if isString, known := c.operandStringType(printed[0], state); known && !isString {
+				return false
+			}
+		}
+	}
+	if node.Command() == "BAR" || node.Command() == "BARL" {
+		args := ordinaryPrintedOperands(flowcfg.CfgNodeIR(node))
+		if len(args) < 3 {
+			return false
+		}
+		for _, arg := range args[:3] {
+			if strings.TrimSpace(arg.Source()) == "" {
+				return false
+			}
+			if isString, known := c.operandStringType(arg, state); known && isString {
+				return false
+			}
+		}
+	}
+	if args, ok, _ := c.htmlConstructionOperands(node, state); ok {
+		if len(args) < 1 || len(args) > 2 {
+			return false
+		}
+		if isString, known := c.operandStringType(args[0], state); known && !isString {
+			return false
+		}
+	}
 	if plan.Operation == contracts.OpPower && len(operands) < 3 {
 		return false
 	}
@@ -64,8 +95,29 @@ func (c abstractCheckContext) commandTypeAdmission(node flowcfg.Node, state flow
 	return true
 }
 
+func (c abstractCheckContext) htmlConstructionOperands(node flowcfg.Node, state flowstate.Reader) ([]flowir.OperandIR, bool, bool) {
+	if c.runtimeProof == nil || c.runtimeProof.Runtime.Engine != "emuera-em" || (node.Command() != "HTML_PRINT" && node.Command() != "HTML_PRINT_ISLAND" && node.Command() != "PLAYSOUND") {
+		return nil, false, false
+	}
+	ir := flowcfg.CfgNodeIR(node)
+	parts := model.PrintValueOperands(ir.Statement().Operands, model.DefaultSyntaxPolicy())
+	args := make([]flowir.OperandIR, len(parts))
+	for i, part := range parts {
+		args[i] = flowir.NewOperandIRIn(nil, part)
+	}
+	if len(args) == 2 {
+		if isString, known := c.operandStringType(args[1], state); known && isString {
+			return args[:1], true, false
+		}
+	}
+	return args, true, true
+}
+
 func (c abstractCheckContext) commandConstructionOperands(node flowcfg.Node, state flowstate.Reader) ([]flowir.OperandIR, bool) {
 	command := node.Command()
+	if args, ok, _ := c.htmlConstructionOperands(node, state); ok {
+		return args, true
+	}
 	all := cfgNodeAllOperands(node)
 	if floweval.MethodCommandIdentifierOnlyArgument(command, len(all), state) >= 0 {
 		return all, true
@@ -121,6 +173,9 @@ func (c abstractCheckContext) commandConstructionOperands(node flowcfg.Node, sta
 
 func (c abstractCheckContext) commandRuntimeAdmission(node flowcfg.Node, state flowstate.Reader) bool {
 	operation := node.Plan().Operation
+	if _, ok, admitted := c.htmlConstructionOperands(node, state); ok && !admitted {
+		return false
+	}
 	if !c.dataTableOptionsRuntimeAdmitted(node, state) {
 		return false
 	}

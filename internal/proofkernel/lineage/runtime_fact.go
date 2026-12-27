@@ -384,14 +384,12 @@ func verifyDirectAssignmentFact(w RuntimeFactWitness) bool {
 			return withSourceExpressionNamePolicy(right, w.NamePolicy, w.SyntaxPolicy, func(expression summaryExprRef) bool {
 				result := syntax.EvaluateResolved(expression.ref, func(read syntax.Ref) (Value, bool) {
 					node := read.Node()
-					if node.Kind == syntax.Identifier && w.NamePolicy.Equal(NameVariables, read.Symbol(), w.copyInput.fact) {
-						return w.copyInput.value, true
-					}
-					if node.Kind == syntax.Array && node.Count == 1 &&
-						w.NamePolicy.Equal(NameVariables, read.Symbol(), "RESULT") &&
-						w.NamePolicy.Equal(NameVariables, w.copyInput.fact, "RESULT") {
-						index := read.Arg(0)
-						if index.Valid() && index.Node().Kind == syntax.Integer && index.Node().Value == 0 {
+					if node.Kind == syntax.Identifier || node.Kind == syntax.Array && node.Count == 1 && read.Arg(0).Valid() && read.Arg(0).Node().Kind == syntax.Integer && read.Arg(0).Node().Value == 0 {
+						target := read.Symbol()
+						if node.Kind == syntax.Array {
+							target = runtimeFactArrayPrefix + target + ":0"
+						}
+						if w.NamePolicy.Equal(NameVariables, target, w.copyInput.fact) || w.copyInput.cfg.Authority != nil && w.copyInput.cfg.Authority.OrdinaryZeroAlias(w.copyInput.cfg.FunctionIdentity, w.copyInput.fact, target) {
 							return w.copyInput.value, true
 						}
 					}
@@ -413,13 +411,18 @@ func verifyDirectAssignmentFact(w RuntimeFactWitness) bool {
 		if operator == "--" {
 			delta = Constant(-1)
 		}
-		return binary("+", w.Previous, delta) == w.Value
+		return runtimeAssignmentMatches("+", w.Previous, delta, w.Value)
 	}
 	rightValue, exact := runtimeFactLiteral(right)
 	if !exact || len(operator) < 2 || operator[len(operator)-1] != '=' {
 		return false
 	}
-	return binary(operator[:len(operator)-1], w.Previous, rightValue) == w.Value
+	return runtimeAssignmentMatches(operator[:len(operator)-1], w.Previous, rightValue, w.Value)
+}
+
+func runtimeAssignmentMatches(operator string, left, right, want Value) bool {
+	result := syntax.BinaryResult(operator, syntax.KnownConstant(left), syntax.KnownConstant(right))
+	return result.State == syntax.ConstantKnown && result.Value == want
 }
 
 func verifyRemoteLocalDirectAssignment(w RuntimeFactWitness) bool {

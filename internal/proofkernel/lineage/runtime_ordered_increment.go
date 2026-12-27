@@ -68,6 +68,8 @@ func verifyRuntimeOrderedIncrement(w RuntimeFactWitness, statement RuntimeStatem
 			operands = append(operands, args[i+1])
 		}
 		dataTable = true
+	} else if command == "IF" || command == "ELSEIF" || command == "SIF" {
+		operands = []string{raw}
 	} else if command == "POWER" || valueOutput(command) {
 		var ok bool
 		operands, ok = syntax.SplitTopLevel(raw)
@@ -168,7 +170,7 @@ func runtimeOrderedIncrementExpression(expr summaryExprRef, w RuntimeFactWitness
 		switch expr.symbol() {
 		case "++", "++post", "--", "--post":
 			target := expr.child(node.left)
-			if !target.valid() || target.node().kind != sourceIdentifier || !w.NamePolicy.Equal(NameVariables, target.symbol(), w.Target) {
+			if !runtimeOrderedIncrementTarget(target, w) {
 				return false
 			}
 			step := 1
@@ -188,9 +190,17 @@ func runtimeOrderedIncrementExpression(expr summaryExprRef, w RuntimeFactWitness
 		switch expr.symbol() {
 		case "&&", "||", "!&", "!|":
 			left := expr.child(node.left)
-			value, ok := evalCompactSourceConstant(left)
-			if !ok || !value.Constant() || value.Kind != IntegerValue {
+			value, ok := runtimeOrderedIncrementSelector(left, w, statement, delta, mutations)
+			if !ok {
 				return false
+			}
+			if !value.Constant() {
+				rightDelta, rightMutations := *delta, *mutations
+				if !runtimeOrderedIncrementExpression(expr.child(node.right), w, statement, &rightDelta, &rightMutations) || rightDelta != *delta {
+					return false
+				}
+				*mutations = min(*mutations, rightMutations)
+				return true
 			}
 			if _, skipped := syntax.ShortCircuit(expr.symbol(), value); skipped {
 				return true
@@ -203,9 +213,19 @@ func runtimeOrderedIncrementExpression(expr summaryExprRef, w RuntimeFactWitness
 		return runtimeOrderedIncrementExpression(expr.child(node.left), w, statement, delta, mutations) &&
 			runtimeOrderedIncrementExpression(expr.child(node.right), w, statement, delta, mutations)
 	case sourceConditional:
-		condition, ok := evalCompactSourceConstant(expr.child(node.left))
-		if !ok || !condition.Constant() || condition.Kind != IntegerValue {
+		condition, ok := runtimeOrderedIncrementSelector(expr.child(node.left), w, statement, delta, mutations)
+		if !ok {
 			return false
+		}
+		if !condition.Constant() {
+			yesDelta, yesMutations := *delta, *mutations
+			noDelta, noMutations := *delta, *mutations
+			if !runtimeOrderedIncrementExpression(expr.child(node.right), w, statement, &yesDelta, &yesMutations) ||
+				!runtimeOrderedIncrementExpression(expr.child(node.third), w, statement, &noDelta, &noMutations) || yesDelta != noDelta {
+				return false
+			}
+			*delta, *mutations = yesDelta, min(yesMutations, noMutations)
+			return true
 		}
 		if condition.Min != 0 {
 			return runtimeOrderedIncrementExpression(expr.child(node.right), w, statement, delta, mutations)
@@ -238,6 +258,135 @@ func runtimeOrderedIncrementExpression(expr summaryExprRef, w RuntimeFactWitness
 			}
 		}
 		return true
+	}
+	return false
+}
+
+func runtimeOrderedIncrementSelector(expr summaryExprRef, w RuntimeFactWitness, statement RuntimeStatementPreservationWitness, delta, mutations *int) (Value, bool) {
+	if !expr.valid() {
+		return Unknown(), false
+	}
+	node := expr.node()
+	switch node.kind {
+	case sourceInteger:
+		return Constant(node.value), true
+	case sourceIdentifier:
+		if w.NamePolicy.Equal(NameVariables, expr.symbol(), w.Target) {
+			value := binary("+", w.Previous, Constant(*delta))
+			return value, value.Constant()
+		}
+		return Unknown(), true
+	case sourceArray:
+		if !runtimeOrderedIncrementTarget(expr, w) {
+			return Unknown(), false
+		}
+		value := binary("+", w.Previous, Constant(*delta))
+		return value, value.Constant()
+	case sourceUnary:
+		if op := expr.symbol(); op == "++" || op == "--" || op == "++post" || op == "--post" {
+			before := binary("+", w.Previous, Constant(*delta))
+			if !before.Constant() || !runtimeOrderedIncrementExpression(expr, w, statement, delta, mutations) {
+				return Unknown(), false
+			}
+			if strings.HasSuffix(op, "post") {
+				return before, true
+			}
+			return binary("+", w.Previous, Constant(*delta)), true
+		}
+		value, ok := runtimeOrderedIncrementSelector(expr.child(node.left), w, statement, delta, mutations)
+		if !ok {
+			return Unknown(), false
+		}
+		switch expr.symbol() {
+		case "+", "-", "!", "~":
+			if !value.Known() {
+				return Unknown(), true
+			}
+			result := syntax.UnaryResult(expr.symbol(), syntax.KnownConstant(value))
+			return result.Value, result.State == syntax.ConstantKnown
+		}
+	case sourceBinary:
+		left, right := expr.child(node.left), expr.child(node.right)
+		op := expr.symbol()
+		if op == "/" || op == "%" {
+			value, ok := runtimeOrderedIncrementSelector(right, w, statement, delta, mutations)
+			if !ok || !value.Constant() || value.Min == 0 || value.Min == -1 {
+				return Unknown(), false
+			}
+			lhs, ok := runtimeOrderedIncrementSelector(left, w, statement, delta, mutations)
+			if !ok {
+				return Unknown(), false
+			}
+			if !lhs.Known() {
+				return Unknown(), true
+			}
+			result := syntax.BinaryResult(op, syntax.KnownConstant(lhs), syntax.KnownConstant(value))
+			return result.Value, result.State == syntax.ConstantKnown
+		}
+		lhs, ok := runtimeOrderedIncrementSelector(left, w, statement, delta, mutations)
+		if !ok {
+			return Unknown(), false
+		}
+		if op == "&&" || op == "||" || op == "!&" || op == "!|" {
+			if !lhs.Constant() {
+				rightDelta, rightMutations := *delta, *mutations
+				if _, ok := runtimeOrderedIncrementSelector(right, w, statement, &rightDelta, &rightMutations); !ok || rightDelta != *delta {
+					return Unknown(), false
+				}
+				*mutations = min(*mutations, rightMutations)
+				return Unknown(), true
+			}
+			if short, skip := syntax.ShortCircuit(op, lhs); skip {
+				return short, true
+			}
+		}
+		rhs, ok := runtimeOrderedIncrementSelector(right, w, statement, delta, mutations)
+		if !ok {
+			return Unknown(), false
+		}
+		if !lhs.Known() || !rhs.Known() {
+			return Unknown(), true
+		}
+		result := syntax.BinaryResult(op, syntax.KnownConstant(lhs), syntax.KnownConstant(rhs))
+		return result.Value, result.State == syntax.ConstantKnown
+	case sourceConditional:
+		condition, ok := runtimeOrderedIncrementSelector(expr.child(node.left), w, statement, delta, mutations)
+		if !ok {
+			return Unknown(), false
+		}
+		if !condition.Constant() {
+			yesDelta, yesMutations := *delta, *mutations
+			noDelta, noMutations := *delta, *mutations
+			yes, yesOK := runtimeOrderedIncrementSelector(expr.child(node.right), w, statement, &yesDelta, &yesMutations)
+			no, noOK := runtimeOrderedIncrementSelector(expr.child(node.third), w, statement, &noDelta, &noMutations)
+			if !yesOK || !noOK || yesDelta != noDelta {
+				return Unknown(), false
+			}
+			*delta, *mutations = yesDelta, min(yesMutations, noMutations)
+			if yes == no {
+				return yes, true
+			}
+			return Unknown(), true
+		}
+		if condition.Min != 0 {
+			return runtimeOrderedIncrementSelector(expr.child(node.right), w, statement, delta, mutations)
+		}
+		return runtimeOrderedIncrementSelector(expr.child(node.third), w, statement, delta, mutations)
+	}
+	return Unknown(), false
+}
+
+func runtimeOrderedIncrementTarget(target summaryExprRef, w RuntimeFactWitness) bool {
+	if !target.valid() || !w.NamePolicy.Equal(NameVariables, target.symbol(), w.Target) {
+		return false
+	}
+	node := target.node()
+	if node.kind == sourceIdentifier {
+		return true
+	}
+	if node.kind == sourceArray && node.count == 1 {
+		index := target.arg(0)
+		return index.valid() && index.node().kind == sourceInteger && index.node().value == 0
 	}
 	return false
 }

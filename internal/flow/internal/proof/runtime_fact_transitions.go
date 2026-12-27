@@ -155,7 +155,7 @@ func (v runtimeFactLineageVerifier) copiedValue(index int, ir flowir.Statement, 
 	if !reached {
 		return pklineage.RuntimeFactWitness{}, false
 	}
-	value, present := state.LookupFact(flowstate.NewFactKey(source))
+	source, value, present := v.writeOrigin(ir, state, source)
 	if !present || !value.IsConstant() {
 		return pklineage.RuntimeFactWitness{}, false
 	}
@@ -202,14 +202,15 @@ func assignmentSourceFact(operand flowir.OperandIR, policy pkpolicy.NamePolicy) 
 			name = current
 			return true
 		case model.ExprArray:
-			if node.Count != 1 || !policy.Equal(pkpolicy.NameVariables, arena.SymbolValue(node.Symbol()), "RESULT") {
+			if node.Count != 1 {
 				return false
 			}
 			subscript := arena.NodeAt(arena.ArgumentAt(int(node.Left)))
-			if subscript.Kind != model.ExprInteger || subscript.Integer() != 0 || name != "" && name != "RESULT" {
+			current := flowir.StateName(policy, pkpolicy.NameVariables, arena.SymbolValue(node.Symbol()))
+			if subscript.Kind != model.ExprInteger || subscript.Integer() != 0 || current == "" || name != "" && name != current {
 				return false
 			}
-			name = "RESULT"
+			name = current
 			return true
 		case model.ExprUnary:
 			if floweval.IsIncrementOperator(arena.SymbolValue(node.Symbol())) {
@@ -930,8 +931,16 @@ func (v runtimeFactLineageVerifier) RuntimeFactTransitionPrevious(index int, ir 
 		}
 		target = runtimeFlowFactTargetFor(ir, actual)
 	}
-	previous, found := state.LookupFact(flowstate.NewFactKey(target))
+	_, previous, found := v.writeOrigin(ir, state, target)
 	return previous, found && previous.Tracked()
+}
+
+func (v runtimeFactLineageVerifier) writeOrigin(ir flowir.Statement, state flowstate.Reader, name string) (string, flowvalue.Value, bool) {
+	key, value, ok := flowstate.LookupWriteOrigin(state, name)
+	if ok && key.Name != name {
+		ok = v.proof != nil && v.proof.CfgAuthority != nil && v.proof.CfgAuthority.OrdinaryZeroAlias(flowir.StatementFunctionIdentity(ir), name, key.Name)
+	}
+	return key.Name, value, ok
 }
 
 func runtimeFactCompoundValue(assignment flowir.AssignmentIR, previous flowvalue.Value) flowvalue.Value {

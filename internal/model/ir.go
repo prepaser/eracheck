@@ -40,6 +40,7 @@ func (r TextRef) Slice(offset, length uint32) TextRef {
 }
 
 type StatementDetail struct {
+	OpaqueOperands bool
 	Declaration    DeclarationID
 	Function       FunctionHeaderID
 	Expression     OperandID

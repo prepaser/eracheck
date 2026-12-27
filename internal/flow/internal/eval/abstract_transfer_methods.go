@@ -230,7 +230,7 @@ func EvalAbstractBinary(op string, left, right flowvalue.Value) flowvalue.Value 
 		return flowvalue.Unknown()
 	}
 	if left.IsConstant() && right.IsConstant() {
-		if value, ok := runtimeWrappedBinary(op, left.Min, right.Min); ok {
+		if value, ok := pkvalue.WrappedIntBinary(op, left.Min, right.Min); ok {
 			return flowvalue.Constant(value)
 		}
 		value, ok := flowir.EvalBinary(op, left.Min, right.Min)
@@ -270,21 +270,6 @@ func EvalAbstractBinary(op string, left, right flowvalue.Value) flowvalue.Value 
 		return EvalAbstractBinary("<=", right, left)
 	}
 	return flowvalue.Unknown()
-}
-
-func runtimeWrappedBinary(op string, left, right int) (int, bool) {
-	var result int64
-	switch op {
-	case "+":
-		result = int64(left) + int64(right)
-	case "-":
-		result = int64(left) - int64(right)
-	case "*":
-		result = int64(left) * int64(right)
-	default:
-		return 0, false
-	}
-	return int(result), int64(int(result)) == result
 }
 
 func evalAbstractStringBinary(op string, left, right flowvalue.Value) flowvalue.Value {

@@ -177,6 +177,14 @@ func printValueExpressionCommand(command string) bool {
 	return ok && strings.IndexFunc(rest, func(r rune) bool { return !strings.ContainsRune("KDLWN", r) }) < 0
 }
 
+func printValueLexingCommand(command string) bool {
+	switch command {
+	case "HTML_PRINT", "HTML_PRINT_ISLAND", "PLAYSOUND":
+		return true
+	}
+	return printValueExpressionCommand(command)
+}
+
 func printStringExpressionCommand(command string) bool {
 	rest, ok := strings.CutPrefix(command, "PRINT")
 	if !ok {
@@ -199,7 +207,7 @@ func syntaxIssues(source string, printValue bool) (bool, string) {
 	s := syntaxScanner{}
 	for i := 0; i < len(source); i++ {
 		if printValue && !s.quoted && source[i] == '\'' {
-			i = printValueRawEnd(source, i) - 1
+			i = model.PrintValueRawEnd(source, i) - 1
 			continue
 		}
 		if !s.quoted && source[i] == '\\' && i+1 < len(source) && source[i+1] == '@' {
@@ -324,7 +332,7 @@ func malformedFormattedSyntaxDepth(source, command string, depth int) bool {
 			continue
 		}
 		if printValue && source[i] == '\'' {
-			i = printValueRawEnd(source, i) - 1
+			i = model.PrintValueRawEnd(source, i) - 1
 			continue
 		}
 		if source[i] == '"' {

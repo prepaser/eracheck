@@ -18,6 +18,7 @@ import (
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 
 	"fmt"
+	"slices"
 	"strings"
 
 	flowstate "github.com/prepaser/eracheck/internal/flow/internal/state"
@@ -150,14 +151,33 @@ func (c abstractCheckContext) expressionOperands(at int, node flowcfg.Node, stat
 	emitter := cfgOperandEmitter{visit: func(operand flowir.OperandIR) {
 		operands = append(operands, operand)
 	}}
+	ir := flowcfg.CfgNodeIR(node)
+	assignment, assigned := ir.CachedAssignment()
+	target, indexed := assignment.Target.Node()
+	if assigned && (assignment.Operator == "=" || assignment.Operator == "'=") && indexed && target.Kind == model.ExprArray && target.Count > 0 {
+		// The complete target evaluates its coordinates once, after the RHS.
+		if !node.RawStringAssignment && assignment.Value.Parsed {
+			return []flowir.OperandIR{assignment.Value, assignment.Target}
+		}
+		indices := assignment.Target.Arena.ArgSpan(target.Left, target.Count)
+		for _, operand := range c.evaluatedOperands(at, node, state) {
+			if operand.Arena == assignment.Target.Arena && slices.Contains(indices, operand.Expression) {
+				continue
+			}
+			if assignment.Operator == "'=" && flowir.SameAssignmentOperand(operand, assignment.Target) {
+				continue
+			}
+			operands = append(operands, operand)
+		}
+		return append(operands, assignment.Target)
+	}
 	for _, operand := range c.evaluatedOperands(at, node, state) {
 		if operand.Parsed {
 			emitter.Record(flowir.ExprRef{Arena: operand.Arena, ID: operand.Expression})
 		}
 		operands = append(operands, operand)
 	}
-	ir := flowcfg.CfgNodeIR(node)
-	if assignment, ok := ir.CachedAssignment(); ok {
+	if assigned {
 		emitter.Emit(assignment.Target)
 		emitter.Emit(assignment.Value)
 	}
@@ -484,6 +504,9 @@ func checkAbstractArrayIndexForState(context arrayIndexCheckContext, index model
 	for dim, candidate := range indices {
 		if candidate == index {
 			checkAbstractArrayIndexValue(context, name, dims, selectorOffset, dim, candidate, value)
+			if dim == len(indices)-1 && len(indices) == len(dims) && !character {
+				context.checkCorrelatedIndexes(name, dims, indices)
+			}
 			return
 		}
 	}
@@ -566,6 +589,82 @@ func checkAbstractArrayIndexValue(context arrayIndexCheckContext, name string, d
 	}
 	if addSemanticProofClaim(context.result, context.at, claim) {
 		*context.seen = append(*context.seen, identity)
+	}
+}
+
+type correlatedIndexProof struct {
+	states  flowcfg.States
+	at      int
+	axes    []int
+	indices []model.ExprID
+	dims    []int
+}
+
+func (p correlatedIndexProof) verifyFailure(claim proofClaim) bool {
+	paths := p.states.CorrelatedPaths(p.at)
+	if len(paths) == 0 || len(paths) != len(p.axes) {
+		return false
+	}
+	claim.failure = nil
+	for i, path := range paths {
+		dim := p.axes[i]
+		claim.state = path
+		claim.expression = flowir.ExprRef{Arena: claim.evaluation.Arena, ID: p.indices[dim]}
+		claim.dimension, claim.arrayDimension, claim.limit = dim, dim, p.dims[dim]
+		claim.value = floweval.EvalAbstractReaderID(claim.expression.Arena, claim.expression.ID, path)
+		if valid, _ := verifyProofOutOfBoundsClaimWithFailure(claim); !valid {
+			return false
+		}
+	}
+	return true
+}
+
+func (c arrayIndexCheckContext) checkCorrelatedIndexes(name string, dims []int, indices []model.ExprID) {
+	if c.sequentialMutation || c.repeatReset || c.runtimeProof == nil {
+		return
+	}
+	paths := c.states.CorrelatedPaths(c.nodeIndex)
+	if len(paths) == 0 || !c.runtimeProof.CfgAuthority.Valid() || floweval.ExpressionHasStateMutation(c.arena, c.evaluation) {
+		return
+	}
+	id := arrayIndexIdentity{arrayName: name, dimension: -1, arena: c.arena, args: c.array.Left}
+	if arrayIndexAlreadyChecked(*c.seen, id) || !verifiedNodeReachable(c.verifyReachable, c.nodeIndex) || flowcfg.EnclosingLoopStart(c.nodes, c.nodeIndex) >= 0 {
+		return
+	}
+	declaration, ok := c.runtimeProof.SummaryArrayDeclaration(c.functionName, name)
+	if !ok || !proofsource.CertifiesArrayValueDeclaration(declaration, c.namePolicy) {
+		return
+	}
+	for dim, index := range indices {
+		if v := floweval.EvalAbstractID(c.arena, index, nil); v.IsConstant() && (v.Min < 0 || v.Min >= dims[dim]) {
+			return
+		}
+	}
+	proof := correlatedIndexProof{states: c.states, at: c.nodeIndex, dims: dims, indices: indices}
+	var facts []string
+	for i, path := range paths {
+		for dim, index := range indices {
+			v := floweval.EvalAbstractReaderID(c.arena, index, path)
+			if v.Known() && dims[dim] > 0 && (v.Max < 0 || v.Min >= dims[dim]) {
+				proof.axes = append(proof.axes, dim)
+				facts = append(facts, fmt.Sprintf("path %d: dimension %d index %d..%d outside size %d", i+1, dim+1, v.Min, v.Max, dims[dim]))
+				break
+			}
+		}
+		if len(proof.axes) <= i {
+			return
+		}
+	}
+	claim := proofClaim{
+		kind: flowreport.ProofOutOfBounds, failure: proof, summaryOwner: c.functionName, arrayEvidence: declaration,
+		statement: model.StatementID(flowcfg.CfgNodeIR(c.nodes[c.nodeIndex]).Index()), arrayName: name,
+		evaluation: flowir.ExprRef{Arena: c.arena, ID: c.evaluation}, evaluationSource: c.evaluationSource,
+		severity: flowreport.Warn, code: "ERA138", message: fmt.Sprintf("every reaching path indexes %s outside its declared bounds", name),
+		proofKind: flowvalue.AbstractInterpretationProof, facts: facts,
+	}
+	c.result.Metrics.RecordProofSemanticCandidate(flowreport.ProofOutOfBounds)
+	if addSemanticProofClaim(c.result, c.at, claim) {
+		*c.seen = append(*c.seen, id)
 	}
 }
 

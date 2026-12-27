@@ -232,9 +232,7 @@ func CheckTypedConstructedDeclaredIndexes(r *WorkResult, ir flowir.Statement, at
 		}
 		context := typedDeclaredIndexContext{r: r, at: at, statement: 0, name: name, arena: arena, dims: dims, constants: constants}
 		for dim, id := range indices {
-			if !checkTypedDeclaredIndex(context, id, dim) {
-				break
-			}
+			checkTypedDeclaredIndex(context, id, dim)
 		}
 		return true
 	})
@@ -509,12 +507,12 @@ func CheckTypedRangeIndexes(r *WorkResult, ir flowir.Statement, at flowir.Locati
 }
 
 type typedRangeIndexCandidate struct {
-	name              string
-	indexName         string
-	indices           []model.ExprID
-	bounds            flowir.ValueRange
-	offset, dimension int
-	arena             *flowir.Arena
+	name                     string
+	indexName                string
+	indices                  []model.ExprID
+	bounds                   flowir.ValueRange
+	offset, scale, dimension int
+	arena                    *flowir.Arena
 }
 
 func (c typedRangeIndexContext) Check(name string, arena *flowir.Arena, indices []model.ExprID, character bool, ordinal int) {
@@ -531,10 +529,14 @@ func (c typedRangeIndexContext) Candidate(name string, arena *flowir.Arena, indi
 		return typedRangeIndexCandidate{}, false
 	}
 	indexName, bounds, offset, ok := affineRangeIndex(arena, indices[0], c.ranges, c.constants, c.namePolicy)
+	scale := 1
+	if !ok {
+		indexName, bounds, scale, offset, ok = c.scaledRangeIndex(arena, indices[0])
+	}
 	if !ok || affineBoundsInRange(bounds, dimension) {
 		return typedRangeIndexCandidate{}, false
 	}
-	return typedRangeIndexCandidate{name: name, indexName: indexName, indices: indices, bounds: bounds, offset: offset, dimension: dimension, arena: arena}, true
+	return typedRangeIndexCandidate{name: name, indexName: indexName, indices: indices, bounds: bounds, offset: offset, scale: scale, dimension: dimension, arena: arena}, true
 }
 
 func typedRangeIndexDimension(dims []int, indices []model.ExprID, character bool) (int, []model.ExprID, bool) {
@@ -572,6 +574,9 @@ func (c typedRangeIndexContext) Add(candidate typedRangeIndexCandidate, ordinal 
 		bounds = execution.bounds
 	}
 	display := formatAffineRange(candidate.indexName, candidate.offset)
+	if candidate.scale != 1 {
+		display = flowir.ExpressionSourceID(candidate.arena, candidate.indices[0])
+	}
 	message := fmt.Sprintf("FOR range %s..%s can index outside %s size %d", display, display, candidate.name, candidate.dimension)
 	claim := proofClaim{
 		kind: flowreport.ProofRangeOutOfBounds, value: flowvalue.Interval(bounds.Min, bounds.Max),
@@ -883,9 +888,7 @@ func CheckTypedDeclaredIndexes(r *WorkResult, ir flowir.Statement, at flowir.Loc
 		}
 		context := typedDeclaredIndexContext{r: r, at: at, statement: model.StatementID(ir.Index()), name: name, arena: arena, dims: dims, constants: constants}
 		for dim, id := range indices {
-			if !checkTypedDeclaredIndex(context, id, dim) {
-				break
-			}
+			checkTypedDeclaredIndex(context, id, dim)
 		}
 		return true
 	})
@@ -901,26 +904,25 @@ type typedDeclaredIndexContext struct {
 	constants map[string]int
 }
 
-func checkTypedDeclaredIndex(context typedDeclaredIndexContext, id model.ExprID, dim int) bool {
+func checkTypedDeclaredIndex(context typedDeclaredIndexContext, id model.ExprID, dim int) {
 	n, ok := flowir.EvalConstID(context.arena, id, context.constants)
 	if !ok {
-		return false
+		return
 	}
 	size := -1
 	if dim < len(context.dims) {
 		size = context.dims[dim]
 	}
 	if size == 0 {
-		return true
+		return
 	}
 	if size < 0 {
 		context.Report(fmt.Sprintf("%s has no dimension %d", context.name, dim+1))
-		return true
+		return
 	}
 	if n < 0 || n >= size {
 		context.Report(literalDeclaredIndexMessage(n, context.name, dim+1, size))
 	}
-	return true
 }
 
 func literalDeclaredIndexMessage(index int, name string, dimension, size int) string {
@@ -1197,4 +1199,44 @@ func modelFunctionParameters(dst []model.FunctionParameter, f flowir.Function) [
 		}
 	}
 	return parameters
+}
+
+func (c typedRangeIndexContext) scaledRangeIndex(arena *flowir.Arena, id model.ExprID) (string, flowir.ValueRange, int, int, bool) {
+	var name string
+	var visit func(model.ExprID) bool
+	visit = func(id model.ExprID) bool {
+		if !arena.Contains(id) {
+			return false
+		}
+		n := arena.NodeAt(id)
+		switch n.Kind {
+		case model.ExprName:
+			key := flowir.StateName(c.namePolicy, pkpolicy.NameVariables, arena.SymbolValue(n.Symbol()))
+			if _, ok := c.ranges[key]; ok {
+				if name != "" && name != key {
+					return false
+				}
+				name = key
+			}
+			return true
+		case model.ExprBinary:
+			return visit(n.Left) && visit(n.Right)
+		case model.ExprUnary:
+			return visit(n.Left)
+		default:
+			return true
+		}
+	}
+	if !visit(id) || name == "" {
+		return "", flowir.ValueRange{}, 0, 0, false
+	}
+	source := flowir.ExpressionSourceID(arena, id)
+	state := floweval.MapStateView{Values: affineRangeProofState(c.ranges, c.constants, c.namePolicy), NamePolicy: c.namePolicy}
+	certificate := flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificate(flowir.ExprRef{Arena: arena, ID: id}, state, source))
+	scale, offset, ok := pkexpr.AffineCounter(certificate, name)
+	v, verified := pkexpr.Verify(certificate)
+	if !ok || !verified || !v.Known() {
+		return "", flowir.ValueRange{}, 0, 0, false
+	}
+	return name, flowir.ValueRange{Min: v.Min, Max: v.Max}, scale, offset, true
 }

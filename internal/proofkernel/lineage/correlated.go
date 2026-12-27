@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"github.com/prepaser/eracheck/internal/proofkernel/mutation"
@@ -40,8 +41,9 @@ type scalarRange struct {
 	origin int
 }
 
-// CorrelatedScalars proves a read only when all paths reaching it agree.
-func CorrelatedScalars(cfg CFGCertificate, uncertain func(int) bool, emit func(int, string, int)) (excluded []int) {
+// CorrelatedScalars emits agreed constants and, for indexed statements,
+// aligned alternatives in the same path order for every referenced name.
+func CorrelatedScalars(cfg CFGCertificate, uncertain func(int) bool, emit func(int, string, int), ranges func(int, string, []Value)) (excluded []int) {
 	if cfg.Authority == nil || !runtimeCFGSourceMatches(cfg) {
 		return
 	}
@@ -94,7 +96,7 @@ func CorrelatedScalars(cfg CFGCertificate, uncertain func(int) bool, emit func(i
 			continue
 		}
 		if p.branched {
-			p.reads(i, n.Source, first, emit)
+			p.reads(i, n.Source, first, emit, ranges)
 		}
 		if !p.step(i, n.Source, edges) {
 			p.reset()
@@ -109,29 +111,58 @@ func (p *scalarPaths) reset() {
 	p.branched = false
 }
 
-func (p *scalarPaths) reads(at int, source string, first int, emit func(int, string, int)) {
+func (p *scalarPaths) reads(at int, source string, first int, emit func(int, string, int), ranges func(int, string, []Value)) {
 	cursor := syntax.NewTokenCursor(source, p.cfg.SyntaxPolicy)
-tokens:
+	indexed := strings.Contains(source, ":")
+	afterColon := false
 	for token, ok := cursor.Pop(); ok; token, ok = cursor.Pop() {
+		index := afterColon
+		afterColon = token == ":"
 		name, _ := p.cfg.NamePolicy.Normalize(NameVariables, token)
+		if name == "" {
+			continue
+		}
 		v, known := p.paths[first].values[name]
-		if !known || v.lo != v.hi {
+		agreed := known && v.lo == v.hi
+		if !indexed && !agreed {
 			continue
 		}
 		for _, path := range p.paths[first+1:] {
 			if path.next != at {
 				continue
 			}
-			if other, ok := path.values[name]; !ok || other.lo != v.lo || other.hi != v.hi {
-				continue tokens
+			r, ok := path.values[name]
+			known = known || ok
+			agreed = agreed && ok && r.lo == v.lo && r.hi == v.hi
+			if !agreed && known {
+				break
 			}
 		}
-		next, _ := cursor.Peek()
-		if next == ":" {
-			emit(at, runtimeFactArrayPrefix+name+":0", v.lo)
-		} else if next != "=" {
-			emit(at, name, v.lo)
+		if !known || !agreed && !indexed {
+			continue
 		}
+		key := name
+		next, _ := cursor.Peek()
+		if next == ":" && !index {
+			key = runtimeFactArrayPrefix + name + ":0"
+		} else if next == "=" && !index {
+			continue
+		}
+		if agreed {
+			emit(at, key, v.lo)
+			continue
+		}
+		alternatives := make([]Value, 0, len(p.paths)-first)
+		for _, path := range p.paths[first:] {
+			if path.next == at {
+				var value Value
+				if r, ok := path.values[name]; ok {
+					value = Interval(r.lo, r.hi)
+				}
+				alternatives = append(alternatives, value)
+			}
+		}
+		ranges(at, key, alternatives)
 	}
 }
 
@@ -343,8 +374,7 @@ func (p *scalarPaths) condition(operand string) (scalarTest, bool) {
 	if flip {
 		test.op = invertRuntimeFactComparison(test.op)
 	}
-	switch ref.Kind() {
-	case syntax.Unary:
+	if ref.Kind() == syntax.Unary && ref.Symbol() != "+" {
 		switch ref.Symbol() {
 		case "++", "++post":
 			test.delta = 1
@@ -356,20 +386,50 @@ func (p *scalarPaths) condition(operand string) (scalarTest, bool) {
 		if ref.Symbol() == "++" || ref.Symbol() == "--" {
 			test.readOffset = test.delta
 		}
-		ref = ref.Child(ref.Node().Left)
-	case syntax.Binary:
-		offset, constant := mutation.ExactInteger(ref.Child(ref.Node().Right))
-		if !constant || ref.Symbol() != "+" && ref.Symbol() != "-" {
-			return scalarTest{}, false
-		}
-		if ref.Symbol() == "-" {
-			offset = -offset
-		}
-		test.readOffset = offset
-		ref = ref.Child(ref.Node().Left)
+		test.name = scalarName(ref.Child(ref.Node().Left))
+	} else {
+		test.name, test.readOffset = scalarTranslation(ref)
 	}
-	test.name = scalarName(ref)
 	return test, test.name != "" && p.numeric(test.name)
+}
+
+// Split at signed wrap before translating an origin interval.
+func scalarTranslation(ref syntax.Ref) (string, int) {
+	offset := 0
+	for {
+		if ref.Kind() == syntax.Unary && ref.Symbol() == "+" {
+			ref = ref.Child(ref.Node().Left)
+			continue
+		}
+		if ref.Kind() != syntax.Binary {
+			return scalarName(ref), offset
+		}
+		op := ref.Symbol()
+		left, right := ref.Child(ref.Node().Left), ref.Child(ref.Node().Right)
+		n, ok := mutation.ExactInteger(right)
+		if !ok {
+			switch op {
+			case "+", "*", "&", "|", "^":
+				n, ok = mutation.ExactInteger(left)
+				left = right
+			}
+			if !ok {
+				return "", 0
+			}
+		}
+		switch {
+		case op == "+":
+			offset += n
+		case op == "-":
+			offset -= n
+		case (op == "*" || op == "/") && n == 1,
+			(op == "<<" || op == ">>") && n&63 == 0,
+			(op == "|" || op == "^") && n == 0, op == "&" && n == -1:
+		default:
+			return "", 0
+		}
+		ref = left
+	}
 }
 
 func (p *scalarPaths) assign(at int, source string, next int) bool {
@@ -407,9 +467,16 @@ func (p *scalarPaths) assign(at int, source string, next int) bool {
 			return p.transfer(at, scalarTest{name: name, delta: delta}, next, next)
 		}
 	}
-	copyName := scalarName(ref)
-	if plan.Binary != "" || copyName != "" && !p.numeric(copyName) {
-		copyName = ""
+	var copyName string
+	var offset int
+	if plan.Binary == "" {
+		copyName, offset = scalarTranslation(ref)
+		if copyName != "" && !p.numeric(copyName) {
+			copyName = ""
+		}
+		if copyName != "" && offset != 0 && !p.splitWrap(at, copyName, offset) {
+			return false
+		}
 	}
 	for i := range p.paths {
 		path := &p.paths[i]
@@ -418,7 +485,8 @@ func (p *scalarPaths) assign(at int, source string, next int) bool {
 		}
 		path.next = next
 		if copyName != "" {
-			path.values[name] = path.bounds(copyName, at)
+			v := path.bounds(copyName, at)
+			path.values[name] = scalarRange{v.lo + offset, v.hi + offset, v.origin}
 			continue
 		}
 		result := syntax.EvaluateResolved(ref, func(read syntax.Ref) (Value, bool) {

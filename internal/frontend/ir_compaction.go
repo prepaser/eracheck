@@ -17,6 +17,7 @@ type statementCompactContext struct {
 	typedOperands, flowTypedOperands  bool
 	expressionPolicy                  model.ExpressionPolicy
 	policyKnown, debug, formAmbiguous bool
+	opaqueOperands                    bool
 	syntaxPolicy                      model.SyntaxPolicy
 	formCommand                       string
 	callExpressions                   *model.ExprStore
@@ -50,6 +51,11 @@ func compactStatement(statement model.Statement, assignment model.AssignmentPart
 		return c.record
 	}
 	c.record.Flags |= model.StatementCallsParsed | model.StatementEvaluatedParsed | model.StatementIndexesParsed
+	if c.context.opaqueOperands {
+		c.detail.OpaqueOperands = true
+		c.record.Detail = builder.AddStatementDetail(c.detail)
+		return c.record
+	}
 	c.compactEvaluated()
 	c.compactSyntax()
 	c.compactCalls()
@@ -75,7 +81,7 @@ func (c *statementCompactor) compactEvaluated() {
 		var fields formattedFields
 		fields.expression(c.statement.Text[equal+1:], equal+1, c.context.syntaxPolicy, 0, model.TriEnabled)
 		formatted = fields.spans(false)
-	} else if printValueExpressionCommand(strings.TrimPrefix(c.statement.Command, "DEBUG")) {
+	} else if printValueLexingCommand(strings.TrimPrefix(c.statement.Command, "DEBUG")) {
 		spans := printValueFields(c.statement.Text, spans, c.context.syntaxPolicy).spans(true)
 		if len(spans) != 0 {
 			operands := make([]model.OperandID, len(spans))

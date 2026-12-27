@@ -17,14 +17,14 @@ func TestCompactConstantResultDistinguishesFaultUnknownAndKnown(t *testing.T) {
 		{"1 + 2", pksyntax.ConstantKnown, Constant(3)},
 		{"1 / 0", pksyntax.ConstantFault, Unknown()},
 		{"1 % 0", pksyntax.ConstantFault, Unknown()},
-		{"9223372036854775807 + 1", pksyntax.ConstantUnknown, Unknown()},
+		{"9223372036854775807 + 1", pksyntax.ConstantKnown, Constant(minInt())},
 		{"0 && (1 / 0)", pksyntax.ConstantKnown, Constant(0)},
 		{"1 || (1 / 0)", pksyntax.ConstantKnown, Constant(1)},
 		{"2 && 3", pksyntax.ConstantKnown, Constant(1)},
 		{"0 || 3", pksyntax.ConstantKnown, Constant(1)},
 		{"UNKNOWN && 0", pksyntax.ConstantUnknown, Unknown()},
 		{"UNKNOWN && (1 / 0)", pksyntax.ConstantUnknown, Unknown()},
-		{"(9223372036854775807 + 1) && 0", pksyntax.ConstantUnknown, Unknown()},
+		{"(9223372036854775807 + 1) && 0", pksyntax.ConstantKnown, Constant(0)},
 		{"(-9223372036854775807 - 1) / -1", pksyntax.ConstantFault, Unknown()},
 		{`"text" && 0`, pksyntax.ConstantUnknown, Unknown()},
 		{"0 !& (1 / 0)", pksyntax.ConstantKnown, Constant(1)},
@@ -67,8 +67,8 @@ func TestCompactConstantResultWithBoundConstantsPreservesFaults(t *testing.T) {
 		{"0 && (1 / ZERO)", pksyntax.ConstantKnown, Constant(0)},
 		{"1 && (1 / ZERO)", pksyntax.ConstantFault, Unknown()},
 		{"0 ? (1 / ZERO) # 3", pksyntax.ConstantKnown, Constant(3)},
-		{"MAX + 1", pksyntax.ConstantUnknown, Unknown()},
-		{"(MAX + 1) && 0", pksyntax.ConstantUnknown, Unknown()},
+		{"MAX + 1", pksyntax.ConstantKnown, Constant(minInt())},
+		{"(MAX + 1) && 0", pksyntax.ConstantKnown, Constant(0)},
 	} {
 		var got pksyntax.ConstantResult
 		if !withSourceExpression(test.source, func(expression summaryExprRef) bool {

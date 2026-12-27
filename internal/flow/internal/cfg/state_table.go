@@ -13,14 +13,15 @@ import (
 )
 
 type States struct {
-	correlated map[int]flowvalue.Env
-	maps       []flowvalue.Env
-	facts      []flowstate.FactState
-	smalls     []*floweval.SmallStateView
-	reached    []bool
-	interner   *flowstate.FactInterner
-	authority  *flowcall.Lookup
-	NamePolicy pkpolicy.NamePolicy `json:"-"`
+	correlated   map[int]flowvalue.Env
+	alternatives map[int]map[string][]lineage.Value
+	maps         []flowvalue.Env
+	facts        []flowstate.FactState
+	smalls       []*floweval.SmallStateView
+	reached      []bool
+	interner     *flowstate.FactInterner
+	authority    *flowcall.Lookup
+	NamePolicy   pkpolicy.NamePolicy `json:"-"`
 }
 
 func mapStateTable(states []flowvalue.Env, authority ...*flowcall.Lookup) States {
@@ -86,7 +87,35 @@ func (t *States) RefineCorrelations(cfg lineage.CFGCertificate, nodes []Node) []
 			t.correlated[at] = make(flowvalue.Env)
 		}
 		t.correlated[at][name] = value
+	}, func(at int, name string, values []lineage.Value) {
+		if t.alternatives == nil {
+			t.alternatives = make(map[int]map[string][]lineage.Value)
+		}
+		if t.alternatives[at] == nil {
+			t.alternatives[at] = make(map[string][]lineage.Value)
+		}
+		t.alternatives[at][name] = values
 	})
+}
+
+// Read only facts established by the branch replay. An unknown value on one
+// path must never inherit the merged value from another analysis.
+func (t States) CorrelatedPaths(at int) []floweval.OverlayStateReader {
+	var paths []floweval.OverlayStateReader
+	for name, values := range t.alternatives[at] {
+		if paths == nil {
+			paths = make([]floweval.OverlayStateReader, len(values))
+			for i := range paths {
+				paths[i] = floweval.OverlayStateReader{Parent: floweval.MapStateView{Values: t.correlated[at], NamePolicy: t.NamePolicy}, Values: make(flowvalue.Env)}
+			}
+		}
+		for i, v := range values {
+			if v.Known() {
+				paths[i].Values[name] = flowvalue.WithAbstractDependency(flowvalue.Interval(v.Min, v.Max), flowvalue.AbstractRangeProof, name)
+			}
+		}
+	}
+	return paths
 }
 
 func (t States) ProvesCorrelation(at int, name string, value flowvalue.Value) bool {

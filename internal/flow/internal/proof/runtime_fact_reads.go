@@ -541,11 +541,11 @@ func (v runtimeFactLineageVerifier) RuntimeFactPreviousValue(
 	if !reached {
 		return flowvalue.Unknown(), false
 	}
-	previous, found := state.LookupFact(flowstate.NewFactKey(name))
+	origin, previous, found := v.writeOrigin(ir, state, name)
 	if !found || !previous.Tracked() {
 		return previous, false
 	}
-	return previous, v.VerifyOrigin(index, name, previous)
+	return previous, v.VerifyOrigin(index, origin, previous)
 }
 
 func (v runtimeFactLineageVerifier) VerifyIncomingOrigin(at int, name string, value flowvalue.Value) bool {

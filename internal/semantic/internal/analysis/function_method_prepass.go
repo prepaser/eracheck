@@ -7,64 +7,89 @@ import (
 	"github.com/prepaser/eracheck/internal/semantic/internal/symbols"
 )
 
-func possibleExpressionMethods(project model.Project, policy symbols.Policy) map[string]bool {
-	possible := map[string]bool{}
+// A possible user method can shadow a builtin. Only an unambiguous header
+// supplies a return type before the function table is complete.
+func functionMethods(project model.Project, policy symbols.Policy) (map[string]bool, map[string]bool) {
+	possible := make(map[string]bool)
+	seen := make(map[string]bool)
+	var returns map[string]bool
+	if project.SourcesComplete() && !project.SourceSetAmbiguous() && policy.FunctionKnown() {
+		returns = make(map[string]bool)
+	}
 	for _, source := range project.SourceView() {
-		name := ""
-		headerOpen := false
-		mark := func(raw string) string {
-			normalized, known := policy.FunctionDefinition(raw)
-			if !known {
-				possible[strings.ToUpper(normalized)] = true
-			}
-			return normalized
+		script := !isHeader(source)
+		if script && (source.DecodingAmbiguous || source.SourceSetAmbiguous || source.LoaderEffectsOpaque || project.LoaderFacts().RepeatedSources[source.Path] > 1) {
+			returns = nil
 		}
+		name := ""
+		valid := false
 		for _, line := range source.Lines {
 			uncertain := line.Ambiguous || line.ConditionalDepth != 0
-			if line.Statement == 0 {
-				if uncertain && headerOpen && name != "" {
-					possible[name] = true
-				}
+			if uncertain && name != "" {
+				possible[name] = true
+				delete(returns, name)
+				valid = false
+			}
+			if line.Statement == 0 || !line.Analyze && !uncertain {
+				continue
+			}
+			record, parsed := source.IR.Statement(line.Statement)
+			if name == "" && parsed && record.Kind != model.StatementFunction {
 				continue
 			}
 			statement := source.StatementAt(line.Statement)
-			if !line.Analyze {
-				if uncertain {
-					if headerOpen && name != "" {
-						possible[name] = true
-					}
-					if statement.Kind == model.StatementFunction {
-						possible[mark(statement.Name)] = true
-					}
-				}
-				continue
-			}
+			certain := parsed && !uncertain && record.Flags&(model.StatementSyntaxInvalid|model.StatementFlowInvalid|model.StatementUncertainOperands) == 0
 			if statement.Kind == model.StatementFunction {
-				if uncertain && headerOpen && name != "" {
-					possible[name] = true
+				key, known := policy.FunctionDefinition(statement.Name)
+				if !known {
+					possible[strings.ToUpper(key)] = true
+					if script {
+						returns = nil
+					}
 				}
-				name, headerOpen = mark(statement.Name), true
 				if uncertain {
-					possible[name] = true
+					possible[key] = true
+				}
+				duplicate := seen[key]
+				if script {
+					seen[key] = true
+					if duplicate || !certain {
+						delete(returns, key)
+					}
+				}
+				if line.Analyze {
+					name = key
+					valid = script && returns != nil && known && !duplicate && certain && key != "" &&
+						!line.FunctionScopeCertain && !line.FunctionNameAmbiguous && !policy.SystemFunction(statement.Name) &&
+						!startsWithDigit(statement.Name) && model.IsFunctionIdentifier(statement.Name) &&
+						policy.Function(statement.Name) == key && readFunctionHeader(source.IR, line.Statement).Error == ""
 				}
 				continue
 			}
-			if !headerOpen || name == "" {
+			if !line.Analyze || name == "" {
 				continue
 			}
-			if record, ok := source.IR.Statement(line.Statement); uncertain || ok && record.Flags&(model.StatementSyntaxInvalid|model.StatementFlowInvalid|model.StatementUncertainOperands) != 0 {
+			if !certain {
 				possible[name] = true
+				delete(returns, name)
+				valid = false
 			}
-			if statement.Kind == model.StatementDirective {
-				if statement.Command == "#FUNCTION" || statement.Command == "#FUNCTIONS" {
-					possible[name] = true
+			if statement.Kind != model.StatementDirective {
+				if !uncertain {
+					name = ""
 				}
 				continue
 			}
-			if !uncertain {
-				headerOpen = false
+			if statement.Command == "#FUNCTION" || statement.Command == "#FUNCTIONS" {
+				possible[name] = true
+				if _, exists := returns[name]; valid && exists {
+					delete(returns, name)
+					valid = false
+				} else if valid {
+					returns[name] = statement.Command == "#FUNCTIONS"
+				}
 			}
 		}
 	}
-	return possible
+	return possible, returns
 }

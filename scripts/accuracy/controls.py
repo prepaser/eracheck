@@ -141,12 +141,18 @@ def integer(n):
 
 def native(data):
     for i, row in enumerate(data["cases"]):
+        extra = []
         if row["kind"] == "numeric":
             op = {"divide": "/", "modulo": "%"}[row["operation"]]
             code, line, fault = 146, 2, "division"
+            if row["fault"] == "overflow":
+                extra.append(("ERA156", "main.erb", line))
             body = f"PRINTV {integer(row['left'])}{op}{integer(row['right'])}"
         else:
             code, line, fault = 138, 3, "bounds"
+            axes = zip(row["indices"], row["dimensions"], strict=True)
+            invalid = sum(not 0 <= index < size for index, size in axes)
+            extra = [("ERA138", "main.erb", line)] * max(0, invalid - 1)
             dims = ",".join(map(str, row["dimensions"]))
             indices = ":".join(map(integer, row["indices"]))
             body = f"#DIM USER_A,{dims}\nPRINTV USER_A:{indices}"
@@ -155,6 +161,7 @@ def native(data):
             code,
             line if row["fault"] == fault else None,
             {"main.erb": f"@MAIN\n{body}\nRETURN\n"},
+            extra,
         )
 
 
@@ -193,7 +200,8 @@ def main():
     args = parser.parse_args()
     counts = defaultdict(Counter)
     results = []
-    groups = [(e, list(checks())) for e in ("emuera-em", "emuera-1824", "common")]
+    controls = [(*case, SECONDARY.get(case[0], [])) for case in checks()]
+    groups = [(e, controls) for e in ("emuera-em", "emuera-1824", "common")]
     source_hashes = {}
     if args.native:
         data = json.loads(args.native.read_bytes())
@@ -210,14 +218,14 @@ def main():
             print(row)
 
     for engine, tests in groups:
-        for name, number, line, files in tests:
+        for name, number, line, files, extra in tests:
             code = f"ERA{number:03}"
             ds = observe(args.binary.resolve(), engine, files)
             actual = sorted({(file, n) for c, file, n in ds if c == code})
             file = {3: ".", 160: "CSV/FLAG.csv", 170: "main.erh"}.get(number, "main.erb")
             target = (file, line) if line is not None else None
             expected = [(code, file, line)] if target else []
-            check_all(name, engine, "full", expected + SECONDARY.get(name, []), ds)
+            check_all(name, engine, "full", expected + extra, ds)
             tp = int(target in actual)
             tally = counts[code]
             tally.update(
@@ -242,6 +250,7 @@ def main():
             for name, statement, expected in cases:
                 files = {"main.erb": f"@MAIN\n{statement}\nRETURN\n"}
                 check_all(name, engine, level, expected, observe(args.binary.resolve(), engine, files, level))
+    failed = sum(row["observed"] != row["expected"] for row in strict)
     args.output.write_text(
         json.dumps(
             {
@@ -250,6 +259,7 @@ def main():
                 "total": measures(sum(counts.values(), Counter())),
                 "scores": {k: measures(v) for k, v in sorted(counts.items())},
                 "observations": results,
+                "strict_mismatches": failed,
                 "strict_observations": strict,
             },
             indent=2,
@@ -257,8 +267,7 @@ def main():
         + "\n"
     )
     total = sum(counts.values(), Counter())
-    print(len(results), "cases", measures(total))
-    failed = sum(row["observed"] != row["expected"] for row in strict)
+    print(len(results), "target rule sites", measures(total))
     print(len(strict), "complete diagnostic lists,", failed, "mismatches")
     if total["fp"] or total["fn"] or failed:
         raise SystemExit(1)

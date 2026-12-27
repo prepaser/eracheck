@@ -28,6 +28,12 @@ type commandCheck struct {
 
 func newCommandCheck(a *Checker, source model.SourceFile, record model.StatementRecord, statement model.Statement, at model.Location) *commandCheck {
 	raw := semanticOperandSources(source, record, statement.Operands)
+	if a.config.Engine != "emuera-1824" {
+		switch statement.Command {
+		case "HTML_PRINT", "HTML_PRINT_ISLAND", "PLAYSOUND":
+			raw = model.PrintValueOperands(statement.Operands, model.DefaultSyntaxPolicy())
+		}
+	}
 	return &commandCheck{
 		a: a, at: at, cmd: statement.Command, rest: model.TrimSyntaxSpace(statement.Operands, model.DefaultSyntaxPolicy()),
 		raw: raw, trimmed: trimTrailingOmitted(raw),

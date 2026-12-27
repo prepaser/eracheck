@@ -115,7 +115,7 @@ func TestNumericFormattedPaddingPaths(t *testing.T) {
 		{"nonzero divisor after formatted numerator", `PRINTV STRLENS(@"{1,USER_WIDTH}")/1`, true},
 		{"formatted divisor before numerator", `PRINTV 0/STRLENS(@"{1,USER_WIDTH}")`, true},
 		{"nested string expression", `PRINTS TOSTR(STRLENS(@"{1,USER_WIDTH}"))`, true},
-		{"invalid output type", `PRINTS STRLENS(@"{1,USER_WIDTH}")`, false},
+		{"invalid output type", `PRINTS STRLENS(@"{1,USER_WIDTH}")`, true},
 		{"raw string assignment", `USER_S = {1,USER_WIDTH}`, true},
 		{"string expression assignment", `USER_S '= @"{1,USER_WIDTH}"`, true},
 		{"percent expression", `PRINTS @"%"x",USER_WIDTH%"`, false},

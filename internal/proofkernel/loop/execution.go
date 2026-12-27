@@ -212,7 +212,7 @@ func (s Scope) ExecutedIndexBounds(index expr.ExprCertificate, claim RangeWitnes
 		resolver.firstIteration = low
 	}
 	resolver.monotoneFlags = sourceMonotoneForFlags(s.source, w)
-	offset, ok := expr.AffineCounterOffset(index, w.Counter)
+	scale, offset, ok := counterTerms(index, w.Counter)
 	if !ok {
 		return 0, 0, false
 	}
@@ -220,12 +220,11 @@ func (s Scope) ExecutedIndexBounds(index expr.ExprCertificate, claim RangeWitnes
 	if !ok || !value.Known() {
 		return 0, 0, false
 	}
-	min, minOK := sourceCheckedAdd(low, offset)
-	max, maxOK := sourceCheckedAdd(high, offset)
-	if !minOK || !maxOK || value.Min != min || value.Max != max {
+	min, max, ok := affineCounterBounds(low, high, scale, offset)
+	if !ok || value.Min != min || value.Max != max {
 		return 0, 0, false
 	}
-	return forExecutionBounds(index, w, low, high, int(stepValue.Min), offset, s.source, resolver)
+	return forExecutionBounds(index, w, low, high, int(stepValue.Min), scale, offset, s.source, resolver)
 }
 
 type forGuard struct {
@@ -233,7 +232,7 @@ type forGuard struct {
 	truth      bool
 }
 
-func certifyForExecution(index expr.ExprCertificate, w RangeWitness, low, high, step, offset int, source *Source) bool {
+func certifyForExecution(index expr.ExprCertificate, w RangeWitness, low, high, step, scale, offset int, source *Source) bool {
 	x := w.Execution
 	if x == nil || x.BodyIndex < 0 || x.BodyIndex >= len(w.Body) || x.AccessOrdinal < 0 ||
 		w.Body[x.BodyIndex] != x.Statement || step == 0 {
@@ -246,11 +245,11 @@ func certifyForExecution(index expr.ExprCertificate, w RangeWitness, low, high, 
 		resolver.firstIteration = high
 	}
 	resolver.monotoneFlags = sourceMonotoneForFlags(source, w)
-	min, max, ok := forExecutionBounds(index, w, low, high, step, offset, source, resolver)
+	min, max, ok := forExecutionBounds(index, w, low, high, step, scale, offset, source, resolver)
 	return ok && min == x.Min && max == x.Max && (min < 0 || max >= w.Array.Size)
 }
 
-func forExecutionBounds(index expr.ExprCertificate, w RangeWitness, low, high, step, offset int, source *Source, resolver *forExecutionGateResolver) (int, int, bool) {
+func forExecutionBounds(index expr.ExprCertificate, w RangeWitness, low, high, step, scale, offset int, source *Source, resolver *forExecutionGateResolver) (int, int, bool) {
 	x := w.Execution
 	if x == nil || x.BodyIndex < 0 || x.BodyIndex >= len(w.Body) || x.AccessOrdinal < 0 ||
 		w.Body[x.BodyIndex] != x.Statement || step == 0 {
@@ -380,7 +379,7 @@ func forExecutionBounds(index expr.ExprCertificate, w RangeWitness, low, high, s
 	if step < 0 {
 		first = high
 	}
-	firstIndex, firstOK := sourceCheckedAdd(first, offset)
+	firstIndex, _, firstOK := affineCounterBounds(first, first, scale, offset)
 	failsInitially := false
 	for _, interval := range values {
 		if firstOK && first >= interval.Lo && first <= interval.Hi && (firstIndex < 0 || firstIndex >= w.Array.Size) {
@@ -397,11 +396,7 @@ func forExecutionBounds(index expr.ExprCertificate, w RangeWitness, low, high, s
 		if !exists {
 			continue
 		}
-		lo, ok = sourceCheckedAdd(lo, offset)
-		if !ok {
-			return 0, 0, false
-		}
-		hi, ok = sourceCheckedAdd(hi, offset)
+		lo, hi, ok = affineCounterBounds(lo, hi, scale, offset)
 		if !ok {
 			return 0, 0, false
 		}
@@ -1141,4 +1136,28 @@ func forGuardIntervalsWithResolver(expr syntax.Ref, counter string, truth bool, 
 		return trueValues, true
 	}
 	return falseValues, true
+}
+
+func counterTerms(index expr.ExprCertificate, counter string) (int, int, bool) {
+	if offset, ok := expr.AffineCounterOffset(index, counter); ok {
+		return 1, offset, true
+	}
+	return expr.AffineCounter(index, counter)
+}
+
+func affineCounterBounds(low, high, scale, offset int) (int, int, bool) {
+	a, aok := pkvalue.CheckedMul(low, scale)
+	b, bok := pkvalue.CheckedMul(high, scale)
+	if !aok || !bok {
+		return 0, 0, false
+	}
+	a, aok = sourceCheckedAdd(a, offset)
+	b, bok = sourceCheckedAdd(b, offset)
+	if !aok || !bok {
+		return 0, 0, false
+	}
+	if a > b {
+		a, b = b, a
+	}
+	return a, b, true
 }

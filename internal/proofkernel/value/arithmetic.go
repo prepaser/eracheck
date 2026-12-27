@@ -37,6 +37,22 @@ func CheckedMul(left, right int) (int, bool) {
 	return result, result/right == left
 }
 
+// WrappedIntBinary evaluates exact integer operations with runtime semantics.
+func WrappedIntBinary(op string, left, right int) (int, bool) {
+	var result int64
+	switch op {
+	case "+":
+		result = int64(left) + int64(right)
+	case "-":
+		result = int64(left) - int64(right)
+	case "*":
+		result = int64(left) * int64(right)
+	default:
+		return 0, false
+	}
+	return int(result), int64(int(result)) == result
+}
+
 func IntBinary(op string, left, right int) (int, bool) {
 	operation, ok := intBinaryOperations[op]
 	if !ok {

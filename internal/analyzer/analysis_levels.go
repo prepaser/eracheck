@@ -107,7 +107,7 @@ func load(root string, config model.Config, timer *stagemetrics.Collector, colle
 	finish := timer.Begin("frontend")
 	defer finish()
 	return frontend.Analyze(frontend.Request{
-		Root: root, Excludes: config.Exclude, Defines: config.Defines,
+		Root: root, Excludes: config.Exclude, Defines: config.Defines, Builtins: config.Builtins,
 		Engine: config.Engine, Encoding: config.Encoding,
 		ReservedMacroNames: contracts.ReservedMacroNames(config.Engine),
 		TypedOperands:      contracts.TypedOperandCommands(), FlowTypedOperands: contracts.FlowTypedOperandCommands(),

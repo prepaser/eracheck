@@ -51,9 +51,15 @@ func (a *projectAnalyzer) expressionValueType(store expr.Reader, id model.ExprID
 
 func (a *projectAnalyzer) callValueType(rawName string) (bool, bool) {
 	name := a.names.Function(rawName)
+	if !a.functionsFinalized && !a.resolvingLoadingExpr && a.sourcesComplete && !a.functionNamesUnknown &&
+		!a.runtimeFunctionOverrideDenied(rawName) && !a.names.LegacyCultureAmbiguous(rawName) && !a.symbols.IsAmbiguous(name) {
+		if result, known := a.functionReturnTypes[name]; known {
+			return result, true
+		}
+	}
 	if index, ok := a.functionIndex(rawName); ok && !a.resolvingLoadingExpr {
 		function := a.result.Functions[index]
-		if function.Expression && function.Definite && !function.Ambiguous && !function.Duplicate && !a.symbols.IsAmbiguous(name) {
+		if (a.functionsFinalized || a.functionReturnTypes == nil) && function.Expression && function.Definite && !function.Ambiguous && !function.Duplicate && !a.symbols.IsAmbiguous(name) {
 			return function.StringReturn, true
 		}
 		if function.Expression || function.Ambiguous || function.Duplicate || a.symbols.IsAmbiguous(name) {

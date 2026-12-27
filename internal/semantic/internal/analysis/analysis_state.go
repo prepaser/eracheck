@@ -46,6 +46,7 @@ func newProjectAnalyzer(project model.Project, config model.Config) *projectAnal
 		}
 	}
 	config.Builtins = symbols.NormalizeBuiltinNames(config.Builtins, names.Function)
+	expressionMethods, functionReturnTypes := functionMethods(project, names)
 	analyzer := &projectAnalyzer{
 		config:                  config,
 		loader:                  loader,
@@ -54,7 +55,8 @@ func newProjectAnalyzer(project model.Project, config model.Config) *projectAnal
 		globalConstants:         map[string]int{},
 		onlyEvents:              map[string]model.Location{},
 		functionNames:           symbols.DeclaredFunctionNames(project, names),
-		expressionMethods:       possibleExpressionMethods(project, names),
+		expressionMethods:       expressionMethods,
+		functionReturnTypes:     functionReturnTypes,
 		conditionalBranchFacts:  map[conditionalFactKey]struct{}{},
 		uncertainLocations:      map[model.Location]bool{},
 		runtimeConfigCandidates: map[runtimeConfigCandidateKey]bool{},
@@ -119,6 +121,7 @@ type projectAnalyzer struct {
 	onlyEvents                 map[string]model.Location
 	functionNames              map[string]struct{}
 	expressionMethods          map[string]bool
+	functionReturnTypes        map[string]bool
 	functionsFinalized         bool
 	pendingMetadataTargets     []pendingMetadataTarget
 	uncertainLoaderHeaders     []model.FunctionSymbol

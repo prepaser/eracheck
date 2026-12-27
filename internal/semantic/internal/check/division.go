@@ -71,6 +71,18 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 		}
 		return
 	}
+	html := emHTMLConstruction(command, a.config.Engine)
+	output := stringOutputCommand(command)
+	var all []model.OperandRecord
+	switch {
+	case html:
+		all = splitPrintValueConstructionOperands(source, record, statement)
+	case output, command == "BAR", command == "BARL":
+		all = splitConstructionOperands(source, record, statement)
+	}
+	if a.constructionRejected(source.IR, all, command) {
+		return
+	}
 	var guardedOperands map[model.TextRef]bool
 	guardedOperandsKnown := false
 	evaluated := source.IR.Operands(detail.Evaluated)
@@ -83,12 +95,28 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 		}
 	}
 	operands := evaluated
+	if html || output && len(all) > 1 {
+		operands = all
+	}
 	if detail.AssignmentMode == model.AssignmentExpression && detail.Construction.Count != 0 {
 		operands = append(append([]model.OperandRecord(nil), evaluated...), source.IR.Operands(detail.Construction)...)
 	}
 	for index, operand := range operands {
+		if html && strings.HasPrefix(strings.TrimSpace(source.IR.Text(operand.Text)), "'") {
+			continue
+		}
+		if output && index == 1 {
+			if isString, known := a.constructionType(source.IR.Text(all[0].Text)); !known || !isString {
+				return
+			}
+		}
+		if html && index > 0 {
+			if isString, known := a.constructionType(source.IR.Text(operand.Text)); known && isString {
+				return
+			}
+		}
 		runtime, construction := a.commandDivisionPolicy(source.IR, detail, command, operand)
-		if index >= len(evaluated) {
+		if output && index > 0 || !html && index >= len(evaluated) {
 			runtime = false
 		}
 		if !runtime && !construction {
@@ -106,7 +134,7 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 			}
 		}
 		if !strings.ContainsAny(source.IR.Text(operand.Text), "/%") {
-			if printValueConstruction(command) || callValueConstruction(command) {
+			if printValueConstruction(command) || callValueConstruction(command) || output {
 				reader, id, ok := a.commandDivisionExpression(source.IR, detail, command, operand)
 				if ok && reductionPrefixBlockedInPhase(reader, id, a.resolveIntegerCall, a.builtinSpec, true, a.literalArrayReductionFails) {
 					return

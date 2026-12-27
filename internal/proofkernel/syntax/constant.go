@@ -157,6 +157,11 @@ func BinaryResult(operator string, left, right ConstantResult) ConstantResult {
 			return UnknownConstant()
 		}
 	}
+	if left.Value.Constant() && right.Value.Constant() {
+		if result, ok := value.WrappedIntBinary(operator, left.Value.Min, right.Value.Min); ok {
+			return KnownConstant(value.Constant(result))
+		}
+	}
 	result := value.Binary(operator, left.Value, right.Value)
 	if !result.Tracked() {
 		return UnknownConstant()

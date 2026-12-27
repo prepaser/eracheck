@@ -6,10 +6,11 @@ import (
 	"github.com/prepaser/eracheck/internal/proofkernel/source"
 	"github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
 	"github.com/prepaser/eracheck/internal/proofkernel/syntax"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func CertifiesArrayAssignmentSpan(target, index ExprCertificate, values, indexes []ExprCertificate, count *lineage.RuntimeFactLineageWitness, statement uint32, owner, name string, limit int, declaration source.ArrayDeclarationWitness, shape source.VariableShapeCapability, authority *graph.CFGAuthority, wantZero bool) (Value, int, bool) {
-	if len(values) < 2 || limit <= 0 || authority == nil || !authority.Valid() || declaration.SourceAuthority == nil ||
+	if limit <= 0 || authority == nil || !authority.Valid() || declaration.SourceAuthority == nil ||
 		!declaration.SourceAuthority.ValidConsumer(owner, declaration) || !source.CertifiesArrayValueDeclaration(declaration, target.NamePolicy) ||
 		len(declaration.Dimensions) == 0 || declaration.Dimensions[len(declaration.Dimensions)-1] != limit ||
 		!target.NamePolicy.Equal(NameVariables, declaration.Name, name) ||
@@ -21,12 +22,19 @@ func CertifiesArrayAssignmentSpan(target, index ExprCertificate, values, indexes
 		return Value{}, 0, false
 	}
 	right, operator, ok := certifiedArrayTargetSource(target, statement, owner, authority)
-	if !ok || operator != "=" && operator != "'=" || declaration.String != (operator == "'=") {
+	if !ok || operator != "=" && operator != "'=" {
 		return Value{}, 0, false
 	}
-	parts, ok := syntax.SplitTopLevel(right)
-	if !ok || len(parts) != len(values) {
-		return Value{}, 0, false
+	var parts []string
+	if declaration.String && operator == "=" {
+		if _, plain := runtimelex.PlainFormText(right); !plain || len(values) != 0 {
+			return Value{}, 0, false
+		}
+	} else {
+		parts, ok = syntax.SplitTopLevel(right)
+		if !ok || len(values) == 0 || len(parts) != len(values) || declaration.String != (operator == "'=") {
+			return Value{}, 0, false
+		}
 	}
 	context, ok := target.EvaluationSources.(expr.EvaluationContextReader)
 	if !ok {

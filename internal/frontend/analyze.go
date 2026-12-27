@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/prepaser/eracheck/internal/contracts"
 	"github.com/prepaser/eracheck/internal/model"
 	"github.com/prepaser/eracheck/internal/runtimelex"
 )
@@ -910,6 +911,19 @@ func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Stateme
 		syntaxPolicy:              requestSyntaxPolicy(p.request),
 	}
 	_, context.policyKnown = p.request.ExpressionPolicies[directive]
+	if p.request.ExpressionPolicies != nil && statement.Kind == model.StatementCommand && assignment.Operator == "" {
+		_, increment := model.ParseIncrement(statement.Text, context.syntaxPolicy)
+		if !increment {
+			spec, known := contracts.BuiltinView(statement.Command)
+			context.opaqueOperands = !known || !contracts.BuiltinCommandAvailable(spec, p.request.Engine)
+			for builtin, enabled := range p.request.Builtins {
+				if enabled && strings.EqualFold(builtin, statement.Command) {
+					context.opaqueOperands = true
+					break
+				}
+			}
+		}
+	}
 	context.syntaxUncertain = p.syntaxLineAmbiguous || caseUncertain
 	record := compactStatement(statement, assignment, context)
 	if syntaxInvalid {

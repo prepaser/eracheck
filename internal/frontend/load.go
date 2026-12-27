@@ -19,6 +19,7 @@ type Request struct {
 	ReservedMacroNames               map[string]bool
 	Excludes                         []string
 	Defines                          map[string]bool
+	Builtins                         map[string]bool
 	TypedOperands                    map[string]bool
 	FlowTypedOperands                map[string]bool
 	ExpressionPolicies               map[string]model.ExpressionPolicy

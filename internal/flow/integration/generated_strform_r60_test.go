@@ -38,7 +38,7 @@ func TestGeneratedSTRFORMRuntimeFailures(t *testing.T) {
 			{"generated joined value", "USER_S '= \"{1/USER_Z}\"\nIF RAND:2\nUSER_Z=1\nENDIF", `PRINTS STRFORM(@"%USER_S%")`, "", ""},
 			{"generated changed value", "USER_S '= \"{1/USER_Z}\"\nUSER_Z=1", `PRINTS STRFORM(@"%USER_S%")`, "", ""},
 			{"wrong destination", "", `USER_N = STRFORM("{1/0}")`, "", "ERA148"},
-			{"wrong output type", "", `PRINTS STRLENS(STRFORM("{1/0}"))`, "", ""},
+			{"wrong output type", "", `PRINTS STRLENS(STRFORM("{1/0}"))`, "", "ERA156"},
 			{"display skipped", "", "SKIPDISP 1\n" + `PRINTS STRFORM("{1/0}")`, "", ""},
 			{"shadowed method", "", `PRINTS STRFORM("{1/0}")`, "@STRFORM(ARGS)\n#FUNCTIONS\nRETURNF \"ok\"\n", ""},
 			{"width before division", "", `PRINTS STRFORM("{1,-1}{1/0}")`, "", "ERA156"},

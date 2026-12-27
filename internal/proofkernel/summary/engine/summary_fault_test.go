@@ -11,7 +11,7 @@ import (
 func TestSummaryVerifierRejectsFaultReturnClaims(t *testing.T) {
 	for _, source := range []string{
 		"(1 / 0) && 0", "(1 % 0) || 1", "-(1 / 0)", "1 ? (1 / 0) # 0",
-		"ABS(1 / 0) && 0", "(9223372036854775807 + 1) && 0",
+		"ABS(1 / 0) && 0",
 	} {
 		t.Run(source, func(t *testing.T) {
 			f := SummaryFunction{
@@ -27,9 +27,10 @@ func TestSummaryVerifierRejectsFaultReturnClaims(t *testing.T) {
 	}
 }
 
-func TestSummaryVerifierKeepsSkippedFaults(t *testing.T) {
+func TestSummaryVerifierCertifiesCompletedReturns(t *testing.T) {
 	for source, want := range map[string]int{
-		"0 && (1 / 0)": 0, "1 || (1 / 0)": 1,
+		"(9223372036854775807 + 1) && 0": 0,
+		"0 && (1 / 0)":                   0, "1 || (1 / 0)": 1,
 		"0 !& (1 / 0)": 1, "1 !| (1 / 0)": 0,
 		"1 ? 7 # (1 / 0)": 7, "0 ? (1 / 0) # 8": 8,
 	} {

@@ -38,6 +38,9 @@ func (c typedRangeIndexContext) Execution(candidate typedRangeIndexCandidate, or
 			conditionalBody = sourceScope.HasConditionalControl()
 		}
 	}
+	if candidate.scale != 1 {
+		return c.sourceExecution(candidate, ordinal, proof, sourceScope, true)
+	}
 	command := c.ir.Statement().Command
 	plan := execution.Bind(c.ir, command)
 	var roots []flowir.OperandIR

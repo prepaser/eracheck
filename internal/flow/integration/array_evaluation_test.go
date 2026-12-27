@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -116,5 +117,25 @@ ENDIF
 	lines := diagnosticLines(r.Diagnostics, "ERA138")
 	if want := []int{5, 11, 17, 26}; !slices.Equal(lines, want) {
 		t.Fatalf("ERA138 lines = %v, want %v: %+v", lines, want, r.Diagnostics)
+	}
+}
+
+func TestBoundsOnEveryReachingPath(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{"SIF ARG<0\nPRINTV VALUES:ARG:0", true},
+		{"SIF ARG>=2\nPRINTV VALUES:ARG:0", true},
+		{"USER_X=2\nSIF ARG\nUSER_X=3\nPRINTV VALUES:USER_X:0", true},
+		{"USER_X=-1\nSIF ARG\nUSER_X=2\nPRINTV VALUES:USER_X:0", true},
+		{"IF ARG\nUSER_X=2\nUSER_Y=0\nELSE\nUSER_X=0\nUSER_Y=3\nENDIF\nVALUES:USER_X:USER_Y=0", true},
+		{"IF ARG\nUSER_X=2\nUSER_Y=0\nELSE\nUSER_X=0\nUSER_Y=2\nENDIF\nPRINTV VALUES:USER_X:USER_Y", false},
+	} {
+		source := "@MAIN(ARG)\n#DIM VALUES,2,3\n#DIM USER_X\n#DIM USER_Y\n" + tc.body + "\nRETURN\n"
+		result := analyzeSource(t, source, Options{})
+		if hasDiagnostic(result, "ERA138", 5+strings.Count(tc.body, "\n")) != tc.want {
+			t.Errorf("%s: %+v", tc.body, result.Diagnostics)
+		}
 	}
 }

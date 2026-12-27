@@ -39,7 +39,7 @@ func (a *Checker) checkDisplayCommand(source model.SourceFile, record model.Stat
 
 func (a *Checker) checkPrintValueCommand(source model.SourceFile, record model.StatementRecord, statement model.Statement, at model.Location) {
 	c := newCommandCheck(a, source, record, statement, at)
-	if omittedArguments(c.trimmed) {
+	if omittedArguments(model.PrintValueOperands(statement.Operands, model.DefaultSyntaxPolicy())) {
 		c.add("ERA156", c.cmd+commandArgumentsCannotBeOmitted)
 	}
 	c.commit()

@@ -20,7 +20,7 @@ func compactIndexUses(statement model.Statement, context statementCompactContext
 	if context.expressionPolicy.DebugOnly && !context.debug {
 		return model.IndexUseRange{}
 	}
-	if context.policyKnown && printValueExpressionCommand(statement.Command) {
+	if context.policyKnown && printValueLexingCommand(statement.Command) {
 		spans = printValueOperandSpans(statement, context.syntaxPolicy)
 		fields := printValueFields(statement.Text, spans, context.syntaxPolicy)
 		return compactIndexSpans(statement, context, appendUniqueExpressionSpans(spans, fields.spans(false)))

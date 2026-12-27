@@ -26,6 +26,9 @@ func (a *Checker) commandContract(source model.SourceFile, statementID model.Sta
 	if printValueOutputCommand(statement.Command) {
 		a.checkPrintValueCommand(source, record, statement, at)
 	}
+	if stringOutputCommand(statement.Command) {
+		a.checkPrintStringCommand(source, record, statement, at)
+	}
 	targets := contracts.ReadonlyCommandTargetArguments(statement.Command)
 	var arguments []string
 	if len(targets) > 0 || statement.Command == "ADDCHARA" || statement.Command == "ADDSPCHARA" {

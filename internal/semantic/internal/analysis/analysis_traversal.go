@@ -178,11 +178,13 @@ func (a *projectAnalyzer) commandStatement(source model.SourceFile, statementID 
 	commandChecker := a.newCommandChecker()
 	commandInput := check.CommandInput{Source: source, Record: record, Statement: statement, StatementID: statementID, At: at}
 	a.applyCheckReport(commandChecker.Check(commandInput))
-	a.expressionReferences(source, statementID, record, statement, at)
 	runtimeChecks := len(a.result.RuntimeChecks)
-	a.applyCheckReport(a.newSourceChecker().Division(check.SourceInput{
-		Source: source, Record: record, StatementID: statementID, At: at, Command: statement.Command,
-	}))
+	if !detail.OpaqueOperands {
+		a.expressionReferences(source, statementID, record, statement, at)
+		a.applyCheckReport(a.newSourceChecker().Division(check.SourceInput{
+			Source: source, Record: record, StatementID: statementID, At: at, Command: statement.Command,
+		}))
+	}
 	a.checkSourceFacts(source, record, statement, at)
 	a.recordEventCall(statement, at)
 	a.result.Candidates = append(a.result.Candidates, commandChecker.Context(commandInput,

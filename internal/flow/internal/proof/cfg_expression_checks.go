@@ -91,7 +91,7 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 		if claim.kind == flowreport.ProofZeroDivisor && (!claim.loadTimeReduction || compound) || claim.kind == flowreport.ProofRuntimeFailure || claim.kind == flowreport.ProofCharacterFailure ||
 			claim.kind == flowreport.ProofOutOfBounds && (claim.constructionBounds || compound || claim.span != nil || batch) {
 			c.result.Metrics.RecordProofSemanticCandidate(claim.kind)
-			if addSemanticProofClaim(c.result, node.Location(), claim) && claim.kind == flowreport.ProofOutOfBounds && batch && c.reportedOrderedArrays != nil {
+			if addSemanticProofClaim(c.result, node.Location(), claim) && claim.kind == flowreport.ProofOutOfBounds && (batch || claim.span != nil) && c.reportedOrderedArrays != nil {
 				c.reportedOrderedArrays[statement] = true
 			}
 		}
@@ -126,6 +126,9 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 		return
 	}
 	evaluated := c.evaluatedOperands(at, node, state)
+	if operands, ok, _ := c.htmlConstructionOperands(node, state); ok {
+		evaluated = operands
+	}
 	if node.Command() == "CASE" {
 		evaluated = c.caseEvaluatedOperands(at, node)
 	}

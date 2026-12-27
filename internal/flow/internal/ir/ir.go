@@ -49,7 +49,8 @@ func (ir Statement) UncertainOperands() bool {
 		return false
 	}
 	mode, _ := ir.Model.Reader.AssignmentMode(record.Detail)
-	return mode == model.AssignmentUncertain || record.Flags&(model.StatementUncertainOperands|model.StatementSyntaxInvalid|model.StatementFlowInvalid) != 0
+	detail, _ := ir.Model.Reader.StatementDetail(record.Detail)
+	return detail.OpaqueOperands || mode == model.AssignmentUncertain || record.Flags&(model.StatementUncertainOperands|model.StatementSyntaxInvalid|model.StatementFlowInvalid) != 0
 }
 
 func (ir Statement) ConditionalPresence() bool {
@@ -1287,7 +1288,7 @@ func (ir Statement) CachedEvaluatedOperandView() (OperandView, bool) {
 	}
 	detail, ok := ir.Model.Reader.StatementDetail(record.Detail)
 	if !ok || detail.Evaluated.Count == 0 {
-		return OperandView{}, ok
+		return OperandView{}, true
 	}
 	return OperandView{Arena: ir.Model.Arena, Reader: ir.Model.Reader, Span: detail.Evaluated}, true
 }

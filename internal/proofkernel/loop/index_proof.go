@@ -46,13 +46,12 @@ func certifiesForIndexOutOfBoundsWithFailure(index expr.ExprCertificate, witness
 		return witnessFailure("lineage", "invalid-for-bounds")
 	}
 	counterLow, counterHigh := low, high
-	offset, ok := expr.AffineCounterOffset(index, witness.Counter)
+	scale, offset, ok := counterTerms(index, witness.Counter)
 	if !ok {
 		return witnessFailure("lineage", "index-not-affine-counter")
 	}
-	low, lowOK := sourceCheckedAdd(low, offset)
-	high, highOK := sourceCheckedAdd(high, offset)
-	if !lowOK || !highOK {
+	low, high, ok = affineCounterBounds(low, high, scale, offset)
+	if !ok {
 		return witnessFailure("lineage", "for-range-overflow")
 	}
 	if low >= 0 && high < witness.Array.Size {
@@ -68,7 +67,7 @@ func certifiesForIndexOutOfBoundsWithFailure(index expr.ExprCertificate, witness
 	if value.Min != low || value.Max != high {
 		return false, VerificationFailure{Stage: "final", Reason: "index-value-mismatch", Expected: pkvalue.Interval(low, high), Actual: value}
 	}
-	if witness.Execution != nil && !certifyForExecution(index, witness, counterLow, counterHigh, int(step.Min), offset, witness.source) {
+	if witness.Execution != nil && !certifyForExecution(index, witness, counterLow, counterHigh, int(step.Min), scale, offset, witness.source) {
 		return witnessFailure("source", "executed-index-not-certified")
 	}
 	return true, VerificationFailure{}

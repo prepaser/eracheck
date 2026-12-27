@@ -33,6 +33,7 @@ type Context struct {
 	Started              bool                    `json:"-"`
 	Memo                 *AbstractEvaluationMemo `json:"-"`
 	ReplayBudget         *AbstractReplayBudget   `json:"-"`
+	branchBudget         *int
 	completion           *pkexpr.Completion
 }
 
@@ -536,17 +537,23 @@ func evalAbstractConditional(arena *flowir.Arena, node model.ExprNode, state Con
 		}
 		return EvalAbstractStateID(arena, node.Third, state)
 	}
-	if state.Editor != nil && state.inFormattedBody && (ExpressionHasUnsafeCall(arena, node.Right, state.Reader) || ExpressionHasUnsafeCall(arena, node.Third, state.Reader)) {
+	if state.Editor != nil && (ExpressionHasStateMutation(arena, node.Right) || ExpressionHasStateMutation(arena, node.Third) ||
+		state.inFormattedBody && (ExpressionHasUnsafeCall(arena, node.Right, state.Reader) || ExpressionHasUnsafeCall(arena, node.Third, state.Reader))) {
+		if state.branchBudget == nil {
+			remaining := 32
+			state.branchBudget = &remaining
+		}
+		if *state.branchBudget == 0 {
+			state.Editor.ClearMutableFacts()
+			return flowvalue.Unknown()
+		}
+		*state.branchBudget--
 		left, right := cloneEvaluationState(state), cloneEvaluationState(state)
 		left.completion, right.completion = nil, nil
 		leftValue := EvalAbstractStateID(arena, node.Right, left)
 		rightValue := EvalAbstractStateID(arena, node.Third, right)
 		joinEvaluationStates(state.Editor, left.Editor, right.Editor)
 		return flowvalue.JoinValue(leftValue, rightValue)
-	}
-	if state.Editor != nil && (ExpressionHasStateMutation(arena, node.Right) || ExpressionHasStateMutation(arena, node.Third)) {
-		state.Editor.ClearMutableFacts()
-		return flowvalue.Unknown()
 	}
 	state.completion = nil
 	return flowvalue.JoinValue(EvalAbstractStateID(arena, node.Right, state), EvalAbstractStateID(arena, node.Third, state))

@@ -19,6 +19,7 @@ import (
 	pklineage "github.com/prepaser/eracheck/internal/proofkernel/lineage"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	proofsource "github.com/prepaser/eracheck/internal/proofkernel/source"
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 type assignmentOutcome struct {
@@ -229,7 +230,7 @@ func (c abstractCheckContext) assignmentMultiSelectorFault(at int, ir flowir.Sta
 	var invalidValue flowvalue.Value
 	for axis, id := range selectors {
 		index := assignment.Target.Subexpression(id)
-		if !index.Parsed || floweval.ExpressionHasStateMutation(index.Arena, id) || floweval.ExpressionHasUnsafeCall(index.Arena, id, state) {
+		if !index.Parsed {
 			return proofClaim{}, false
 		}
 		certificate := flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(
@@ -536,7 +537,11 @@ func (c abstractCheckContext) assignmentBatchFault(at int, node flowcfg.Node, st
 	}
 	ir := flowcfg.CfgNodeIR(node)
 	assignment, ok := ir.CachedAssignment()
-	if !ok || assignment.Operator != "=" && assignment.Operator != "'=" || !assignment.Target.Parsed || assignment.Value.Parsed {
+	if !ok || assignment.Operator != "=" && assignment.Operator != "'=" || !assignment.Target.Parsed {
+		return proofClaim{}, false
+	}
+	if assignment.Value.Parsed && !floweval.ExpressionHasStateMutation(assignment.Target.Arena, assignment.Target.Expression) &&
+		!floweval.ExpressionHasStateMutation(assignment.Value.Arena, assignment.Value.Expression) {
 		return proofClaim{}, false
 	}
 	target, ok := assignment.Target.Node()
@@ -545,26 +550,34 @@ func (c abstractCheckContext) assignmentBatchFault(at int, node flowcfg.Node, st
 	}
 	name := flowir.StateName(c.namePolicy, pkpolicy.NameVariables, assignment.Target.Arena.SymbolValue(target.Symbol()))
 	declaration, ok := c.runtimeProof.SummaryArrayDeclaration(c.functionName, name)
-	if !ok || !proofsource.CertifiesArrayValueDeclaration(declaration, c.namePolicy) || declaration.String != (assignment.Operator == "'=") {
+	if !ok || !proofsource.CertifiesArrayValueDeclaration(declaration, c.namePolicy) || declaration.String != (assignment.Operator == "'=" || node.RawStringAssignment) {
 		return proofClaim{}, false
 	}
-	arena := flowir.NewExprArena()
-	arena.NamePolicy = c.namePolicy
-	cursor := flowir.NewTopLevelCursor(assignment.Value.Source())
 	var values []flowir.OperandIR
-	for {
-		part, ok := cursor.Next()
-		if !ok {
-			break
-		}
-		value := flowir.NewOperandIRIn(arena, part)
-		if !value.Parsed {
+	if node.RawStringAssignment {
+		if _, plain := runtimelex.PlainFormText(assignment.Value.Source()); !plain {
 			return proofClaim{}, false
 		}
-		values = append(values, value)
-	}
-	if len(values) < 2 {
-		return proofClaim{}, false
+	} else if assignment.Value.Parsed {
+		values = []flowir.OperandIR{assignment.Value}
+	} else {
+		arena := flowir.NewExprArena()
+		arena.NamePolicy = c.namePolicy
+		cursor := flowir.NewTopLevelCursor(assignment.Value.Source())
+		for {
+			part, ok := cursor.Next()
+			if !ok {
+				break
+			}
+			value := flowir.NewOperandIRIn(arena, part)
+			if !value.Parsed {
+				return proofClaim{}, false
+			}
+			values = append(values, value)
+		}
+		if len(values) == 0 {
+			return proofClaim{}, false
+		}
 	}
 	if !declaration.CharacterData && declaration.Dimension == 1 && target.Count == 1 {
 		index := assignment.Target.Subexpression(assignment.Target.Arena.ArgumentAt(int(target.Left)))
@@ -579,7 +592,9 @@ func (c abstractCheckContext) assignmentBatchFault(at int, node flowcfg.Node, st
 	}
 	statement := model.StatementID(ir.Index())
 	source := flowcertificate.SummaryDeclarationSource{Authority: c.runtimeProof, Owner: c.functionName, Statement: statement}
-	assignment.Value = values[len(values)-1]
+	if len(values) > 0 {
+		assignment.Value = values[len(values)-1]
+	}
 	targetClaim, targetFault := c.assignmentMultiSelectorFault(at, ir, assignment, target, declaration, state)
 	if targetFault && targetClaim.constructionBounds {
 		return targetClaim, true
@@ -591,7 +606,7 @@ func (c abstractCheckContext) assignmentBatchFault(at int, node flowcfg.Node, st
 			return proofClaim{}, false
 		}
 	}
-	if strings.ContainsAny(ir.Statement().Operands, "/%(:") {
+	if len(values) > 0 && strings.ContainsAny(ir.Statement().Operands, "/%(:") {
 		if claim, failed := c.batchOrderedRHSFailure(at, node, state, assignment.Target, values, name, declaration); failed {
 			return claim, true
 		}
@@ -656,14 +671,16 @@ func (c abstractCheckContext) assignmentBatchFault(at int, node flowcfg.Node, st
 	valuesAtIndexes := make([]flowvalue.Value, len(selectors))
 	failedAxis := -1
 	for axis, selector := range indexes {
-		if len(writes) != 0 {
+		var value flowvalue.Value
+		var known bool
+		if len(writes) != 0 || floweval.ExpressionHasStateMutation(selector.Arena, selector.Expression) {
 			ref := flowir.ExprRef{Arena: selector.Arena, ID: selector.Expression}
 			if !c.FactLineage().VerifyExpression(at, ref) {
 				return proofClaim{}, false
 			}
 			certificate := flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(
 				ref, state, selector.Source(), source, c.functionName))
-			_, _, _, failure := pkexpr.ReplayOrderedNumericExpression(certificate, writes)
+			replayed, next, complete, failure := pkexpr.ReplayOrderedNumericExpression(certificate, writes)
 			if failure.Kind == pkexpr.OrderedZeroDivisor {
 				shape, known := c.runtimeProof.CertificateVariableShape(c.functionName, name)
 				if !known {
@@ -680,8 +697,16 @@ func (c abstractCheckContext) assignmentBatchFault(at int, node flowcfg.Node, st
 				}
 				return claim, verifyProofClaim(claim)
 			}
+			if !complete {
+				return proofClaim{}, false
+			}
+			var memo *floweval.AbstractEvaluationMemo
+			value = applySequentialDiagnosticExpression(selector.Arena, selector.Expression, sequential, &memo, c.runtimeProof, statement)
+			known = flowvalue.SameProofValue(value, flowcertificate.AbstractValueFromKernel(replayed))
+			writes = next
+		} else {
+			value, known = c.verifiedRuntimeOperand(at, statement, selector, sequential)
 		}
-		value, known := c.verifiedRuntimeOperand(at, statement, selector, sequential)
 		if !known || !value.IsConstant() {
 			return proofClaim{}, false
 		}

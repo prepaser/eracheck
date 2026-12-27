@@ -22,7 +22,7 @@ python -B scripts/accuracy/native/probe.py --runtime "$STATEMENTS_DIR" > /tmp/em
 python -B scripts/accuracy/controls.py /tmp/eracheck --native /tmp/emuera.json --output /tmp/controls.json
 ```
 
-These observations use only the EM profile. The operand values and error classifications come from the extracted runtime implementations. Overflow with a nonzero divisor is negative for ERA146. A multidimensional index outside both axes is one positive ERA138 site. The harness uses arithmetic to construct the minimum signed integer without relying on parser-specific literal conversion.
+These observations use only the EM profile. The operand values and error classifications come from the extracted runtime implementations. Overflow with a nonzero divisor is negative for ERA146. A multidimensional index outside both axes is one positive ERA138 site. The strict comparison expects ERA156 on overflow and one ERA138 per invalid axis. The report records the number of differing lists in `strict_mismatches`. The harness uses arithmetic to construct the minimum signed integer without relying on parser-specific literal conversion.
 
 The report records every observation, source hashes for the optional native methods and per-code scores. The command exits 1 on any disagreement. The three engine settings share implementations. Treat these checks as a regression suite.
 
