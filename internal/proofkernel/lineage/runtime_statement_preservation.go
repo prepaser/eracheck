@@ -104,6 +104,9 @@ func VerifyRuntimeStatementPreservation(w RuntimeStatementPreservationWitness) R
 	var verifiedCalls []RuntimeExpressionCallPreservationWitness
 	invalidCall := false
 	for _, call := range w.Calls {
+		if runtimeIgnoredStatementCall(w, call.Target) {
+			continue
+		}
 		if !runtimeExpressionCallContextMatches(call, w.Profile, w.profileBound, w.SyntaxPolicy, w.Authority) {
 			invalidCall = true
 			continue
@@ -132,6 +135,7 @@ func VerifyRuntimeStatementPreservation(w RuntimeStatementPreservationWitness) R
 		}
 		w = filtered
 	}
+	w.Calls = verifiedCalls
 	source := trimSyntaxSpace(w.Source, w.SyntaxPolicy)
 	if source == "" || strings.HasPrefix(source, ";") || strings.HasPrefix(source, "@") || strings.HasPrefix(source, "$") {
 		return RuntimeStatementPreservationResult{Certified: true}
@@ -257,6 +261,29 @@ func VerifyRuntimeStatementPreservation(w RuntimeStatementPreservationWitness) R
 		return failure
 	}
 	return verifyRuntimeStatementCalls(w, fact, command, contract.Effect)
+}
+
+func runtimeIgnoredStatementCall(w RuntimeStatementPreservationWitness, target string) bool {
+	command, operands := sourceCommandWithPolicy(w.Source, w.SyntaxPolicy)
+	limit, ok := pkcontracts.RuntimeOperandLimit(command)
+	if !ok {
+		return false
+	}
+	parts := summarySourceOperandParts(operands)
+	if len(parts) <= limit {
+		return false
+	}
+	for _, part := range parts[:limit] {
+		if sourceContainsEvaluatedFormat(part) || !withSourceExpressionNamePolicy(part, callSiteExpressionPolicy(w.NamePolicy), w.SyntaxPolicy, func(summaryExprRef) bool { return true }) {
+			return false
+		}
+		for _, name := range sourceCallNamesRaw(part) {
+			if w.NamePolicy.Equal(NameFunctions, name, target) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func runtimeSkippedTimedWait(w RuntimeStatementPreservationWitness, command string) bool {
@@ -411,6 +438,9 @@ func verifyRuntimeExpressionMutations(
 		return RuntimeStatementPreservationResult{Certified: true}
 	}
 	parts := summarySourceOperandParts(source)
+	if limit, ok := pkcontracts.RuntimeOperandLimit(command); ok && len(parts) > limit {
+		parts = parts[:limit]
+	}
 	if len(parts) == 0 {
 		return runtimeStatementFailure(RuntimeFactLineageEvaluatedCallUnverified, command, "evaluated-expression", "")
 	}
@@ -653,6 +683,13 @@ func verifyRuntimeStatementCalls(
 ) RuntimeStatementPreservationResult {
 	source := w.Source
 	opcode, operands := sourceCommandWithPolicy(source, w.SyntaxPolicy)
+	if limit, ok := pkcontracts.RuntimeOperandLimit(opcode); ok {
+		parts := summarySourceOperandParts(operands)
+		if len(parts) > limit {
+			operands = strings.Join(parts[:limit], ",")
+			source = opcode + " " + operands
+		}
+	}
 	if runtimeOutputWait(opcode) && fact != "TARGET" && !runtimeCharacterFact(fact) {
 		return runtimeStatementFailure(RuntimeFactLineageEffectOverlap, command, "wait", effect)
 	}

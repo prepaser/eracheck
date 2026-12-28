@@ -147,16 +147,8 @@ func (v runtimeFactLineageVerifier) copiedValue(index int, ir flowir.Statement, 
 		return pklineage.RuntimeFactWitness{}, false
 	}
 	rhs := assignment.Value
-	source, ok := assignmentSourceFact(rhs, v.proof.NamePolicy)
-	if !ok {
-		return pklineage.RuntimeFactWitness{}, false
-	}
 	state, reached := v.states.Reader(index)
 	if !reached {
-		return pklineage.RuntimeFactWitness{}, false
-	}
-	source, value, present := v.writeOrigin(ir, state, source)
-	if !present || !value.IsConstant() {
 		return pklineage.RuntimeFactWitness{}, false
 	}
 	result := floweval.EvalAbstractStateID(rhs.Arena, rhs.Expression, floweval.Context{Reader: state})
@@ -176,7 +168,27 @@ func (v runtimeFactLineageVerifier) copiedValue(index int, ir flowir.Statement, 
 		})
 	}
 	witness, ok := runtimeEffectFactWitness(v.proof, ir, effect, name, result, flowvalue.Unknown())
-	if !ok || !v.lineage.reads.BindCopy(&witness, index, source, flowcertificate.KernelProofValue(value)) {
+	if !ok {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	if floweval.ExpressionHasStateMutation(rhs.Arena, rhs.Expression) {
+		owner := flowir.StatementFunctionOwner(ir)
+		certificate := floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(
+			flowir.ExprRef{Arena: rhs.Arena, ID: rhs.Expression}, state, rhs.Source(),
+			flowcertificate.SummaryDeclarationSource{Authority: v.proof, Owner: owner, Statement: model.StatementID(ir.Index())}, owner)
+		if v.lineage.reads.BindOrderedCopy(&witness, index, uint32(ir.Index()), flowcertificate.KernelProofCertificate(certificate)) {
+			return witness, true
+		}
+	}
+	sourceName, ok := assignmentSourceFact(rhs, v.proof.NamePolicy)
+	if !ok {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	source, value, present := v.writeOrigin(ir, state, sourceName)
+	if !present || !value.IsConstant() {
+		return pklineage.RuntimeFactWitness{}, false
+	}
+	if !v.lineage.reads.BindCopy(&witness, index, source, flowcertificate.KernelProofValue(value)) {
 		return pklineage.RuntimeFactWitness{}, false
 	}
 	return witness, true

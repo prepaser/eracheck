@@ -15,6 +15,7 @@ import (
 	pkcontracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
 	pkpolicy "github.com/prepaser/eracheck/internal/proofkernel/policy"
+	pkvalue "github.com/prepaser/eracheck/internal/proofkernel/value"
 )
 
 type Context struct {
@@ -175,13 +176,10 @@ func evalAbstractUnary(arena *flowir.Arena, node model.ExprNode, state Context) 
 		// first read for the MIN_VALUE check and execute the second read after
 		// its side effects.
 		second := evalAbstractStateIDUncached(arena, node.Left, state)
-		if !value.Known() || !second.Known() {
+		if !value.Known() {
 			return flowvalue.Unknown()
 		}
-		if value.Min == flowir.IntMin() || value.Max == flowir.IntMin() {
-			return flowvalue.Unknown()
-		}
-		return flowvalue.WithAbstractDependency(flowvalue.Interval(-second.Max, -second.Min), second.Proof, second.Dependencies)
+		value = second
 	}
 	if !value.Known() {
 		return flowvalue.Unknown()
@@ -190,7 +188,12 @@ func evalAbstractUnary(arena *flowir.Arena, node model.ExprNode, state Context) 
 	case "+":
 		return value
 	case "-":
-		if value.Min == flowir.IntMin() || value.Max == flowir.IntMin() {
+		if value.Min == flowir.IntMin() {
+			if value.IsConstant() {
+				if n, ok := pkvalue.WrappedIntBinary("-", 0, value.Min); ok {
+					return flowvalue.WithAbstractDependency(flowvalue.Constant(n), value.Proof, value.Dependencies)
+				}
+			}
 			return flowvalue.Unknown()
 		}
 		return flowvalue.WithAbstractDependency(flowvalue.Interval(-value.Max, -value.Min), value.Proof, value.Dependencies)

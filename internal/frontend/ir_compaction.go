@@ -109,7 +109,9 @@ func (c *statementCompactor) compactEvaluated() {
 		for i, span := range spans {
 			ref := builder.SliceText(text, uint32(span.start), uint32(span.end-span.start))
 			_, formattedSpan := formattedSet[expressionSpan(span)]
-			if formattedSpan || c.statement.Command == "PRINTV" || c.statement.Command == "PRINTS" && strings.ContainsAny(c.statement.Operands, "/%") || rangeOutputCommand(c.statement.Command) && strings.Contains(c.statement.Operands, ":") &&
+			if printValueLexingCommand(c.statement.Command) && !formattedSpan && strings.ContainsRune(c.statement.Text[span.start:span.end], '\'') {
+				operands[i] = builder.AddPrintValueOperandWithPolicy(ref, c.context.syntaxPolicy)
+			} else if formattedSpan || c.statement.Command == "PRINTV" || c.statement.Command == "PRINTS" && strings.ContainsAny(c.statement.Operands, "/%") || rangeOutputCommand(c.statement.Command) && strings.Contains(c.statement.Operands, ":") &&
 				(c.statement.Command != "PRINTS" || strings.Contains(c.statement.Operands, "?") || strings.Contains(c.statement.Operands, "&&") || strings.Contains(c.statement.Operands, "||")) {
 				operands[i] = builder.AddOperandWithPolicy(ref, c.context.syntaxPolicy)
 			} else {

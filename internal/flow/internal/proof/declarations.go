@@ -391,7 +391,9 @@ func (p *ForRangeProof) Flush(r *WorkResult) {
 		if pending.Claim.RangeExecution != nil && pending.Claim.RangeExecution.regions {
 			r.DeferredForRanges = append(r.DeferredForRanges, pending)
 		} else {
-			AddProofClaim(r, pending.At, pending.Claim)
+			if AddProofClaim(r, pending.At, pending.Claim) {
+				r.markLoopIndex(pending.At, pending.Claim)
+			}
 		}
 	}
 	p.claims = nil
@@ -573,17 +575,15 @@ func (c typedRangeIndexContext) Add(candidate typedRangeIndexCandidate, ordinal 
 	if execution != nil {
 		bounds = execution.bounds
 	}
-	display := formatAffineRange(candidate.indexName, candidate.offset)
-	if candidate.scale != 1 {
-		display = flowir.ExpressionSourceID(candidate.arena, candidate.indices[0])
-	}
-	message := fmt.Sprintf("FOR range %s..%s can index outside %s size %d", display, display, candidate.name, candidate.dimension)
+	display := flowir.ExpressionSourceID(candidate.arena, candidate.indices[0])
+	message := fmt.Sprintf("FOR counter %s can index %s outside size %d via %s (index range %d..%d)", candidate.indexName, candidate.name, candidate.dimension, display, bounds.Min, bounds.Max)
+
 	claim := proofClaim{
 		kind: flowreport.ProofRangeOutOfBounds, value: flowvalue.Interval(bounds.Min, bounds.Max),
 		expression: flowir.ExprRef{Arena: candidate.arena, ID: candidate.indices[0]},
 		source:     flowir.ExpressionSourceID(candidate.arena, candidate.indices[0]), limit: candidate.dimension, state: floweval.MapStateView{Values: affineRangeProofState(c.ranges, c.constants, c.namePolicy), NamePolicy: c.namePolicy},
-		arrayEvidence: array,
-		statement:     model.StatementID(c.ir.Index()), summaryOwner: flowir.StatementFunctionOwner(c.ir), RangeExecution: execution,
+		arrayEvidence: array, arrayName: candidate.name,
+		statement: model.StatementID(c.ir.Index()), summaryOwner: flowir.StatementFunctionOwner(c.ir), RangeExecution: execution,
 		code: "ERA164", severity: flowreport.Warn, message: message, proofKind: "rule", facts: []string{message},
 	}
 	if execution != nil && execution.safe {
@@ -838,17 +838,6 @@ func affineNamedRight(arena *flowir.Arena, left model.ExprID, right model.ExprNo
 	return flowir.StateName(policy, pkpolicy.NameVariables, arena.SymbolValue(right.Symbol())), offset, true
 }
 
-func formatAffineRange(name string, offset int) string {
-	switch {
-	case offset == 0:
-		return name
-	case offset > 0:
-		return fmt.Sprintf("%s+%d", name, offset)
-	default:
-		return fmt.Sprintf("%s%d", name, offset)
-	}
-}
-
 func CheckTypedAliasIndexes(r *WorkResult, ir flowir.Statement, at flowir.Location, vars map[string][]int, aliases map[string]map[string]int, policies ...pkpolicy.NamePolicy) {
 	var policy pkpolicy.NamePolicy
 	if len(policies) > 0 {
@@ -947,7 +936,7 @@ func RangeIndexExecutionCertain(stack []flowcfg.Block, at flowir.Location) bool 
 			continue
 		}
 		switch b.Kind {
-		case "SELECTCASE", "WHILE", "REPEAT", "CATCH":
+		case "WHILE", "REPEAT", "CATCH":
 			return false
 		}
 	}

@@ -55,6 +55,7 @@ func newFileState(project *projectIR, source model.SourceFile) *fileState {
 }
 
 func (p *projectIR) MergeFileDelta(delta fileAnalysisDelta) {
+	p.result.CollectLoopIndexReports(&delta.result)
 	p.result.RuntimeChecks = append(p.result.RuntimeChecks, delta.result.RuntimeChecks...)
 	p.result.DeferredForRanges = append(p.result.DeferredForRanges, delta.result.DeferredForRanges...)
 	p.result.Diagnostics = append(p.result.Diagnostics, delta.result.Diagnostics...)

@@ -104,7 +104,13 @@ func evaluatedExpressionSyntaxInvalid(statement model.Statement, assignment mode
 		if printValueExpressionCommand(statement.Command) && strings.HasPrefix(value, "'") {
 			continue
 		}
-		invalid, adjacent := model.ExpressionLexicalIssues(statement.Text[span.start:span.end], policy)
+		expression := statement.Text[span.start:span.end]
+		var invalid, adjacent bool
+		if printValueLexingCommand(statement.Command) && strings.ContainsRune(expression, '\'') {
+			invalid, adjacent = model.PrintValueExpressionLexicalIssues(expression, policy)
+		} else {
+			invalid, adjacent = model.ExpressionLexicalIssues(expression, policy)
+		}
 		if invalid || adjacent || model.HasInvalidNegatedPostfix(value, policy) {
 			return true
 		}
@@ -317,7 +323,7 @@ func malformedFormattedSyntaxDepth(source, command string, depth int) bool {
 	if rawFormStringCommand(command) {
 		return malformedFormBodyDepth(source, depth)
 	}
-	printValue := printValueExpressionCommand(command)
+	printValue := printValueLexingCommand(command)
 	quoted, escaped := false, false
 	for i := 0; i < len(source); i++ {
 		if quoted {

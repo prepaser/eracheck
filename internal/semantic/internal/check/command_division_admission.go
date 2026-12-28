@@ -258,6 +258,15 @@ func (a *Checker) imagePixelExpression(source string) (string, model.SyntaxPolic
 
 func (a *Checker) commandDivisionExpression(reader model.IRReader, detail model.StatementDetail, command string, operand model.OperandRecord) (expr.Reader, model.ExprID, bool) {
 	expressions, id, parsed := a.evaluatedExpression(reader, operand)
+	if !parsed && emHTMLConstruction(command, a.config.Engine) {
+		source := reader.Text(operand.Text)
+		policy, known := a.inputSyntaxPolicy(source)
+		if known {
+			a.expressions.Reset()
+			id, parsed = model.ParsePrintValueExpressionWithPolicy(&a.expressions, source, policy)
+			return &a.expressions, id, parsed
+		}
+	}
 	if !parsed && command == "PRINT_IMG" && a.config.Engine == "emuera-em" {
 		all := reader.Operands(detail.Evaluated)
 		if len(all) == 0 || all[0].Text == operand.Text {

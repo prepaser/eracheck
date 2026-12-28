@@ -3,6 +3,7 @@ package cfg
 import (
 	flowgraph "github.com/prepaser/eracheck/internal/flow/internal/graph"
 	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
+	pkcontracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
 )
 
 func ApplySIFEdges(nodes []Node, edges, skipEdges []flowgraph.EdgeSet) {
@@ -41,5 +42,9 @@ func CfgNodeEvaluatedOperands(node Node, debug bool) []flowir.OperandIR {
 	if node.OptionalTargetAbsent || plan.Uncertain || !debug && plan.DebugOnly {
 		return nil
 	}
-	return node.Scratch.Span(node.Evaluated, CfgNodeIR(node))
+	operands := node.Scratch.Span(node.Evaluated, CfgNodeIR(node))
+	if limit, ok := pkcontracts.RuntimeOperandLimit(node.Command()); ok && len(operands) > limit {
+		return operands[:limit]
+	}
+	return operands
 }

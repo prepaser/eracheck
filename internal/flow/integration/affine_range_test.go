@@ -66,9 +66,18 @@ func TestForIndexAfterFirstIterationExit(t *testing.T) {
 		t.Run(tc.control, func(t *testing.T) {
 			source := "@MAIN\n#DIM USER_I\n#DIM USER_A,3\nFOR USER_I,-2,5\n" + tc.control + "\nUSER_A:(-1*USER_I-2)=0\nNEXT\nRETURN\n"
 			result := analyzeSource(t, source, Options{})
-			actual := slices.ContainsFunc(result.Diagnostics, func(d Diagnostic) bool { return d.Code == "ERA138" })
-			if actual != tc.want {
-				t.Fatalf("ERA138 = %t, want %t: %+v", actual, tc.want, result.Diagnostics)
+			line := 6 + strings.Count(tc.control, "\n")
+			count := 0
+			for _, d := range result.Diagnostics {
+				if d.Code == "ERA138" || d.Code == "ERA164" {
+					if d.Code != "ERA164" || d.Line != line {
+						t.Fatalf("unexpected index diagnostic: %+v", d)
+					}
+					count++
+				}
+			}
+			if (count == 1) != tc.want || count > 1 {
+				t.Fatalf("index count = %d, want %t: %+v", count, tc.want, result.Diagnostics)
 			}
 		})
 	}

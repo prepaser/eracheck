@@ -39,6 +39,7 @@ func TestExpressionValueTypeMatrix(t *testing.T) {
 
 func TestExpressionValueTypeUsesUserFunctionBeforeBuiltin(t *testing.T) {
 	analyzer := newValueTypeTestAnalyzer()
+	analyzer.functionsFinalized = true
 	function := model.FunctionSymbol{Name: "TOSTR", Expression: true, StringReturn: true, Definite: true}
 	analyzer.symbols.AddFunction(function)
 	analyzer.syncSymbolResult()

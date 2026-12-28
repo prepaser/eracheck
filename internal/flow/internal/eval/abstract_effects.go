@@ -1,6 +1,7 @@
 package eval
 
 import (
+	pkcontracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"maps"
 
 	contracts "github.com/prepaser/eracheck/internal/contracts"
@@ -94,6 +95,21 @@ func evaluateStateEffects(context StateTransfer) flowexecution.Outcome {
 	effects, invocations, runtime := context.Effects, context.Invocations, context.Runtime
 	invocationsPrepared, hadInvocations := context.InvocationsPrepared, context.HadInvocations
 	callNames, cached, syntax := context.CallNames, context.Cached, context.Syntax
+	callStatement := st
+	if live, ok := limitedRuntimeCalls(ir); ok {
+		operands, _ := limitedCommandOperands(ir)
+		parts := make([]string, len(operands))
+		for i, operand := range operands {
+			parts[i] = operand.Source()
+		}
+		callStatement.Operands = strings.Join(parts, ",")
+		callStatement.Text = st.Command + " " + callStatement.Operands
+		callNames = make([]string, 0, len(live))
+		for occurrence := range live {
+			callNames = append(callNames, occurrence.target)
+		}
+		cached = true
+	}
 	plan := context.Plan
 	rawFormatted := plan.RawForm || plan.Operation == contracts.OpUnknown && flowir.RawFormStringCommand(flowir.Key(st.Command))
 	if !rawFormatted {
@@ -200,7 +216,7 @@ func evaluateStateEffects(context StateTransfer) flowexecution.Outcome {
 	if !rawFormatted && BuiltinTransferMayApply(ir) && AbstractStateHasNestedCall(ir, state) {
 		callsHandled := ApplyInvocationEffects(ir, state, effects, invocations, runtime, invocationsPrepared, hadInvocations, syntax)
 		invocationsApplied = true
-		if !callsHandled && invalidatesAbstractCalls(st, state, callNames, cached) {
+		if !callsHandled && invalidatesAbstractCalls(callStatement, state, callNames, cached) {
 			outcome.InvalidateMutable = true
 			return outcome
 		}
@@ -217,7 +233,7 @@ func evaluateStateEffects(context StateTransfer) flowexecution.Outcome {
 		callsHandled = ApplyInvocationEffects(ir, state, effects, invocations, runtime, invocationsPrepared, hadInvocations, syntax)
 	}
 	callsHandled = callsHandled || simpleOutputHandled
-	if !callsHandled && invalidatesAbstractCalls(st, state, callNames, cached) {
+	if !callsHandled && invalidatesAbstractCalls(callStatement, state, callNames, cached) {
 		outcome.InvalidateMutable = true
 		return outcome
 	}
@@ -440,7 +456,11 @@ func evaluateMutableStatementExpressions(ir flowir.Statement, state flowstate.Ed
 		return nil
 	}
 	if command := flowir.Key(ir.Statement().Command); flowir.PrintStringExpressionCommand(command) && strings.Contains(command, "FORMS") {
-		operand := flowir.NewOperandIRIn(nil, ir.Statement().Operands)
+		operands, _ := limitedCommandOperands(ir)
+		if len(operands) == 0 {
+			return nil
+		}
+		operand := operands[0]
 		node, parsed := operand.Node()
 		if !parsed || node.Kind != model.ExprName && (node.Kind != model.ExprString || node.FormattedDynamic()) {
 			state.ClearMutableFacts()
@@ -530,6 +550,11 @@ func evaluateMutableStatementExpressions(ir flowir.Statement, state flowstate.Ed
 		if ir.Statement().Command == "PRINT_IMG" && StatementHasStateMutation(ir) {
 			state.ClearMutableFacts()
 			return nil
+		}
+	}
+	if _, limited := pkcontracts.RuntimeOperandLimit(ir.Statement().Command); limited {
+		if operands, special := CommandEvaluatedOperands(ir, state); special {
+			return evaluateMutableOperandSlice(operands, state, outcome)
 		}
 	}
 	if evaluated, parsed := ir.CachedEvaluatedOperands(); parsed {

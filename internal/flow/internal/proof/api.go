@@ -2,6 +2,7 @@ package proof
 
 import (
 	flowcertificate "github.com/prepaser/eracheck/internal/flow/internal/certificate"
+	flowir "github.com/prepaser/eracheck/internal/flow/internal/ir"
 
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 	"github.com/prepaser/eracheck/internal/model"
@@ -23,6 +24,7 @@ type WorkResult struct {
 	CycleCallSites       CycleCallSites                     `json:"-"`
 	LoadTimeReduction    bool                               `json:"-"`
 	arrayIndexLoopSource *flowcertificate.ForSourceView
+	reportedLoopIndexes  map[loopIndexReportKey]bool
 	candidateLocations   map[model.Location]bool
 	candidateSeen        map[candidateDiagnosticKey]bool
 	candidateIndexed     int
@@ -56,8 +58,45 @@ func (r *WorkResult) Detach() {
 	}
 	r.Audit = nil
 	r.SummaryRuntimeProof = nil
+	r.reportedLoopIndexes = nil
 	r.candidateLocations = nil
 	r.candidateSeen = nil
 	r.candidateIndexed = 0
 	r.deferredGuardIndexes = nil
+}
+
+type loopIndexReportKey struct {
+	file       string
+	statement  model.StatementID
+	expression string
+	array      string
+	axis       int
+}
+
+func (r *WorkResult) CollectLoopIndexReports(other *WorkResult) {
+	if len(other.reportedLoopIndexes) == 0 {
+		return
+	}
+	if r.reportedLoopIndexes == nil {
+		r.reportedLoopIndexes = make(map[loopIndexReportKey]bool, len(other.reportedLoopIndexes))
+	}
+	for key := range other.reportedLoopIndexes {
+		r.reportedLoopIndexes[key] = true
+	}
+	other.reportedLoopIndexes = nil
+}
+
+func (r *WorkResult) markLoopIndex(at flowir.Location, claim proofClaim) {
+	if r.reportedLoopIndexes == nil {
+		r.reportedLoopIndexes = make(map[loopIndexReportKey]bool)
+	}
+	r.reportedLoopIndexes[loopIndexReportKey{at.File, claim.statement, claim.source, claim.arrayName, claim.arrayDimension}] = true
+}
+
+func (r *WorkResult) hasLoopIndex(at flowir.Location, statement model.StatementID, expression string, array string, axis int) bool {
+	return r.reportedLoopIndexes[loopIndexReportKey{at.File, statement, expression, array, axis}]
+}
+
+func (r *WorkResult) CopyLoopIndexReports(other *WorkResult) {
+	r.reportedLoopIndexes = other.reportedLoopIndexes
 }

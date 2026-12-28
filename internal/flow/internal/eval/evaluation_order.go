@@ -2,6 +2,7 @@ package eval
 
 import (
 	flowexecution "github.com/prepaser/eracheck/internal/flow/internal/execution"
+	pkcontracts "github.com/prepaser/eracheck/internal/proofkernel/contracts"
 	"strings"
 
 	pkexpr "github.com/prepaser/eracheck/internal/proofkernel/expr"
@@ -27,6 +28,9 @@ import (
 // result distinguishes this special plan from commands that evaluate all
 // operands.
 func CommandEvaluatedOperands(ir flowir.Statement, state flowstate.Reader) ([]flowir.OperandIR, bool) {
+	if operands, ok := limitedCommandOperands(ir); ok {
+		return operands, true
+	}
 	all := ir.CachedOperands().Slice()
 	if len(all) == 0 {
 		return nil, false
@@ -620,7 +624,38 @@ func expressionHasStateMutationMemo(arena *flowir.Arena, id model.ExprID, memo *
 	return result
 }
 
+func limitedCommandOperands(ir flowir.Statement) ([]flowir.OperandIR, bool) {
+	limit, ok := pkcontracts.RuntimeOperandLimit(ir.Statement().Command)
+	if !ok {
+		return nil, false
+	}
+	all := ir.CachedOperands().Slice()
+	if len(all) != 0 {
+		return all[:min(len(all), limit)], true
+	}
+	arena := flowir.NewExprArena()
+	arena.NamePolicy = ir.NamePolicy()
+	cursor := flowir.NewTopLevelCursor(ir.Statement().Operands)
+	var operands []flowir.OperandIR
+	for len(operands) < limit {
+		source, ok := cursor.Next()
+		if !ok {
+			break
+		}
+		operands = append(operands, flowir.NewOperandIRIn(arena, source))
+	}
+	return operands, true
+}
+
 func StatementHasStateMutation(ir flowir.Statement) bool {
+	if operands, ok := limitedCommandOperands(ir); ok {
+		for _, operand := range operands {
+			if operand.Parsed && ExpressionHasStateMutation(operand.Arena, operand.Expression) {
+				return true
+			}
+		}
+		return false
+	}
 	if assignment, ok := ir.CachedAssignment(); ok {
 		return assignment.Target.Parsed && ExpressionHasStateMutation(assignment.Target.Arena, assignment.Target.Expression) ||
 			assignment.Value.Parsed && ExpressionHasStateMutation(assignment.Value.Arena, assignment.Value.Expression)

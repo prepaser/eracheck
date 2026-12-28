@@ -102,9 +102,6 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 		operands = append(append([]model.OperandRecord(nil), evaluated...), source.IR.Operands(detail.Construction)...)
 	}
 	for index, operand := range operands {
-		if html && strings.HasPrefix(strings.TrimSpace(source.IR.Text(operand.Text)), "'") {
-			continue
-		}
 		if output && index == 1 {
 			if isString, known := a.constructionType(source.IR.Text(all[0].Text)); !known || !isString {
 				return
@@ -116,7 +113,7 @@ func (a *Checker) checkLiteralDivision(source model.SourceFile, statement model.
 			}
 		}
 		runtime, construction := a.commandDivisionPolicy(source.IR, detail, command, operand)
-		if output && index > 0 || !html && index >= len(evaluated) {
+		if output && index > 0 || (command == "BAR" || command == "BARL") && index >= 3 || !html && index >= len(evaluated) {
 			runtime = false
 		}
 		if !runtime && !construction {

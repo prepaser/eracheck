@@ -15,13 +15,23 @@ type formattedField struct {
 
 type formattedFields []formattedField
 
+func (fields *formattedFields) printValueExpression(source string, base int, policy model.SyntaxPolicy) {
+	fields.expressionMode(source, base, policy, 0, model.TriEnabled, true)
+}
+
 func (fields *formattedFields) expression(source string, base int, policy model.SyntaxPolicy, depth int, active model.TriState) {
+	fields.expressionMode(source, base, policy, depth, active, false)
+}
+
+func (fields *formattedFields) expressionMode(source string, base int, policy model.SyntaxPolicy, depth int, active model.TriState, printValue bool) {
 	if depth >= maxFormattedDepth || !strings.Contains(source, "@") {
 		return
 	}
 	source, _, _ = model.NormalizeSourceMarkers(source, policy)
 	for i := 0; i+1 < len(source); i++ {
 		switch {
+		case printValue && source[i] == '\'':
+			i = model.PrintValueRawEnd(source, i) - 1
 		case source[i] == ';':
 			return
 		case source[i] == '"':

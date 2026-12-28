@@ -218,7 +218,7 @@ func decodedLocalDifferences(first, second string) map[uint32]bool {
 			if tab := strings.IndexByte(trimmed, '\t'); tab >= 0 && (!found || tab < len(word)) {
 				word, found = trimmed[:tab], true
 			}
-			if !found || (word != "PRINTL" && word != "PRINTV" && word != "PRINTS" && word != "PRINTSINGLEV") || command != "" && command != word {
+			if !found || (word != "PRINTL" && word != "PRINTV" && word != "PRINTS" && word != "PRINTSINGLEV" && word != "CALL") || command != "" && command != word {
 				return nil
 			}
 			command = word

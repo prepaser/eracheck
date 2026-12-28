@@ -269,12 +269,14 @@ func replayOrderedNumericExpression(c ExprCertificate, initialWrites map[string]
 		writes[name] = update{symbol: symbol, value: value}
 	}
 	visiting := make([]bool, len(c.Nodes))
+	budget, mutations := 65536, 0
 	var failure OrderedRuntimeFailure
 	var replay func(uint32) (Value, bool)
 	replay = func(id uint32) (Value, bool) {
-		if id == 0 || int(id) >= len(c.Nodes) || visiting[id] {
+		if id == 0 || int(id) >= len(c.Nodes) || visiting[id] || budget == 0 {
 			return Unknown(), false
 		}
+		budget--
 		visiting[id] = true
 		defer func() { visiting[id] = false }()
 		node := c.Nodes[id]
@@ -371,9 +373,15 @@ func replayOrderedNumericExpression(c ExprCertificate, initialWrites map[string]
 					return Unknown(), false
 				}
 				writes[name] = update{symbol: target.Symbol, value: next}
+				mutations++
 				return value, true
 			case "+", "-", "!", "~":
+				before := mutations
 				value, valid := replay(node.Left)
+				// Minus reads twice. A pure subtree returns the same value on both reads.
+				if node.Symbol == "-" && valid && before != mutations {
+					value, valid = replay(node.Left)
+				}
 				return replayUnaryValue(node.Symbol, value, valid)
 			}
 		case ExprBinary:

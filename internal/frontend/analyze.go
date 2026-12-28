@@ -526,8 +526,24 @@ func (p *sourcePreprocessor) checkSyntax(statement model.Statement, assignment m
 			return true
 		}
 	}
+	if p.opaqueCommand(statement, assignment, policy) {
+		if !policy.AllowFullWidthSpace && containsUnallowedFullWidthSpace(statement.Text[:operandStart(statement)]) {
+			p.add(at, "ERA159", "full-width space is not allowed in expressions")
+			return true
+		}
+		return false
+	}
 	fullWidthInvalid := false
-	if !policy.AllowFullWidthSpace && p.unallowedFullWidthSpace(statement, assignment, policy) {
+	printValue := printValueLexingCommand(statement.Command) && (p.request.Engine != "emuera-1824" || printValueExpressionCommand(statement.Command))
+	fullWidth := false
+	if !policy.AllowFullWidthSpace {
+		if printValue {
+			fullWidth = printValueUnallowedFullWidth(statement.Text)
+		} else {
+			fullWidth = p.unallowedFullWidthSpace(statement, assignment, policy)
+		}
+	}
+	if fullWidth {
 		p.add(at, "ERA159", "full-width space is not allowed in expressions")
 		invalid = true
 		fullWidthInvalid = true
@@ -547,7 +563,18 @@ func (p *sourcePreprocessor) checkSyntax(statement model.Statement, assignment m
 	if malformedFormatted || p.skips.Active() || p.conditions.Current() == model.TriUnknown || statement.Command == "" || strings.EqualFold(statement.Command, "SETCOLORBYNAME") || !p.request.Debug && debugOnlyCommand(statement.Command) {
 		return invalid
 	}
-	printValue := printValueExpressionCommand(statement.Command)
+	if !printValue && printValueLexingCommand(statement.Command) {
+		if model.HasPrintValueLiteral(statement.Operands, policy) {
+			p.add(at, "ERA159", "invalid token in evaluated expression")
+			return true
+		}
+	}
+	if printValue {
+		if !model.ValidPrintValueLiterals(statement.Operands) {
+			p.add(at, "ERA159", "incomplete string escape")
+			return true
+		}
+	}
 	printExpression := printValue || printStringExpressionCommand(statement.Command)
 	if rawTextCommand(statement.Command) && !printExpression {
 		return invalid
@@ -574,6 +601,44 @@ func (p *sourcePreprocessor) checkSyntax(statement model.Statement, assignment m
 		}
 	}
 	return invalid
+}
+
+func (p *sourcePreprocessor) opaqueCommand(statement model.Statement, assignment model.AssignmentParts, policy model.SyntaxPolicy) bool {
+	if p.request.ExpressionPolicies == nil || statement.Kind != model.StatementCommand || statement.Command == "" || assignment.Operator != "" {
+		return false
+	}
+	if _, increment := model.ParseIncrement(statement.Text, policy); increment {
+		return false
+	}
+	spec, known := contracts.BuiltinView(statement.Command)
+	return !known || !contracts.BuiltinCommandAvailable(spec, p.request.Engine)
+}
+
+func printValueUnallowedFullWidth(source string) bool {
+	if !strings.ContainsRune(source, '\u3000') {
+		return false
+	}
+	var state runtimelex.QuoteState
+	start := 0
+	for i := 0; i < len(source); i++ {
+		if state.InQuote() {
+			state.Consume(source, &i)
+			continue
+		}
+		if source[i] == '"' {
+			state.Open(source, i)
+			continue
+		}
+		if source[i] != '\'' {
+			continue
+		}
+		if containsUnallowedFullWidthSpace(source[start:i]) {
+			return true
+		}
+		i = model.PrintValueRawEnd(source, i) - 1
+		start = i + 1
+	}
+	return containsUnallowedFullWidthSpace(source[start:])
 }
 
 func (p *sourcePreprocessor) unallowedFullWidthSpace(statement model.Statement, assignment model.AssignmentParts, syntax model.SyntaxPolicy) bool {
@@ -911,19 +976,7 @@ func (p *sourcePreprocessor) emit(src model.LogicalLine, statement model.Stateme
 		syntaxPolicy:              requestSyntaxPolicy(p.request),
 	}
 	_, context.policyKnown = p.request.ExpressionPolicies[directive]
-	if p.request.ExpressionPolicies != nil && statement.Kind == model.StatementCommand && assignment.Operator == "" {
-		_, increment := model.ParseIncrement(statement.Text, context.syntaxPolicy)
-		if !increment {
-			spec, known := contracts.BuiltinView(statement.Command)
-			context.opaqueOperands = !known || !contracts.BuiltinCommandAvailable(spec, p.request.Engine)
-			for builtin, enabled := range p.request.Builtins {
-				if enabled && strings.EqualFold(builtin, statement.Command) {
-					context.opaqueOperands = true
-					break
-				}
-			}
-		}
-	}
+	context.opaqueOperands = p.opaqueCommand(statement, assignment, context.syntaxPolicy)
 	context.syntaxUncertain = p.syntaxLineAmbiguous || caseUncertain
 	record := compactStatement(statement, assignment, context)
 	if syntaxInvalid {

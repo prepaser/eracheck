@@ -460,7 +460,7 @@ func TestLoadLocalizesCommonRuntimeOutputDecodeDifferences(t *testing.T) {
 	}
 }
 
-func TestLoadKeepsDecodingUncertainWhenNamesDiffer(t *testing.T) {
+func TestLoadLocalizesDecodingUncertainCallTarget(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "main.erb")
 	if err := os.WriteFile(path, []byte("@MAIN\nCALL USER_い@NAME\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -470,7 +470,7 @@ func TestLoadKeepsDecodingUncertainWhenNamesDiffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	sources := result.Project.Sources()
-	if len(sources) != 1 || !sources[0].DecodingAmbiguous || !sources[0].Lines[0].Ambiguous {
+	if len(sources) != 1 || sources[0].DecodingAmbiguous || sources[0].Lines[0].Ambiguous || !sources[0].Lines[1].Ambiguous {
 		t.Fatalf("source ambiguity = %#v", sources)
 	}
 }

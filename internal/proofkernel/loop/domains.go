@@ -55,7 +55,11 @@ func (r *forExecutionGateResolver) gate(name string) (ReturnRegionsGate, bool) {
 }
 
 func forExecutionConditionWithResolver(expr syntax.Ref, counter string, resolver *forExecutionGateResolver) bool {
-	_, _, ok := forExecutionBooleanDomains(expr, counter, []Interval{{math.MinInt, math.MaxInt}}, resolver)
+	domain := []Interval{{math.MinInt, math.MaxInt}}
+	if resolver != nil && len(resolver.domain) != 0 {
+		domain = resolver.domain
+	}
+	_, _, ok := forExecutionBooleanDomains(expr, counter, domain, resolver)
 	return ok
 }
 
@@ -88,6 +92,9 @@ func forExecutionConditionCertain(expr syntax.Ref, counter string, resolver *for
 			}
 		}
 		_, ok := forExecutionComparisonIntervals(expr, counter, resolver)
+		if !ok && resolver != nil && len(resolver.domain) != 0 {
+			_, _, ok = forExecutionModuloDomains(expr, counter, resolver.domain, resolver)
+		}
 		return ok
 	case syntax.Conditional:
 		return forExecutionConditionCertain(expr.Child(n.Left), counter, resolver) &&
@@ -207,6 +214,9 @@ func forExecutionBooleanDomains(expr syntax.Ref, counter string, domain []Interv
 		if truth, ok := forExecutionComparisonIntervals(expr, counter, resolver); ok {
 			return IntersectIntervals(domain, truth), SubtractIntervals(domain, truth), true
 		}
+	}
+	if truth, falsity, ok := forExecutionModuloDomains(expr, counter, domain, resolver); ok {
+		return truth, falsity, true
 	}
 	if forExecutionExpressionNoEffects(expr, counter, resolver) {
 		return append([]Interval(nil), domain...), append([]Interval(nil), domain...), true
@@ -556,17 +566,14 @@ func forExecutionTotal(expr, target syntax.Ref, counter string, array source.Arr
 		if !forExecutionTotal(index, target, counter, array, domain, resolver) {
 			return false
 		}
-		offset, counterBased, ok := sourceExecutionCounterOffset(index, counter, resolver)
-		if !ok {
-			return false
-		}
-		if !counterBased {
-			return offset >= 0 && offset < array.Size
-		}
-		for _, interval := range domain {
-			minimum, minOK := val.CheckedAdd(interval.Lo, offset)
-			maximum, maxOK := val.CheckedAdd(interval.Hi, offset)
-			if !minOK || !maxOK || minimum < 0 || maximum >= array.Size {
+		counterName, known := forExecutionNameKey(resolver, policy.NameVariables, counter)
+		for _, span := range domain {
+			result := syntax.EvaluateResolved(index, func(ref syntax.Ref) (val.Value, bool) {
+				name, ok := forExecutionNameKey(resolver, policy.NameVariables, ref.Symbol())
+				return val.Interval(span.Lo, span.Hi), ref.Kind() == syntax.Identifier && known && ok && name == counterName
+			})
+			v := result.Value
+			if result.State != syntax.ConstantKnown || v.Kind != val.IntegerValue || !v.Known() || v.Min < 0 || v.Max >= array.Size {
 				return false
 			}
 		}
@@ -617,43 +624,47 @@ func forExecutionRestTotalWithDomain(expr, target syntax.Ref, counter string, ar
 	return forExecutionTotal(expr, target, counter, array, domain, resolver)
 }
 
-func sourceExecutionCounterOffset(expr syntax.Ref, counter string, resolvers ...*forExecutionGateResolver) (int, bool, bool) {
-	var resolver *forExecutionGateResolver
-	if len(resolvers) != 0 {
-		resolver = resolvers[0]
+func forExecutionModuloDomains(condition syntax.Ref, counter string, domain []Interval, resolver *forExecutionGateResolver) ([]Interval, []Interval, bool) {
+	if resolver == nil || resolver.source == nil || condition.Kind() != syntax.Binary || !isForExecutionRelation(condition.Symbol()) {
+		return nil, nil, false
 	}
-	if !expr.Valid() {
-		return 0, false, false
+	n := condition.Node()
+	left, right := condition.Child(n.Left), condition.Child(n.Right)
+	if right.Kind() == syntax.Binary && right.Symbol() == "%" {
+		left, right = right, left
 	}
-	n := expr.Node()
-	if n.Kind == syntax.Identifier {
-		name, nameOK := forExecutionNameKey(resolver, policy.NameVariables, expr.Symbol())
-		counterName, counterOK := forExecutionNameKey(resolver, policy.NameVariables, counter)
-		return 0, true, nameOK && counterOK && name == counterName
+	if left.Kind() != syntax.Binary || left.Symbol() != "%" || right.Kind() != syntax.Integer {
+		return nil, nil, false
 	}
-	if value, ok := evalSourceConstant(expr); ok && value.Constant() && value.Kind == val.IntegerValue {
-		return int(value.Min), false, true
+	mod := left.Node()
+	variable, divisor := left.Child(mod.Left), left.Child(mod.Right)
+	if variable.Kind() != syntax.Identifier || divisor.Kind() != syntax.Integer || divisor.Value() == 0 {
+		return nil, nil, false
 	}
-	if n.Kind != syntax.Binary || expr.Symbol() != "+" && expr.Symbol() != "-" {
-		return 0, false, false
+	a, ao := forExecutionNameKey(resolver, policy.NameVariables, variable.Symbol())
+	b, bo := forExecutionNameKey(resolver, policy.NameVariables, counter)
+	if !ao || !bo || a != b {
+		return nil, nil, false
 	}
-	left, right := expr.Child(n.Left), expr.Child(n.Right)
-	leftName, leftNameOK := forExecutionNameKey(resolver, policy.NameVariables, left.Symbol())
-	counterName, counterNameOK := forExecutionNameKey(resolver, policy.NameVariables, counter)
-	if left.Node().Kind == syntax.Identifier && leftNameOK && counterNameOK && leftName == counterName {
-		value, ok := evalSourceConstant(right)
-		if !ok || !value.Constant() || value.Kind != val.IntegerValue || expr.Symbol() == "-" && value.Min == math.MinInt {
-			return 0, false, false
+	var yes, no []Interval
+	for _, span := range domain {
+		if span.Lo > span.Hi || uint(span.Hi)-uint(span.Lo) > 4096 {
+			return nil, nil, false
 		}
-		if expr.Symbol() == "-" {
-			return -int(value.Min), true, true
+		for i := span.Lo; ; i++ {
+			result, state := syntax.EvaluateConstant(condition, map[string]int{a: i}, resolver.source.NamePolicy)
+			if state != syntax.ConstantKnown || !result.Constant() {
+				return nil, nil, false
+			}
+			if result.Min != 0 {
+				yes = append(yes, Interval{i, i})
+			} else {
+				no = append(no, Interval{i, i})
+			}
+			if i == span.Hi {
+				break
+			}
 		}
-		return int(value.Min), true, true
 	}
-	rightName, rightNameOK := forExecutionNameKey(resolver, policy.NameVariables, right.Symbol())
-	if expr.Symbol() == "+" && right.Node().Kind == syntax.Identifier && rightNameOK && counterNameOK && rightName == counterName {
-		value, ok := evalSourceConstant(left)
-		return int(value.Min), true, ok && value.Constant() && value.Kind == val.IntegerValue
-	}
-	return 0, false, false
+	return NormalizeIntervals(yes), NormalizeIntervals(no), true
 }

@@ -31,7 +31,7 @@ func (s Scope) CertifiesUnreachableIteration() bool {
 		}
 		command, _ := sourceCommand(text)
 		switch command {
-		case "IF", "SIF", "ELSEIF", "BREAK", "CONTINUE", "RETURN":
+		case "IF", "SIF", "ELSEIF", "SELECTCASE", "BREAK", "CONTINUE", "RETURN":
 			conditional = true
 		}
 	}
@@ -221,7 +221,7 @@ func (s Scope) ExecutedIndexBounds(index expr.ExprCertificate, claim RangeWitnes
 		return 0, 0, false
 	}
 	min, max, ok := affineCounterBounds(low, high, scale, offset)
-	if !ok || value.Min != min || value.Max != max {
+	if !ok || value.Min > min || value.Max < max {
 		return 0, 0, false
 	}
 	return forExecutionBounds(index, w, low, high, int(stepValue.Min), scale, offset, s.source, resolver)
@@ -356,16 +356,6 @@ func forExecutionBounds(index expr.ExprCertificate, w RangeWitness, low, high, s
 		domain = IntersectIntervals(domain, allowed)
 	}
 	domain = IntersectIntervals(domain, context.allowed)
-	for i := 0; i < targetRoot; i++ {
-		if !forExecutionRestTotalWithDomain(roots[i], syntax.Ref{}, w.Counter, w.Array, domain, resolver) {
-			return 0, 0, false
-		}
-	}
-	for _, prefix := range prerequisites {
-		if !forExecutionRestTotalWithDomain(prefix, syntax.Ref{}, w.Counter, w.Array, domain, resolver) {
-			return 0, 0, false
-		}
-	}
 	values := []Interval{{low, high}}
 	for _, guard := range guards {
 		allowed, valid := forGuardIntervalsWithResolver(guard.expression, w.Counter, guard.truth, resolver)
@@ -375,30 +365,27 @@ func forExecutionBounds(index expr.ExprCertificate, w RangeWitness, low, high, s
 		values = IntersectIntervals(values, allowed)
 	}
 	values = IntersectIntervals(values, context.allowed)
-	first := low
-	if step < 0 {
-		first = high
-	}
-	firstIndex, _, firstOK := affineCounterBounds(first, first, scale, offset)
-	failsInitially := false
-	for _, interval := range values {
-		if firstOK && first >= interval.Lo && first <= interval.Hi && (firstIndex < 0 || firstIndex >= w.Array.Size) {
-			failsInitially = true
-		}
-	}
-	stride := uint64(step)
-	if step < 0 {
-		stride = uint64(-(step + 1)) + 1
-	}
+	var failure int
+	fails := false
+	stride := unsignedMagnitude(step)
 	found, min, max := false, 0, 0
 	for _, interval := range values {
-		lo, hi, exists := ProgressionSlice(low, stride, interval.Lo, interval.Hi)
+		start, end, exists := ProgressionSlice(low, stride, interval.Lo, interval.Hi)
 		if !exists {
 			continue
 		}
-		lo, hi, ok = affineCounterBounds(lo, hi, scale, offset)
+		lo, hi, ok := affineCounterBounds(start, end, scale, offset)
 		if !ok {
 			return 0, 0, false
+		}
+		if lo < 0 || hi >= w.Array.Size {
+			if step < 0 {
+				start = end
+			}
+			first := firstInvalidCounter(start, step, scale, offset, w.Array.Size)
+			if !fails || step > 0 && first < failure || step < 0 && first > failure {
+				failure, fails = first, true
+			}
 		}
 		if !found || lo < min {
 			min = lo
@@ -411,19 +398,54 @@ func forExecutionBounds(index expr.ExprCertificate, w RangeWitness, low, high, s
 	if !found {
 		return 0, 0, false
 	}
-	if min >= 0 && max < w.Array.Size {
-		return min, max, true
+	// Earlier operands must complete through the first bad access.
+	// Later operands need only complete on preceding iterations.
+	if fails {
+		through := Interval{low, failure}
+		if step < 0 {
+			through = Interval{failure, high}
+		}
+		domain = IntersectIntervals(domain, []Interval{through})
 	}
-	// Risk on a later iteration is reachable only if intervening evaluation
-	// completes. A first-iteration failure needs no such assumption.
-	if !failsInitially {
+	for i := 0; i < targetRoot; i++ {
+		if !forExecutionRestTotalWithDomain(roots[i], syntax.Ref{}, w.Counter, w.Array, domain, resolver) {
+			return 0, 0, false
+		}
+	}
+	for _, prefix := range prerequisites {
+		if !forExecutionRestTotalWithDomain(prefix, syntax.Ref{}, w.Counter, w.Array, domain, resolver) {
+			return 0, 0, false
+		}
+	}
+
+	if fails && (step > 0 && failure != low || step < 0 && failure != high) {
+		prior := Interval{low, failure - step}
+		if step < 0 {
+			prior = Interval{failure - step, high}
+		}
+		domain = IntersectIntervals(domain, []Interval{prior})
 		for _, root := range roots {
 			if !forExecutionRestTotalWithDomain(root, target, w.Counter, w.Array, domain, resolver) {
 				return 0, 0, false
 			}
 		}
 	}
-	return min, max, found
+	return min, max, true
+}
+
+// The checked affine span has a failing endpoint. Starting inside the array,
+// the index can cross only one edge, even for a descending loop.
+func firstInvalidCounter(first, step, scale, offset, size int) int {
+	index := first*scale + offset
+	if index < 0 || index >= size {
+		return first
+	}
+	remaining := index
+	if (step > 0) == (scale > 0) {
+		remaining = size - 1 - index
+	}
+	steps := uint64(remaining)/unsignedMagnitude(scale)/unsignedMagnitude(step) + 1
+	return first + int(steps)*step
 }
 
 func forExecutionBodyTotal(source, counter string, resolver *forExecutionGateResolver) bool {
@@ -1128,7 +1150,11 @@ func forGuardIntervals(expr syntax.Ref, counter string, truth bool) ([]Interval,
 }
 
 func forGuardIntervalsWithResolver(expr syntax.Ref, counter string, truth bool, resolver *forExecutionGateResolver) ([]Interval, bool) {
-	trueValues, falseValues, ok := forExecutionBooleanDomains(expr, counter, []Interval{{math.MinInt, math.MaxInt}}, resolver)
+	domain := []Interval{{math.MinInt, math.MaxInt}}
+	if resolver != nil && len(resolver.domain) != 0 {
+		domain = resolver.domain
+	}
+	trueValues, falseValues, ok := forExecutionBooleanDomains(expr, counter, domain, resolver)
 	if !ok {
 		return nil, false
 	}

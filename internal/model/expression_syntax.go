@@ -25,11 +25,15 @@ func HasAdjacentUnaryOperators(source string, policy SyntaxPolicy) bool {
 }
 
 func ExpressionLexicalIssues(source string, policy SyntaxPolicy) (bool, bool) {
-	return expressionLexicalIssues(source, policy, false)
+	return expressionLexicalIssues(source, policy, false, false)
+}
+
+func PrintValueExpressionLexicalIssues(source string, policy SyntaxPolicy) (bool, bool) {
+	return expressionLexicalIssues(source, policy, false, true)
 }
 
 func InvalidAssignmentExpression(source string, policy SyntaxPolicy) bool {
-	invalid, adjacent := expressionLexicalIssues(source, policy, true)
+	invalid, adjacent := expressionLexicalIssues(source, policy, true, false)
 	if invalid || adjacent {
 		return invalid
 	}
@@ -57,8 +61,11 @@ func InvalidAssignmentExpression(source string, policy SyntaxPolicy) bool {
 	}
 }
 
-func expressionLexicalIssues(source string, policy SyntaxPolicy, assignment bool) (bool, bool) {
+func expressionLexicalIssues(source string, policy SyntaxPolicy, assignment, printValue bool) (bool, bool) {
 	cursor := NewExpressionTokenCursorWithPolicy(source, policy)
+	if printValue {
+		cursor = NewPrintValueTokenCursorWithPolicy(source, policy)
+	}
 	expecting, prefix := true, false
 	last := ""
 	conditional := 0
@@ -72,6 +79,9 @@ func expressionLexicalIssues(source string, policy SyntaxPolicy, assignment bool
 			return false, false
 		}
 		last = token
+		if printValue && strings.HasPrefix(token, "'") && !expecting {
+			return true, false
+		}
 		if token == "\x00" {
 			return true, false
 		}

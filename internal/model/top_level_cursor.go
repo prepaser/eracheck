@@ -7,13 +7,18 @@ import (
 )
 
 type TopLevelCursor struct {
-	source string
-	next   int
-	done   bool
+	source     string
+	next       int
+	done       bool
+	printValue bool
 }
 
 func NewTopLevelCursor(source string) TopLevelCursor {
 	return TopLevelCursor{source: source}
+}
+
+func NewPrintValueCursor(source string) TopLevelCursor {
+	return TopLevelCursor{source: source, printValue: true}
 }
 
 func (c *TopLevelCursor) Next() (string, int, int, bool) {
@@ -29,6 +34,10 @@ func (c *TopLevelCursor) Next() (string, int, int, bool) {
 			continue
 		}
 		switch ch {
+		case '\'':
+			if c.printValue {
+				i = PrintValueRawEnd(c.source, i) - 1
+			}
 		case '\\':
 			if i+1 < len(c.source) && c.source[i+1] == '@' {
 				if end, ok := runtimelex.FormattedConditionalEnd(c.source, i, validCursorCondition); ok {
@@ -60,29 +69,56 @@ func validCursorCondition(source string) bool {
 	return ok
 }
 
-// PrintValueOperands preserves apostrophe literals, including escaped commas.
 func PrintValueOperands(source string, policy SyntaxPolicy) []string {
+	cursor := NewPrintValueCursor(source)
 	var out []string
-	for len(source) > 0 {
-		raw := source
-		start := len(raw) - len(strings.TrimLeftFunc(raw, func(r rune) bool { return IsSyntaxSpaceWithPolicy(r, policy) }))
-		if start == len(raw) {
+	for {
+		part, start, _, ok := cursor.Next()
+		if !ok || strings.TrimLeftFunc(source[start:], func(r rune) bool { return IsSyntaxSpaceWithPolicy(r, policy) }) == "" {
 			break
 		}
-		end := start
-		if raw[start] == '\'' {
-			end = PrintValueRawEnd(raw, start)
-		} else {
-			cursor := NewTopLevelCursor(raw)
-			_, _, end, _ = cursor.Next()
-		}
-		out = append(out, raw[:end])
-		if end == len(raw) {
-			break
-		}
-		source = raw[end+1:]
+		out = append(out, part)
 	}
 	return out
+}
+
+// ValidPrintValueLiterals rejects an unfinished escape in a raw string.
+func ValidPrintValueLiterals(source string) bool {
+	if !strings.ContainsRune(source, '\'') {
+		return true
+	}
+	state := runtimelex.QuoteState{}
+	for i := 0; i < len(source); i++ {
+		if state.InQuote() {
+			state.Consume(source, &i)
+			continue
+		}
+		if source[i] == '\\' && i+1 < len(source) && source[i+1] == '@' {
+			if end, ok := runtimelex.FormattedConditionalEnd(source, i, validCursorCondition); ok {
+				i = end - 1
+				continue
+			}
+		}
+		if source[i] == '"' {
+			state.Open(source, i)
+			continue
+		}
+		if source[i] != '\'' {
+			continue
+		}
+		end := PrintValueRawEnd(source, i)
+		if end == len(source) {
+			escapes := 0
+			for j := end - 1; j > i && source[j] == '\\'; j-- {
+				escapes++
+			}
+			if escapes%2 != 0 {
+				return false
+			}
+		}
+		i = end - 1
+	}
+	return true
 }
 
 func PrintValueRawEnd(source string, start int) int {

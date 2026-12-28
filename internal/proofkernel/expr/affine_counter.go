@@ -2,6 +2,7 @@ package expr
 
 import (
 	"math"
+	"strconv"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/value"
 )
@@ -89,6 +90,14 @@ func AffineCounter(c ExprCertificate, counter string) (int, int, bool) {
 				case "-":
 					ac, ao := value.CheckedSub(a, d)
 					bc, bo := value.CheckedSub(b, e)
+					return ac, bc, ao && bo
+				case "<<":
+					if d != 0 || e < 0 || e >= strconv.IntSize-1 {
+						return 0, 0, false
+					}
+					factor := 1 << uint(e)
+					ac, ao := value.CheckedMul(a, factor)
+					bc, bo := value.CheckedMul(b, factor)
 					return ac, bc, ao && bo
 				case "*":
 					if a == 0 {

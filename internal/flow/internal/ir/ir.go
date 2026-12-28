@@ -1421,11 +1421,23 @@ func TypedOperandsIn(arena *Arena, raw []string) []OperandIR {
 	return operands
 }
 
+func NewPrintValueOperandIRIn(arena *Arena, raw string, policy model.SyntaxPolicy) OperandIR {
+	if arena == nil {
+		arena = NewExprArena()
+	}
+	id, ok := model.ParsePrintValueExpressionWithPolicy(arena.Store, raw, policy)
+	return newOperandIR(arena, raw, id, ok)
+}
+
 func NewOperandIRIn(arena *Arena, raw string) OperandIR {
 	if arena == nil {
 		arena = NewExprArena()
 	}
 	id, ok := ParseExprInto(arena, raw)
+	return newOperandIR(arena, raw, id, ok)
+}
+
+func newOperandIR(arena *Arena, raw string, id model.ExprID, ok bool) OperandIR {
 	operand := OperandIR{raw: arena.AddSource(raw), Arena: arena, Parsed: ok}
 	if !ok {
 		return operand

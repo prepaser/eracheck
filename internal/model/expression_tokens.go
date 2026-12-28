@@ -16,6 +16,7 @@ type ExpressionTokenCursor struct {
 	next           int
 	ready          bool
 	pendingInvalid bool
+	printValue     bool
 }
 
 func NewExpressionTokenCursor(source string) ExpressionTokenCursor {
@@ -25,6 +26,25 @@ func NewExpressionTokenCursor(source string) ExpressionTokenCursor {
 func NewExpressionTokenCursorWithPolicy(source string, policy SyntaxPolicy) ExpressionTokenCursor {
 	source, _, _ = NormalizeSourceMarkers(source, policy)
 	return ExpressionTokenCursor{source: source, policy: policy}
+}
+
+func NewPrintValueTokenCursorWithPolicy(source string, policy SyntaxPolicy) ExpressionTokenCursor {
+	cursor := NewExpressionTokenCursorWithPolicy(source, policy)
+	cursor.printValue = true
+	return cursor
+}
+
+func HasPrintValueLiteral(source string, policy SyntaxPolicy) bool {
+	cursor := NewPrintValueTokenCursorWithPolicy(source, policy)
+	for {
+		token, ok := cursor.Pop()
+		if !ok {
+			return false
+		}
+		if strings.HasPrefix(token, "'") {
+			return true
+		}
+	}
 }
 
 func (c *ExpressionTokenCursor) Peek() (string, bool) {
@@ -53,6 +73,17 @@ func (c *ExpressionTokenCursor) Peek() (string, bool) {
 		}
 		return c.set(c.source[i:end+1], end+1)
 	}
+	if c.printValue && r == '\'' {
+		end := PrintValueRawEnd(c.source, i)
+		if end == len(c.source) {
+			escapes := 0
+			for j := end - 1; j > i && c.source[j] == '\\'; j-- {
+				escapes++
+			}
+			c.pendingInvalid = escapes%2 != 0
+		}
+		return c.set(c.source[i:end], end)
+	}
 	if strings.ContainsRune(expressionInvalidPunctuation, r) {
 		return c.set("\x00", i+size)
 	}
@@ -79,6 +110,11 @@ func (c *ExpressionTokenCursor) Peek() (string, bool) {
 		return c.set(c.source[i:end], end)
 	}
 	end := expressionWordEnd(c.source, i, c.policy)
+	if c.printValue {
+		if at := strings.IndexByte(c.source[i:end], '\''); at >= 0 {
+			end = i + at
+		}
+	}
 	word := c.source[i:end]
 	if expressionTokenContainsControl(word) || !expressionWordValid(word) {
 		return c.set("\x00", end)

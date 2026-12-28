@@ -156,7 +156,7 @@ func (s Scope) HasConditionalControl() bool {
 		}
 		command, _ := cfg.CommandWithPolicy(strings.TrimSpace(line.Text), policy.DefaultSyntaxPolicy())
 		switch command {
-		case "IF", "ELSEIF", "SIF", "BREAK", "CONTINUE", "RETURN":
+		case "IF", "ELSEIF", "SIF", "SELECTCASE", "BREAK", "CONTINUE", "RETURN":
 			return true
 		}
 	}

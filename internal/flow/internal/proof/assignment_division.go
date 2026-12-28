@@ -25,6 +25,7 @@ type compoundDivisionProof struct {
 	declaration proofsource.ArrayDeclarationWitness
 	shape       proofsource.VariableShapeCapability
 	authority   *flowcertificate.SourceAuthorities
+	operator    string
 }
 
 func (p compoundDivisionProof) result(claim proofClaim) pkclaims.CompoundDivisionResult {
@@ -32,6 +33,9 @@ func (p compoundDivisionProof) result(claim proofClaim) pkclaims.CompoundDivisio
 		flowir.ExprRef{Arena: p.target.Arena, ID: p.target.Expression}, claim.state, p.target.Source(), claim.summaryDeclarations, claim.summaryOwner))
 	rhs := flowcertificate.KernelProofCertificate(floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(
 		flowir.ExprRef{Arena: p.rhs.Arena, ID: p.rhs.Expression}, claim.state, p.rhs.Source(), claim.summaryDeclarations, claim.summaryOwner))
+	if p.operator != "" {
+		return pkclaims.VerifyCompoundAssignmentBounds(target, rhs, uint32(claim.statement), claim.summaryOwner, p.name, p.operator, p.declaration, p.shape, p.authority.CfgAuthority)
+	}
 	return pkclaims.VerifyCompoundDivision(target, rhs, uint32(claim.statement), claim.summaryOwner, p.name, p.declaration, p.shape, p.authority.CfgAuthority)
 }
 

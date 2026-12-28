@@ -103,11 +103,15 @@ func ProgressionSlice(base int, stride uint64, lo, hi int) (int, int, bool) {
 	return lo, hi, true
 }
 
-func FirstValue(intervals []Interval, low, high, step int) (int, bool) {
-	stride := uint64(step)
-	if step < 0 {
-		stride = uint64(-(step + 1)) + 1
+func unsignedMagnitude(n int) uint64 {
+	if n < 0 {
+		return -uint64(n)
 	}
+	return uint64(n)
+}
+
+func FirstValue(intervals []Interval, low, high, step int) (int, bool) {
+	stride := unsignedMagnitude(step)
 	found, first := false, 0
 	for _, interval := range intervals {
 		lo, hi := max(low, interval.Lo), min(high, interval.Hi)

@@ -59,7 +59,7 @@ func (a *projectAnalyzer) callValueType(rawName string) (bool, bool) {
 	}
 	if index, ok := a.functionIndex(rawName); ok && !a.resolvingLoadingExpr {
 		function := a.result.Functions[index]
-		if (a.functionsFinalized || a.functionReturnTypes == nil) && function.Expression && function.Definite && !function.Ambiguous && !function.Duplicate && !a.symbols.IsAmbiguous(name) {
+		if a.functionsFinalized && function.Expression && function.Definite && !function.Ambiguous && !function.Duplicate && !a.symbols.IsAmbiguous(name) {
 			return function.StringReturn, true
 		}
 		if function.Expression || function.Ambiguous || function.Duplicate || a.symbols.IsAmbiguous(name) {

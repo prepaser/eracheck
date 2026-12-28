@@ -1,6 +1,7 @@
 package value
 
 import (
+	"strconv"
 	"strings"
 )
 
@@ -312,7 +313,24 @@ func intervalBinary(op string, left, right Value) Value {
 	return Unknown()
 }
 
-var intervalOperations = map[string]func(Value, Value) Value{"+": intervalAdd, "-": intervalSub, "*": intervalMul, "/": intervalDiv, "%": intervalMod, "==": intervalEqual, "!=": intervalNotEqual, "<": intervalLess, "<=": intervalLessEqual}
+var intervalOperations = map[string]func(Value, Value) Value{"<<": intervalShiftLeft, "+": intervalAdd, "-": intervalSub, "*": intervalMul, "/": intervalDiv, "%": intervalMod, "==": intervalEqual, "!=": intervalNotEqual, "<": intervalLess, "<=": intervalLessEqual}
+
+func intervalShiftLeft(left, right Value) Value {
+	if !right.Constant() {
+		return Unknown()
+	}
+	count := uint(right.Min) & 63
+	if count >= strconv.IntSize-1 {
+		return Unknown()
+	}
+	factor := 1 << count
+	lo, lok := CheckedMul(left.Min, factor)
+	hi, hok := CheckedMul(left.Max, factor)
+	if !lok || !hok {
+		return Unknown()
+	}
+	return Interval(lo, hi)
+}
 
 func intervalAdd(left, right Value) Value {
 	minimum, minOK := CheckedAdd(left.Min, right.Min)

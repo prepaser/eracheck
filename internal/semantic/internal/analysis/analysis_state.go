@@ -46,7 +46,8 @@ func newProjectAnalyzer(project model.Project, config model.Config) *projectAnal
 		}
 	}
 	config.Builtins = symbols.NormalizeBuiltinNames(config.Builtins, names.Function)
-	expressionMethods, functionReturnTypes := functionMethods(project, names)
+	ambiguousFunctions := symbols.FinalFunctionAmbiguity(project, names, verifiedLazy)
+	expressionMethods, functionReturnTypes := functionMethods(project, names, verifiedLazy, ambiguousFunctions)
 	analyzer := &projectAnalyzer{
 		config:                  config,
 		loader:                  loader,
@@ -87,7 +88,7 @@ func newProjectAnalyzer(project model.Project, config model.Config) *projectAnal
 			}
 		}
 	}
-	for name := range symbols.FinalFunctionAmbiguity(project, names, verifiedLazy) {
+	for name := range ambiguousFunctions {
 		analyzer.symbols.MarkAmbiguous(name)
 	}
 	analyzer.initial = initial.NewState(initialHost{analyzer: analyzer})

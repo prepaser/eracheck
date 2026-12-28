@@ -82,7 +82,7 @@ func (b bindings) evaluate(expression Ref) ConstantResult {
 		if condition.State != ConstantKnown {
 			return condition
 		}
-		if condition.Value.Kind != value.Integer || !condition.Value.Constant() {
+		if !condition.Value.Known() || !condition.Value.Constant() && condition.Value.Min <= 0 && condition.Value.Max >= 0 {
 			return UnknownConstant()
 		}
 		if condition.Value.Min != 0 {
@@ -96,6 +96,11 @@ func (b bindings) evaluate(expression Ref) ConstantResult {
 func UnaryResult(operator string, operand ConstantResult) ConstantResult {
 	if operand.State != ConstantKnown {
 		return operand
+	}
+	if operator == "-" && operand.Value.Constant() {
+		if n, ok := value.WrappedIntBinary("-", 0, operand.Value.Min); ok {
+			return KnownConstant(value.Constant(n))
+		}
 	}
 	result := value.Unary(operator, operand.Value)
 	if !result.Tracked() {

@@ -58,7 +58,13 @@ func validateExecution(c normalizedContract) {
 		"Call": "Actuals", "TryCall": "Actuals", "For": "ForStart", "Bits": "BitArguments", "Power": "PowerArguments",
 		"PrintValue": "PrintValues", "PrintForm": "PrintFormat",
 	}
-	if c.Numeric != expectedNumeric[c.Operation] {
+	expected := expectedNumeric[c.Operation]
+	if c.Name == "RETURN" {
+		expected = "PrintValues"
+	} else if c.Name == "RETURNF" {
+		expected = "Expression"
+	}
+	if c.Numeric != expected {
 		panic("numeric schedule conflicts with operation: " + c.Name)
 	}
 	switch c.CallKind {

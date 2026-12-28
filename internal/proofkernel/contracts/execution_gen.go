@@ -277,210 +277,212 @@ func ExecutionIDFor(command string) ExecutionID {
 		return 27
 	case "LOOP":
 		return 28
-	case "RETURN", "RETURNF":
+	case "RETURN":
 		return 29
-	case "FORCE_QUIT", "FORCE_QUIT_AND_RESTART", "QUIT", "QUIT_AND_RESTART":
+	case "RETURNF":
 		return 30
-	case "PRINTBUTTON", "PRINTBUTTONC", "PRINTBUTTONLC", "PRINT_ABL", "PRINT_EXP", "PRINT_MARK", "PRINT_PALAM", "PRINT_RECT", "PRINT_SPACE", "PRINT_TALENT":
+	case "FORCE_QUIT", "FORCE_QUIT_AND_RESTART", "QUIT", "QUIT_AND_RESTART":
 		return 31
-	case "ALIGNMENT", "CALLEVENT", "SETBGCOLORBYNAME", "SETCOLORBYNAME":
+	case "PRINTBUTTON", "PRINTBUTTONC", "PRINTBUTTONLC", "PRINT_ABL", "PRINT_EXP", "PRINT_MARK", "PRINT_PALAM", "PRINT_RECT", "PRINT_SPACE", "PRINT_TALENT":
 		return 32
-	case "BEGIN", "FORCE_BEGIN":
+	case "ALIGNMENT", "CALLEVENT", "SETBGCOLORBYNAME", "SETCOLORBYNAME":
 		return 33
-	case "CUSTOMDRAWLINE":
+	case "BEGIN", "FORCE_BEGIN":
 		return 34
-	case "DRAWLINE":
+	case "CUSTOMDRAWLINE":
 		return 35
-	case "CATCH", "DO", "ELSE", "ENDCATCH", "ENDDATA", "ENDFUNC", "ENDIF", "ENDLIST", "REND", "WEND":
+	case "DRAWLINE":
 		return 36
-	case "ENDNOSKIP":
+	case "CATCH", "DO", "ELSE", "ENDCATCH", "ENDDATA", "ENDFUNC", "ENDIF", "ENDLIST", "REND", "WEND":
 		return 37
-	case "BREAK":
+	case "ENDNOSKIP":
 		return 38
-	case "CONTINUE":
+	case "BREAK":
 		return 39
-	case "CASEELSE":
+	case "CONTINUE":
 		return 40
-	case "ENDSELECT":
+	case "CASEELSE":
 		return 41
-	case "NEXT":
+	case "ENDSELECT":
 		return 42
-	case "DEBUGPRINT":
+	case "NEXT":
 		return 43
-	case "DEBUGPRINTL":
+	case "DEBUGPRINT":
 		return 44
-	case "PRINT", "PRINTC", "PRINTCD", "PRINTCK", "PRINTD", "PRINTK", "PRINTLC", "PRINTLCD", "PRINTLCK", "PRINTPLAIN", "PRINTSINGLE", "PRINTSINGLED", "PRINTSINGLEK":
+	case "DEBUGPRINTL":
 		return 45
-	case "PRINTDL", "PRINTKL", "PRINTL":
+	case "PRINT", "PRINTC", "PRINTCD", "PRINTCK", "PRINTD", "PRINTK", "PRINTLC", "PRINTLCD", "PRINTLCK", "PRINTPLAIN", "PRINTSINGLE", "PRINTSINGLED", "PRINTSINGLEK":
 		return 46
-	case "PRINTDW", "PRINTKW", "PRINTW":
+	case "PRINTDL", "PRINTKL", "PRINTL":
 		return 47
-	case "PRINTN":
+	case "PRINTDW", "PRINTKW", "PRINTW":
 		return 48
-	case "PRINTCPERLINE":
+	case "PRINTN":
 		return 49
-	case "PRINT_ITEM", "PRINT_SHOPITEM":
+	case "PRINTCPERLINE":
 		return 50
-	case "COLOR_FROMRGB", "CONVERT", "GETCHARA", "GETSPCHARA", "SPRITEGETCOLOR":
+	case "PRINT_ITEM", "PRINT_SHOPITEM":
 		return 51
-	case "ALLSAMES":
+	case "COLOR_FROMRGB", "CONVERT", "GETCHARA", "GETSPCHARA", "SPRITEGETCOLOR":
 		return 52
-	case "BINPUT", "INPUT", "ONEBINPUT", "ONEINPUT":
+	case "ALLSAMES":
 		return 53
-	case "BINPUTS", "INPUTS", "ONEBINPUTS", "ONEINPUTS":
+	case "BINPUT", "INPUT", "ONEBINPUT", "ONEINPUT":
 		return 54
-	case "TINPUT", "TONEINPUT":
+	case "BINPUTS", "INPUTS", "ONEBINPUTS", "ONEINPUTS":
 		return 55
-	case "TINPUTS", "TONEINPUTS":
+	case "TINPUT", "TONEINPUT":
 		return 56
-	case "ADDSPCHARA":
+	case "TINPUTS", "TONEINPUTS":
 		return 57
-	case "PRINT_IMG":
+	case "ADDSPCHARA":
 		return 58
-	case "ARRAYSORT":
+	case "PRINT_IMG":
 		return 59
-	case "ARRAYSHIFT":
+	case "ARRAYSORT":
 		return 60
-	case "SORTCHARA":
+	case "ARRAYSHIFT":
 		return 61
-	case "CBGREMOVEMAPB", "CHKGLOBALDATA", "CHKVARDATA", "FIND_VARDATA", "FONTUNICODE", "GROTATE", "HTML_CLEAR", "HTML_PRINTSL", "INPUTMOUSE", "RESUMETEXTBOX", "TR_CSTR":
+	case "SORTCHARA":
 		return 62
-	case "DATAFORM":
+	case "CBGREMOVEMAPB", "CHKGLOBALDATA", "CHKVARDATA", "FIND_VARDATA", "FONTUNICODE", "GROTATE", "HTML_CLEAR", "HTML_PRINTSL", "INPUTMOUSE", "RESUMETEXTBOX", "TR_CSTR":
 		return 63
-	case "DRAWLINEFORM":
+	case "DATAFORM":
 		return 64
-	case "ENCODETOUNI":
+	case "DRAWLINEFORM":
 		return 65
-	case "PUTFORM", "REMOVEBGIMAGE", "SETBGIMAGE", "STRLENFORM", "STRLENFORMU":
+	case "ENCODETOUNI":
 		return 66
-	case "THROW":
+	case "PUTFORM", "REMOVEBGIMAGE", "SETBGIMAGE", "STRLENFORM", "STRLENFORMU":
 		return 67
-	case "DEBUGPRINTFORM":
+	case "THROW":
 		return 68
-	case "DEBUGPRINTFORML":
+	case "DEBUGPRINTFORM":
 		return 69
-	case "PRINTFORM", "PRINTFORMC", "PRINTFORMCD", "PRINTFORMCK", "PRINTFORMD", "PRINTFORMK", "PRINTFORMLC", "PRINTFORMLCD", "PRINTFORMLCK", "PRINTPLAINFORM":
+	case "DEBUGPRINTFORML":
 		return 70
-	case "PRINTFORMDL", "PRINTFORMKL", "PRINTFORML":
+	case "PRINTFORM", "PRINTFORMC", "PRINTFORMCD", "PRINTFORMCK", "PRINTFORMD", "PRINTFORMK", "PRINTFORMLC", "PRINTFORMLCD", "PRINTFORMLCK", "PRINTPLAINFORM":
 		return 71
-	case "PRINTFORMDW", "PRINTFORMKW", "PRINTFORMW":
+	case "PRINTFORMDL", "PRINTFORMKL", "PRINTFORML":
 		return 72
-	case "PRINTFORMN":
+	case "PRINTFORMDW", "PRINTFORMKW", "PRINTFORMW":
 		return 73
-	case "PRINTSINGLEFORM", "PRINTSINGLEFORMD", "PRINTSINGLEFORMK":
+	case "PRINTFORMN":
 		return 74
-	case "RETURNFORM":
+	case "PRINTSINGLEFORM", "PRINTSINGLEFORMD", "PRINTSINGLEFORMK":
 		return 75
-	case "REUSELASTLINE":
+	case "RETURNFORM":
 		return 76
-	case "PRINTSINGLEV", "PRINTSINGLEVD", "PRINTSINGLEVK", "PRINTVD", "PRINTVK":
+	case "REUSELASTLINE":
 		return 77
-	case "PRINTV":
+	case "PRINTSINGLEV", "PRINTSINGLEVD", "PRINTSINGLEVK", "PRINTVD", "PRINTVK":
 		return 78
-	case "PRINTVDL", "PRINTVKL", "PRINTVL":
+	case "PRINTV":
 		return 79
-	case "PRINTVDW", "PRINTVKW", "PRINTVW":
+	case "PRINTVDL", "PRINTVKL", "PRINTVL":
 		return 80
-	case "PRINTVN":
+	case "PRINTVDW", "PRINTVKW", "PRINTVW":
 		return 81
-	case "PRINTS", "PRINTSD", "PRINTSINGLES", "PRINTSINGLESD", "PRINTSINGLESK", "PRINTSK":
+	case "PRINTVN":
 		return 82
-	case "PRINTSDL", "PRINTSKL", "PRINTSL":
+	case "PRINTS", "PRINTSD", "PRINTSINGLES", "PRINTSINGLESD", "PRINTSINGLESK", "PRINTSK":
 		return 83
-	case "PRINTSDW", "PRINTSKW", "PRINTSW":
+	case "PRINTSDL", "PRINTSKL", "PRINTSL":
 		return 84
-	case "PRINTSN":
+	case "PRINTSDW", "PRINTSKW", "PRINTSW":
 		return 85
-	case "PRINTFORMS", "PRINTFORMSD", "PRINTFORMSK":
+	case "PRINTSN":
 		return 86
-	case "PRINTFORMSDL", "PRINTFORMSKL", "PRINTFORMSL":
+	case "PRINTFORMS", "PRINTFORMSD", "PRINTFORMSK":
 		return 87
-	case "PRINTFORMSDW", "PRINTFORMSKW", "PRINTFORMSW":
+	case "PRINTFORMSDL", "PRINTFORMSKL", "PRINTFORMSL":
 		return 88
-	case "PRINTFORMSN":
+	case "PRINTFORMSDW", "PRINTFORMSKW", "PRINTFORMSW":
 		return 89
-	case "PRINTSINGLEFORMS", "PRINTSINGLEFORMSD", "PRINTSINGLEFORMSK":
+	case "PRINTFORMSN":
 		return 90
-	case "PRINTDATA", "PRINTDATAD", "PRINTDATAK":
+	case "PRINTSINGLEFORMS", "PRINTSINGLEFORMSD", "PRINTSINGLEFORMSK":
 		return 91
-	case "PRINTDATADL", "PRINTDATAKL", "PRINTDATAL":
+	case "PRINTDATA", "PRINTDATAD", "PRINTDATAK":
 		return 92
-	case "PRINTDATADW", "PRINTDATAKW", "PRINTDATAW":
+	case "PRINTDATADL", "PRINTDATAKL", "PRINTDATAL":
 		return 93
-	case "CALL":
+	case "PRINTDATADW", "PRINTDATAKW", "PRINTDATAW":
 		return 94
-	case "CALLF":
+	case "CALL":
 		return 95
-	case "TRYCALL":
+	case "CALLF":
 		return 96
-	case "TRYCALLF":
+	case "TRYCALL":
 		return 97
-	case "TRYCCALL":
+	case "TRYCALLF":
 		return 98
-	case "CALLFORM":
+	case "TRYCCALL":
 		return 99
-	case "CALLFORMF":
+	case "CALLFORM":
 		return 100
-	case "TRYCALLFORM":
+	case "CALLFORMF":
 		return 101
-	case "TRYCALLFORMF":
+	case "TRYCALLFORM":
 		return 102
-	case "TRYCCALLFORM":
+	case "TRYCALLFORMF":
 		return 103
-	case "JUMP":
+	case "TRYCCALLFORM":
 		return 104
-	case "TRYCJUMP":
+	case "JUMP":
 		return 105
-	case "TRYJUMP":
+	case "TRYCJUMP":
 		return 106
-	case "JUMPFORM":
+	case "TRYJUMP":
 		return 107
-	case "TRYCJUMPFORM":
+	case "JUMPFORM":
 		return 108
-	case "TRYJUMPFORM":
+	case "TRYCJUMPFORM":
 		return 109
-	case "TRYCALLLIST", "TRYGOTOLIST", "TRYJUMPLIST":
+	case "TRYJUMPFORM":
 		return 110
-	case "GOTO":
+	case "TRYCALLLIST", "TRYGOTOLIST", "TRYJUMPLIST":
 		return 111
-	case "GOTOFORM":
+	case "GOTO":
 		return 112
-	case "TRYCGOTO":
+	case "GOTOFORM":
 		return 113
-	case "TRYCGOTOFORM":
+	case "TRYCGOTO":
 		return 114
-	case "TRYGOTO":
+	case "TRYCGOTOFORM":
 		return 115
-	case "TRYGOTOFORM":
+	case "TRYGOTO":
 		return 116
-	case "TIMES":
+	case "TRYGOTOFORM":
 		return 117
-	case "POWER":
+	case "TIMES":
 		return 118
-	case "SWAP":
+	case "POWER":
 		return 119
-	case "VARSET":
+	case "SWAP":
 		return 120
-	case "CVARSET":
+	case "VARSET":
 		return 121
-	case "CLEARBIT", "INVERTBIT", "SETBIT":
+	case "CVARSET":
 		return 122
-	case "DT_COLUMN_OPTIONS":
+	case "CLEARBIT", "INVERTBIT", "SETBIT":
 		return 123
-	case "ARRAYCOPY":
+	case "DT_COLUMN_OPTIONS":
 		return 124
-	case "ARRAYREMOVE":
+	case "ARRAYCOPY":
 		return 125
-	case "SPLIT":
+	case "ARRAYREMOVE":
 		return 126
-	case "HTML_TAGSPLIT":
+	case "SPLIT":
 		return 127
-	case "ERDNAME", "GETNUM":
+	case "HTML_TAGSPLIT":
 		return 128
-	case "FOR":
+	case "ERDNAME", "GETNUM":
 		return 129
-	case "REPEAT":
+	case "FOR":
 		return 130
+	case "REPEAT":
+		return 131
 	}
 	return 0
 }
@@ -514,7 +516,8 @@ var executions = [...]Execution{{},
 	{AccessNone, NumericNone, InputNone, CallNone, false, false, false, false, false, false, false, false, false, false, false, OpSkipDisplay, OrderSource, false, false, false, false},
 	{AccessNone, NumericExpression, InputNone, CallNone, false, false, false, false, true, true, false, false, false, false, true, OpWhile, OrderSource, false, false, false, false},
 	{AccessNone, NumericExpression, InputNone, CallNone, false, false, false, false, true, true, true, false, false, false, true, OpLoop, OrderSource, false, false, false, false},
-	{AccessNone, NumericNone, InputNone, CallNone, false, false, false, false, false, false, false, false, false, false, true, OpReturn, OrderSource, false, false, false, false},
+	{AccessNone, NumericPrintValues, InputNone, CallNone, false, false, false, false, false, false, false, false, false, false, true, OpReturn, OrderSource, false, false, false, false},
+	{AccessNone, NumericExpression, InputNone, CallNone, false, false, false, false, false, false, false, false, false, false, true, OpReturn, OrderSource, false, false, false, false},
 	{AccessNone, NumericNone, InputNone, CallNone, false, false, false, false, false, false, false, false, false, false, true, OpTerminate, OrderSource, false, false, false, false},
 	{AccessNone, NumericNone, InputNone, CallNone, false, false, false, false, false, false, false, false, true, false, false, OpPrintSpecial, OrderSource, false, false, false, true},
 	{AccessNone, NumericNone, InputNone, CallNone, false, false, false, false, false, false, false, false, false, false, false, OpRaw, OrderNone, false, false, false, false},

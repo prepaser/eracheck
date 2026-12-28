@@ -2,6 +2,8 @@ package claims
 
 import (
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/prepaser/eracheck/internal/proofkernel/expr"
@@ -35,7 +37,7 @@ type CompoundDivisionResult struct {
 }
 
 func VerifyCompoundDivision(target, rhs ExprCertificate, statement uint32, owner, name string, declaration source.ArrayDeclarationWitness, shape source.VariableShapeCapability, authority *graph.CFGAuthority) CompoundDivisionResult {
-	if !compoundDivisionSourceValid(target, rhs, statement, owner, name, declaration, shape, authority) {
+	if !compoundAssignmentSourceValid(target, rhs, statement, owner, name, declaration, shape, authority, "/=", "%=") {
 		return CompoundDivisionResult{}
 	}
 	for _, operand := range [...]ExprCertificate{target, rhs} {
@@ -104,17 +106,97 @@ func VerifyCompoundDivision(target, rhs ExprCertificate, statement uint32, owner
 		if valid && value.Constant() && int64(value.Min) == math.MinInt64 {
 			return CompoundDivisionResult{Kind: CompoundDivisionOverflow}
 		}
-		if valid && value.Known() && int64(value.Min) > math.MinInt64 {
-			noOverflow = true
-		}
+		noOverflow = valid && value.Known() && int64(value.Min) > math.MinInt64
 	}
-	if arrayReadComplete && noOverflow && expr.ExpressionContainsStatefulCall(target, target.Root) {
+	if arrayReadComplete && expr.ExpressionContainsStatefulCall(target, target.Root) {
 		result, _, _, _ = compoundDivisionSelectors(target, declaration, readWrites)
-		if result.Kind != CompoundDivisionUnknown {
+		if result.Kind != CompoundDivisionUnknown && (noOverflow || privateZeroDividend(target, rhs, statement, owner, declaration, shape, authority)) {
 			return result
 		}
 	}
 	return CompoundDivisionResult{Kind: CompoundDivisionTargetReached}
+}
+
+// Division and remainder preserve zero across calls if this is the only
+// writer of a private, zero-initialized array. In particular, -1 cannot overflow.
+func privateZeroDividend(target, rhs ExprCertificate, statement uint32, owner string, decl source.ArrayDeclarationWitness, shape source.VariableShapeCapability, authority *graph.CFGAuthority) bool {
+	if decl.SourceAuthority == nil || decl.SourceAuthority.Owner() != owner || !decl.SourceAuthority.ValidConsumer(owner, decl) {
+		return false
+	}
+	snapshot, ok := authority.Catalog().InspectFunctionSnapshot(owner)
+	if !ok || !snapshot.Valid() {
+		return false
+	}
+	header := snapshot.Header()
+	if _, params, ok := syntax.SignatureHeader(header.Text); !ok || params != "" || header.File != decl.File {
+		return false
+	}
+	shapes, ok := authority.VariableShapes()
+	if !ok {
+		return false
+	}
+	for _, operand := range [...]ExprCertificate{target, rhs} {
+		for _, n := range operand.Nodes {
+			if n.Kind == expr.ExprCall {
+				return false
+			}
+			if n.Kind != expr.ExprUnary || !(strings.HasPrefix(n.Symbol, "++") || strings.HasPrefix(n.Symbol, "--")) {
+				continue
+			}
+			if int(n.Left) >= len(operand.Nodes) || operand.Nodes[n.Left].Kind != expr.ExprFact {
+				return false
+			}
+			scalar, ok := shapes.LookupAt(owner, operand.Nodes[n.Left].Symbol, shape.FunctionIdentity())
+			if !ok || !scalar.IsNumericScalar() {
+				return false
+			}
+		}
+	}
+	declared := false
+	for _, line := range snapshot.Body() {
+		if line.Ambiguous || line.ConditionalDepth != 0 {
+			return false
+		}
+		if line.ID == header.ID || line.ID == uint64(statement) || !line.Active {
+			continue
+		}
+		text := syntax.TrimSpace(line.Text, target.SyntaxPolicy)
+		cmd, raw := sourceCommandWithPolicy(text, target.SyntaxPolicy)
+		switch cmd {
+		case "#DIM":
+			head, _, _ := strings.Cut(raw, ",")
+			fields := strings.Fields(head)
+			if len(fields) == 2 && (strings.EqualFold(fields[0], "DYNAMIC") || strings.EqualFold(fields[0], "STATIC")) {
+				fields = fields[1:]
+			}
+			if len(fields) != 1 || strings.Contains(raw, "=") {
+				return false
+			}
+			if int(line.Line) == decl.Line && line.Text == decl.Source {
+				declared = true
+			}
+		case "RETURN":
+			if _, err := strconv.ParseInt(raw, 10, 64); raw != "" && err != nil {
+				return false
+			}
+		default:
+			if text == "" {
+				continue
+			}
+			left, right, op, ok := syntax.StatementAssignmentParts(text, target.SyntaxPolicy)
+			if !ok || op != "=" {
+				return false
+			}
+			scalar, ok := shapes.LookupAt(owner, syntax.TrimSpace(left, target.SyntaxPolicy), shape.FunctionIdentity())
+			if !ok || !scalar.IsNumericScalar() {
+				return false
+			}
+			if _, err := strconv.ParseInt(syntax.TrimSpace(right, target.SyntaxPolicy), 10, 64); err != nil {
+				return false
+			}
+		}
+	}
+	return declared
 }
 
 func compoundDivisionSelectors(target ExprCertificate, declaration source.ArrayDeclarationWitness, writes map[string]Value) (CompoundDivisionResult, map[string]Value, []Value, bool) {
@@ -161,7 +243,7 @@ func compoundDivisionSelectors(target ExprCertificate, declaration source.ArrayD
 	return result, writes, values, leadingAxesValid && result.Kind == CompoundDivisionUnknown
 }
 
-func compoundDivisionSourceValid(target, rhs ExprCertificate, statement uint32, owner, name string, declaration source.ArrayDeclarationWitness, shape source.VariableShapeCapability, authority *graph.CFGAuthority) bool {
+func compoundAssignmentSourceValid(target, rhs ExprCertificate, statement uint32, owner, name string, declaration source.ArrayDeclarationWitness, shape source.VariableShapeCapability, authority *graph.CFGAuthority, operators ...string) bool {
 	if authority == nil || !authority.Valid() || target.Root == 0 || int(target.Root) >= len(target.Nodes) ||
 		rhs.Profile != target.Profile || rhs.NamePolicy.Revision() != target.NamePolicy.Revision() || rhs.SyntaxPolicy.Revision() != target.SyntaxPolicy.Revision() ||
 		!shape.ValidFor(owner, name, target.NamePolicy.Revision(), target.SyntaxPolicy.Revision(), target.Profile) || shape.IsConstant() ||
@@ -170,7 +252,7 @@ func compoundDivisionSourceValid(target, rhs ExprCertificate, statement uint32, 
 		return false
 	}
 	right, operator, ok := certifiedArrayTargetSource(target, statement, owner, authority)
-	if !ok || operator != "/=" && operator != "%=" || syntax.TrimSpace(right, target.SyntaxPolicy) != syntax.TrimSpace(rhs.Source, target.SyntaxPolicy) {
+	if !ok || !slices.Contains(operators, operator) || syntax.TrimSpace(right, target.SyntaxPolicy) != syntax.TrimSpace(rhs.Source, target.SyntaxPolicy) {
 		return false
 	}
 	node := target.Nodes[target.Root]

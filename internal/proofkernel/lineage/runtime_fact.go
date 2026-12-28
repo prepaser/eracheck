@@ -381,6 +381,9 @@ func verifyDirectAssignmentFact(w RuntimeFactWitness) bool {
 		value, exact := runtimeFactLiteral(right)
 		if !exact && operator == "=" && verification.TargetTypeKnown && !verification.TargetString &&
 			w.copyInput != nil && w.copyInput.validFor(w) {
+			if w.copyInput.ordered {
+				return w.copyInput.value == w.Value
+			}
 			return withSourceExpressionNamePolicy(right, w.NamePolicy, w.SyntaxPolicy, func(expression summaryExprRef) bool {
 				result := syntax.EvaluateResolved(expression.ref, func(read syntax.Ref) (Value, bool) {
 					node := read.Node()

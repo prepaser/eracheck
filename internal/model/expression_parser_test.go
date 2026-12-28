@@ -436,3 +436,22 @@ func TestConsecutiveUnaryOperators(t *testing.T) {
 		})
 	}
 }
+
+func TestPrintValueExpressionPreservesRawString(t *testing.T) {
+	for _, tc := range []struct{ source, want string }{
+		{`"a"+'b\,c`, "b,c"},
+		{`"a"+'b\n\"c`, "b\n\"c"},
+		{`"a"+'`, ""},
+	} {
+		store := NewExprStore()
+		id, ok := ParsePrintValueExpressionWithPolicy(&store, tc.source, DefaultSyntaxPolicy())
+		if !ok {
+			t.Fatalf("%q did not parse", tc.source)
+		}
+		root, _ := store.Node(id)
+		right, _ := store.Node(root.Right)
+		if root.Kind != ExprBinary || right.Kind != ExprString || store.Symbol(right.Symbol()) != tc.want {
+			t.Fatalf("%q: root=%+v, right=%+v, value=%q", tc.source, root, right, store.Symbol(right.Symbol()))
+		}
+	}
+}

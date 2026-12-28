@@ -3,6 +3,7 @@ package integration
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -25,9 +26,18 @@ func TestForAccessUsesProgressionAndEarlierExits(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			source := "@MAIN\n#DIM USER_I\n#DIM USER_A,3\n" + tc.loop + "\n" + tc.before + "IF USER_I==0\nUSER_A:(-1*USER_I-2)=0\nENDIF\nNEXT\nRETURN\n"
 			result := analyzeSource(t, source, Options{})
-			found := slices.ContainsFunc(result.Diagnostics, func(d Diagnostic) bool { return d.Code == "ERA138" })
-			if found != tc.want {
-				t.Fatalf("ERA138 = %v, want %v: %+v", found, tc.want, result.Diagnostics)
+			line := 6 + strings.Count(tc.before, "\n")
+			count := 0
+			for _, d := range result.Diagnostics {
+				if d.Code == "ERA138" || d.Code == "ERA164" {
+					if d.Code != "ERA164" || d.Line != line {
+						t.Fatalf("unexpected index diagnostic: %+v", d)
+					}
+					count++
+				}
+			}
+			if (count == 1) != tc.want || count > 1 {
+				t.Fatalf("index count = %d, want %v: %+v", count, tc.want, result.Diagnostics)
 			}
 		})
 	}
@@ -61,12 +71,15 @@ func TestForAccessWithOtherStatements(t *testing.T) {
 				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed"})
 				count := 0
 				for _, diagnostic := range result.Diagnostics {
-					if diagnostic.Code == "ERA138" {
+					if diagnostic.Code == "ERA138" || diagnostic.Code == "ERA164" {
+						if diagnostic.Code != "ERA164" || diagnostic.Line != 7+strings.Count(tc.before, "\n") {
+							t.Fatalf("unexpected index diagnostic: %+v", diagnostic)
+						}
 						count++
 					}
 				}
 				if count != tc.want {
-					t.Fatalf("ERA138 count = %d, want %d: %+v", count, tc.want, result.Diagnostics)
+					t.Fatalf("index diagnostic count = %d, want %d: %+v", count, tc.want, result.Diagnostics)
 				}
 			})
 		}

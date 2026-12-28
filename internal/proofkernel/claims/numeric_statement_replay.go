@@ -86,6 +86,13 @@ func ReachedOrderedNumericStatement(operands []ExprCertificate, target source.Va
 	}
 	command, raw := sourceCommandWithPolicy(text, first.SyntaxPolicy)
 	execution := contracts.ExecutionFor(command)
+	if command == "RETURN" {
+		for _, operand := range operands {
+			if kind, valid := expr.ZeroDivisionActualKind(operand, operand.Root); !valid || kind != expr.IntegerValue {
+				return expr.OrderedOutcome{}
+			}
+		}
+	}
 	if execution.Numeric == contracts.NumericActuals {
 		if len(authorities) != 1 || authorities[0] == nil {
 			return expr.OrderedOutcome{}

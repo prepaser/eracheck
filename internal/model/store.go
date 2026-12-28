@@ -152,6 +152,18 @@ func (b *IRBuilder) AddOperandWithPolicy(ref TextRef, policy SyntaxPolicy) Opera
 	return b.addOperand(ref, true, policy)
 }
 
+func (b *IRBuilder) AddPrintValueOperandWithPolicy(ref TextRef, policy SyntaxPolicy) OperandID {
+	id := b.addOperand(ref, false, policy)
+	record := &b.store.operands[id]
+	if expr, ok := ParsePrintValueExpressionWithPolicy(&b.store.expressions, b.text(record.Text), policy); ok {
+		record.Expr, record.Flags = expr, OperandParsed
+		if node, _ := b.store.expressions.Node(expr); node.Kind == ExprArray {
+			record.Flags |= OperandArray
+		}
+	}
+	return id
+}
+
 func (b *IRBuilder) AddFormField(ref TextRef, policy SyntaxPolicy, stringField bool) OperandID {
 	id := b.AddOperandWithPolicy(ref, policy)
 	if stringField {

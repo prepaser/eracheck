@@ -83,7 +83,7 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 			assignment, _ := flowcfg.CfgNodeIR(node).CachedAssignment()
 			c.stopAssignmentRHSConstruction(statement, assignment.Value)
 		}
-		_, compound := claim.failure.(*compoundDivisionProof)
+		compoundProof, compound := claim.failure.(*compoundDivisionProof)
 		_, batch := claim.failure.(*batchAssignmentFailureProof)
 		if claim.loadTimeReduction && compound {
 			c.suppressConstructionDivision(statement)
@@ -91,7 +91,7 @@ func (c abstractCheckContext) CheckAbstractExpressionFailures(at int, node flowc
 		if claim.kind == flowreport.ProofZeroDivisor && (!claim.loadTimeReduction || compound) || claim.kind == flowreport.ProofRuntimeFailure || claim.kind == flowreport.ProofCharacterFailure ||
 			claim.kind == flowreport.ProofOutOfBounds && (claim.constructionBounds || compound || claim.span != nil || batch) {
 			c.result.Metrics.RecordProofSemanticCandidate(claim.kind)
-			if addSemanticProofClaim(c.result, node.Location(), claim) && claim.kind == flowreport.ProofOutOfBounds && (batch || claim.span != nil) && c.reportedOrderedArrays != nil {
+			if addSemanticProofClaim(c.result, node.Location(), claim) && claim.kind == flowreport.ProofOutOfBounds && (batch || claim.span != nil || compound && compoundProof.operator != "") && c.reportedOrderedArrays != nil {
 				c.reportedOrderedArrays[statement] = true
 			}
 		}

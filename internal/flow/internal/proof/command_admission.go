@@ -102,8 +102,14 @@ func (c abstractCheckContext) htmlConstructionOperands(node flowcfg.Node, state 
 	ir := flowcfg.CfgNodeIR(node)
 	parts := model.PrintValueOperands(ir.Statement().Operands, model.DefaultSyntaxPolicy())
 	args := make([]flowir.OperandIR, len(parts))
+	arena := flowir.NewExprArena()
+	arena.NamePolicy = ir.NamePolicy()
 	for i, part := range parts {
-		args[i] = flowir.NewOperandIRIn(nil, part)
+		if strings.Contains(part, "'") {
+			args[i] = flowir.NewPrintValueOperandIRIn(arena, part, runtimeCheckModelSyntaxPolicy(flowcfg.CfgNodeSyntaxPolicy(node)))
+		} else {
+			args[i] = flowir.NewOperandIRIn(arena, part)
+		}
 	}
 	if len(args) == 2 {
 		if isString, known := c.operandStringType(args[1], state); known && isString {

@@ -49,6 +49,7 @@ func (p *projectIR) CheckCFGs(globalConstants map[string]int, summaries, symbolF
 		result := flowproof.WorkResult{Result: flowreport.Result{}, Proofs: p.result.Proofs, Metrics: &p.metrics, Audit: p.result.Audit, SummaryRuntimeProof: p.result.SummaryRuntimeProof,
 			RuntimeChecks: p.result.RuntimeChecks, RuntimeCheckIndex: p.result.RuntimeCheckIndex, RuntimeExcluded: p.result.RuntimeExcluded,
 			LoadTimeReduction: p.result.LoadTimeReduction, CycleCallSites: cycleSites}
+		result.CopyLoopIndexReports(p.result)
 		currentDead := map[flowir.Location]bool{}
 		config := flowproof.CfgStreamConfig{
 			Result: &result, Path: path, Source: &source,

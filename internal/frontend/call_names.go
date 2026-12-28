@@ -18,9 +18,10 @@ type callToken struct {
 }
 
 type callTokenCursor struct {
-	source string
-	at     int
-	policy model.SyntaxPolicy
+	source     string
+	at         int
+	policy     model.SyntaxPolicy
+	printValue bool
 }
 
 type expressionCallSyntax struct {
@@ -113,7 +114,7 @@ func printValueOperandSpans(statement model.Statement, policy model.SyntaxPolicy
 func printValueFields(source string, spans []callArgumentSpan, policy model.SyntaxPolicy) formattedFields {
 	var fields formattedFields
 	for _, span := range spans {
-		fields.expression(source[span.start:span.end], span.start, policy, 0, model.TriEnabled)
+		fields.printValueExpression(source[span.start:span.end], span.start, policy)
 	}
 	return fields
 }
@@ -249,7 +250,12 @@ func statementCallsWithAssignment(statement model.Statement, policy model.Expres
 		spans := printValueOperandSpans(statement, syntaxPolicy)
 		var calls []expressionCallSyntax
 		for _, span := range spans {
-			calls = append(calls, expressionCallsWithPolicy(statement.Text[span.start:span.end], span.start, "", false, syntaxPolicy)...)
+			part := statement.Text[span.start:span.end]
+			if strings.ContainsRune(part, '\'') {
+				calls = append(calls, expressionCallsPrintValue(part, span.start, syntaxPolicy)...)
+			} else {
+				calls = append(calls, expressionCallsWithPolicy(part, span.start, "", false, syntaxPolicy)...)
+			}
 		}
 		return appendUniqueExpressionCalls(calls, printValueFields(statement.Text, spans, syntaxPolicy).calls(statement.Text, syntaxPolicy))
 	}
@@ -416,9 +422,17 @@ func expressionCalls(source string, base int, excludedTarget string, statementMo
 }
 
 func expressionCallsWithPolicy(source string, base int, excludedTarget string, statementMode bool, policy model.SyntaxPolicy) []expressionCallSyntax {
+	return expressionCallsMode(source, base, excludedTarget, statementMode, policy, false)
+}
+
+func expressionCallsPrintValue(source string, base int, policy model.SyntaxPolicy) []expressionCallSyntax {
+	return expressionCallsMode(source, base, "", false, policy, true)
+}
+
+func expressionCallsMode(source string, base int, excludedTarget string, statementMode bool, policy model.SyntaxPolicy, printValue bool) []expressionCallSyntax {
 	source, _, _ = model.NormalizeSourceMarkers(source, policy)
 	var out []expressionCallSyntax
-	cursor := callTokenCursor{source: source, policy: policy}
+	cursor := callTokenCursor{source: source, policy: policy, printValue: printValue}
 	previous, hasPrevious, index := callToken{}, false, 0
 	for {
 		current, ok := cursor.next()
@@ -426,7 +440,7 @@ func expressionCallsWithPolicy(source string, base int, excludedTarget string, s
 			return out
 		}
 		if callTokenStartsCall(previous, current, hasPrevious, index, statementMode, excludedTarget) {
-			if call, ok := parseExpressionCall(source, base, previous.text, current.at, policy); ok {
+			if call, ok := parseExpressionCall(source, base, previous.text, current.at, policy, printValue); ok {
 				call.start = base + previous.at
 				out = append(out, call)
 			}
@@ -444,16 +458,57 @@ func callTokenStartsCall(previous, current callToken, hasPrevious bool, index in
 		previous.text != "'" && (excluded == "" || previous.text != excluded)
 }
 
-func parseExpressionCall(source string, base int, target string, open int, policy model.SyntaxPolicy) (expressionCallSyntax, bool) {
-	end := matchingCallParen(source[open:])
+func parseExpressionCall(source string, base int, target string, open int, policy model.SyntaxPolicy, printValue bool) (expressionCallSyntax, bool) {
+	end := -1
+	if printValue {
+		end = matchingPrintValueParen(source[open:], policy)
+	} else {
+		end = matchingCallParen(source[open:])
+	}
 	if end < 0 {
 		return expressionCallSyntax{}, false
 	}
 	bodyStart := open + 1
 	body := source[bodyStart : open+end]
 	call := expressionCallSyntax{target: target, end: base + open + end + 1}
-	call.arguments = callArgumentSpans(body, base+bodyStart, policy)
+	if printValue {
+		call.arguments = printValueArgumentSpans(body, base+bodyStart, policy)
+	} else {
+		call.arguments = callArgumentSpans(body, base+bodyStart, policy)
+	}
 	return call, true
+}
+
+func matchingPrintValueParen(source string, policy model.SyntaxPolicy) int {
+	cursor := callTokenCursor{source: source, policy: policy, printValue: true}
+	depth := 0
+	for {
+		token, ok := cursor.next()
+		if !ok {
+			return -1
+		}
+		switch token.text {
+		case "(":
+			depth++
+		case ")":
+			depth--
+			if depth == 0 {
+				return token.at
+			}
+		}
+	}
+}
+
+func printValueArgumentSpans(source string, base int, policy model.SyntaxPolicy) []callArgumentSpan {
+	cursor := model.NewPrintValueCursor(source)
+	var out []callArgumentSpan
+	for {
+		field, start, end, ok := cursor.Next()
+		if !ok || end == len(source) && model.TrimSyntaxSpace(field, policy) == "" {
+			return out
+		}
+		out = append(out, callArgumentSpan{start: base + start, end: base + end})
+	}
 }
 
 func callArgumentSpans(source string, base int, policy model.SyntaxPolicy) []callArgumentSpan {
@@ -723,6 +778,10 @@ func (c *callTokenCursor) next() (callToken, bool) {
 		return callToken{}, false
 	}
 	start := c.at
+	if c.printValue && r == '\'' {
+		c.at = model.PrintValueRawEnd(c.source, start)
+		return callToken{kind: model.TokenString, text: c.source[start:c.at], at: start}, true
+	}
 	if r == '\\' && strings.HasPrefix(c.source[start:], `\@`) {
 		if end := formattedRegionEndWithPolicy(c.source, start, c.policy); end >= 0 {
 			c.at = formattedRegionClose(c.source, end) + 1
@@ -744,6 +803,11 @@ func (c *callTokenCursor) next() (callToken, bool) {
 		return callToken{kind: model.TokenPunct, text: c.source[start:c.at], at: start}, true
 	}
 	c.at = callWordEnd(c.source, c.at, c.policy)
+	if c.printValue {
+		if at := strings.IndexByte(c.source[start:c.at], '\''); at >= 0 {
+			c.at = start + at
+		}
+	}
 	return callToken{kind: model.TokenWord, text: c.source[start:c.at], at: start}, true
 }
 

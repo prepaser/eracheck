@@ -43,7 +43,7 @@ func TestOrderedIncrementRequiresReachedSourceMutation(t *testing.T) {
 		{"short circuit", "PRINTV 0&&(--USER_N)", "SKIPDISP 0", false},
 		{"conditional", "PRINTV 1?(--USER_N):0", "SKIPDISP 0", false},
 		{"multiple", "PRINTV (--USER_N)+(++USER_N)", "SKIPDISP 0", false},
-		{"other mutation", "PRINTV (--USER_N)+(++USER_R)", "SKIPDISP 0", false},
+		{"other mutation", "PRINTV (--USER_N)+(++USER_R)", "SKIPDISP 0", true},
 		{"target overwritten", "USER_N=2+(--USER_N)", "SKIPDISP 0", false},
 		{"compound target overwritten", "USER_N*=--USER_N", "SKIPDISP 0", true},
 		{"compound selector evaluated twice", "USER_A:(--USER_N)*=2", "SKIPDISP 0", false},

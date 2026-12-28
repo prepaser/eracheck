@@ -13,6 +13,20 @@ func ParseExpression(store *ExprStore, source string) (ExprID, bool) {
 	return ParseExpressionWithPolicy(store, source, DefaultSyntaxPolicy())
 }
 
+func ParsePrintValueExpressionWithPolicy(store *ExprStore, source string, policy SyntaxPolicy) (ExprID, bool) {
+	if store == nil {
+		return 0, false
+	}
+	mark := store.Mark()
+	parser := compactExpressionParser{store: store, tokens: NewPrintValueTokenCursorWithPolicy(source, policy), baseNodes: store.NodeCount(), allowOmitted: true}
+	id, ok := parser.conditional()
+	if !ok || !parser.tokens.Done() {
+		store.Rollback(mark)
+		return 0, false
+	}
+	return id, true
+}
+
 func ParseExpressionWithPolicy(store *ExprStore, source string, policy SyntaxPolicy) (ExprID, bool) {
 	return parseExpressionWithPolicy(store, source, policy, false)
 }
@@ -254,6 +268,10 @@ func (p *compactExpressionParser) incrementTarget(id ExprID) bool {
 }
 
 func (p *compactExpressionParser) literal(token string) (ExprID, bool) {
+	if p.tokens.printValue && strings.HasPrefix(token, "'") {
+		value := DecodeStringLiteral(token[1:])
+		return p.addNode(ExprNode{Kind: ExprString, Data: uint64(p.store.Intern(value))})
+	}
 	if value, ok := ParseIntLiteral(token); ok {
 		return p.addNode(ExprNode{Kind: ExprInteger, Data: uint64(int64(value))})
 	}

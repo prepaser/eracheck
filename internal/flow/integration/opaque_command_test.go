@@ -16,6 +16,11 @@ func TestOpaqueCommandOperands(t *testing.T) {
 		{"unknown open", "CUSTOM MISSING(1/0)", "common", "open", "ERA104", nil},
 		{"extension", "CUSTOM MISSING(1/0)", "common", "closed", "", map[string]bool{"CUSTOM": true}},
 		{"unavailable", "PLAYSOUND 1/0", "emuera-1824", "closed", "ERA213", nil},
+		{"opaque syntax", "CUSTOM raw (", "emuera-em", "closed", "", map[string]bool{"CUSTOM": true}},
+		{"unknown syntax", "CUSTOM raw (", "emuera-em", "open", "ERA104", nil},
+		{"builtin collision division", "PRINTV 1/0", "emuera-em", "closed", "ERA146", map[string]bool{"PRINTV": true}},
+		{"builtin collision function", "PRINTV MISSING()", "emuera-em", "closed", "ERA177", map[string]bool{"PRINTV": true}},
+		{"old html grammar", `HTML_PRINT "a"+'hello`, "emuera-1824", "closed", "ERA159", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -24,7 +29,7 @@ func TestOpaqueCommandOperands(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, code := range []string{"ERA103", "ERA104", "ERA213", "ERA146", "ERA177"} {
+			for _, code := range []string{"ERA103", "ERA104", "ERA213", "ERA146", "ERA155", "ERA159", "ERA177"} {
 				if got := hasDiagnostic(result, code, 2); got != (code == tc.want) {
 					t.Fatalf("%s: got %v; diagnostics: %+v", code, got, result.Diagnostics)
 				}
@@ -42,6 +47,18 @@ func TestPrintValueEscapedCommaArguments(t *testing.T) {
 		{`PRINTV 'text,,1`, "ERA156", true},
 		{`HTML_PRINT 'text\,MISSING()`, "ERA177", false},
 		{`HTML_PRINT 'text\,,1`, "ERA156", false},
+		{`PRINTV "a"+'hello MISSING()`, "ERA159", false},
+		{`PRINTV "a"+'hello'`, "ERA159", false},
+		{`PRINTV 'a,b'`, "ERA159", true},
+		{`HTML_PRINT "a"+'hello MISSING()`, "ERA177", false},
+		{`PRINTV MISSING()+'hello`, "ERA177", true},
+		{`PRINTV TOSTR(1/0)+'hello`, "ERA146", true},
+		{`PRINTV 1/0+'hello`, "ERA146", false},
+		{`PRINTV "a"+'全角　空白`, "ERA159", false},
+		{`HTML_PRINT "a"+'literal \@`, "ERA159", false},
+		{`PRINTV "a"+'hello, MISSING()`, "ERA177", true},
+		{`PRINTV 'hello\`, "ERA159", true},
+		{`PRINTV 'hello\,`, "ERA159", false},
 	} {
 		t.Run(tc.source, func(t *testing.T) {
 			root := t.TempDir()

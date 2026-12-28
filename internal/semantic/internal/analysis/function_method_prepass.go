@@ -9,7 +9,7 @@ import (
 
 // A possible user method can shadow a builtin. Only an unambiguous header
 // supplies a return type before the function table is complete.
-func functionMethods(project model.Project, policy symbols.Policy) (map[string]bool, map[string]bool) {
+func functionMethods(project model.Project, policy symbols.Policy, verified map[string]model.Location, ambiguous map[string]bool) (map[string]bool, map[string]bool) {
 	possible := make(map[string]bool)
 	seen := make(map[string]bool)
 	var returns map[string]bool
@@ -50,8 +50,11 @@ func functionMethods(project model.Project, policy symbols.Policy) (map[string]b
 				if uncertain {
 					possible[key] = true
 				}
+				provider, selected := verified[key]
+				selected = selected && !ambiguous[key]
+				shadowed := selected && certain && line.Analyze && (provider.File != source.Path || provider.Line != int(line.Line))
 				duplicate := seen[key]
-				if script {
+				if script && !shadowed {
 					seen[key] = true
 					if duplicate || !certain {
 						delete(returns, key)
@@ -59,7 +62,7 @@ func functionMethods(project model.Project, policy symbols.Policy) (map[string]b
 				}
 				if line.Analyze {
 					name = key
-					valid = script && returns != nil && known && !duplicate && certain && key != "" &&
+					valid = script && !shadowed && returns != nil && known && !duplicate && certain && key != "" &&
 						!line.FunctionScopeCertain && !line.FunctionNameAmbiguous && !policy.SystemFunction(statement.Name) &&
 						!startsWithDigit(statement.Name) && model.IsFunctionIdentifier(statement.Name) &&
 						policy.Function(statement.Name) == key && readFunctionHeader(source.IR, line.Statement).Error == ""

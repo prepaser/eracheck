@@ -37,6 +37,9 @@ func verifyRuntimeNestedIncrement(w RuntimeFactWitness) bool {
 	if matched, verified := verifyRuntimePrintFormsIncrement(w, statement); matched {
 		return verified
 	}
+	if w.copyInput != nil && w.copyInput.effect && w.copyInput.validFor(w) && w.copyInput.before == w.Previous && w.copyInput.value == w.Value {
+		return true
+	}
 	if verifyRuntimeOrderedIncrement(w, statement) {
 		return true
 	}

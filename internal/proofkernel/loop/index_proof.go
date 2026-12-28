@@ -64,7 +64,7 @@ func certifiesForIndexOutOfBoundsWithFailure(index expr.ExprCertificate, witness
 	if !value.Known() {
 		return witnessFailure("final", "index-value-unknown")
 	}
-	if value.Min != low || value.Max != high {
+	if value.Min > low || value.Max < high {
 		return false, VerificationFailure{Stage: "final", Reason: "index-value-mismatch", Expected: pkvalue.Interval(low, high), Actual: value}
 	}
 	if witness.Execution != nil && !certifyForExecution(index, witness, counterLow, counterHigh, int(step.Min), scale, offset, witness.source) {

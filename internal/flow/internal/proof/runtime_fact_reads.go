@@ -179,6 +179,11 @@ func (v runtimeFactLineageVerifier) NeedsOrigin(at int, fact string) (bool, bool
 		if _, _, _, _, ok := v.CharacterDataArrayWrite(index); ok {
 			return finish(true, blocked)
 		}
+		if ir := flowcfg.CfgNodeIR(node); v.proof != nil && (strings.Contains(ir.Statement().Text, "++") || strings.Contains(ir.Statement().Text, "--")) {
+			if witness, ok := v.copiedValue(index, ir, fact); ok && pklineage.VerifyRuntimeFact(witness) {
+				return finish(true, blocked)
+			}
+		}
 		if v.proof != nil && !v.EvaluatedStatementPreserves(index, node, flowcfg.CfgNodeIR(node), fact) {
 			return finish(true, true)
 		}

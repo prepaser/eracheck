@@ -76,6 +76,9 @@ func (c abstractCheckContext) firstAssignmentOutcome(at int, node flowcfg.Node, 
 	if claim, ok := c.assignmentTargetRuntimeFault(at, node, state); ok {
 		return assignmentOutcome{claim: claim}
 	}
+	if claim, ok := c.compoundAssignmentBounds(at, node, state); ok {
+		return assignmentOutcome{claim: claim}
+	}
 	targetClaim, targetFault := c.assignmentUpdateTargetFault(at, node, state)
 	if targetFault && targetClaim.constructionBounds {
 		return assignmentOutcome{claim: targetClaim}

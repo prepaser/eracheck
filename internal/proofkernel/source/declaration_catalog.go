@@ -850,6 +850,17 @@ func (c *DeclarationCatalog) SourceDeclarations(kind DeclarationKind, scope, nam
 	if c == nil {
 		return nil
 	}
+	var ok bool
+	if scope != "" {
+		scope, ok = c.namePolicy.NormalizeDefinition(pkpolicy.NameFunctions, scope)
+		if !ok {
+			return nil
+		}
+	}
+	name, ok = c.namePolicy.Normalize(pkpolicy.NameVariables, name)
+	if !ok {
+		return nil
+	}
 	c.mu.Lock()
 	index := c.sourceIndex
 	c.mu.Unlock()

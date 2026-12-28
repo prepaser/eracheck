@@ -40,6 +40,7 @@ func TestRiskNestedBuiltinUserFunctionShadowWinsBeforeAvailability(t *testing.T)
 			Name: "HOTKEY_STATE", Expression: true, StringReturn: true, Definite: true,
 		}}},
 	}
+	analyzer.functionsFinalized = true
 	analyzer.symbols = testSymbolIndex(analyzer.names, analyzer.result.Functions, nil)
 	if stringValue, known := analyzer.expressionValueType(&store, id); !known || !stringValue {
 		t.Fatalf("user function shadow was not preserved: %t/%v", stringValue, known)

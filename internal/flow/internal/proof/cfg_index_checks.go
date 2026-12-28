@@ -565,6 +565,12 @@ func checkAbstractArrayIndexValue(context arrayIndexCheckContext, name string, d
 		context.result.Audit.RecordPreClaimSuppression(context.at, flowreport.ProofOutOfBounds, flowreport.ProofLineageSuppressionReasonName(reason), flowir.ExpressionSourceID(context.arena, index), value.Dependencies)
 		return
 	}
+	statementID := model.StatementID(flowcfg.CfgNodeIR(context.nodes[context.nodeIndex]).Index())
+	if strings.Count(strings.ToUpper(flowcfg.CfgNodeIR(context.nodes[context.nodeIndex]).Statement().Text), strings.ToUpper(name)) == 1 && context.result.hasLoopIndex(context.at, statementID, flowir.ExpressionSourceID(context.arena, index), name, dim+selectorOffset) {
+		context.result.Metrics.RecordProofPreClaimSuppressed(flowreport.ProofOutOfBounds, flowreport.ProofPreClaimDuplicate)
+		context.result.Audit.RecordPreClaimSuppression(context.at, flowreport.ProofOutOfBounds, "duplicate", flowir.ExpressionSourceID(context.arena, index), value.Dependencies)
+		return
+	}
 	identity := arrayIndexIdentity{name, dim, flowir.ExpressionSourceID(context.arena, index), context.arena, context.array.Left}
 	if arrayIndexAlreadyChecked(*context.seen, identity) {
 		context.result.Metrics.RecordProofPreClaimSuppressed(flowreport.ProofOutOfBounds, flowreport.ProofPreClaimDuplicate)

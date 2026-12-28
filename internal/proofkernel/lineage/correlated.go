@@ -30,15 +30,24 @@ type scalarPaths struct {
 }
 
 type scalarPath struct {
-	next   int
-	values map[string]scalarRange
+	next        int
+	values      map[string]scalarRange
+	definitions []scalarDefinition
 }
 
-// Copies share an origin. Each range is a translation of the same input
-// interval, even after incrementing one of the copies.
+// Keep both ranges at the assignment, including when either name is later
+// overwritten. Each split narrows all snapshots of the same origin.
+type scalarDefinition struct {
+	expression    syntax.Ref
+	input, output scalarRange
+}
+
+// Copies share an origin. Their intervals have equal widths and may run
+// in opposite directions after negation.
 type scalarRange struct {
-	lo, hi int
-	origin int
+	lo, hi   int
+	origin   int
+	reversed bool
 }
 
 // CorrelatedScalars emits agreed constants and, for indexed statements,
@@ -167,11 +176,11 @@ func (p *scalarPaths) reads(at int, source string, first int, emit func(int, str
 }
 
 func (p *scalarPaths) numeric(name string) bool {
-	if name == "ARG" || name == "RESULT" {
+	if name == "ARG" || name == "RESULT" || name == "LOCAL" {
 		return p.shapes.NoVisibleDeclarationAt(p.owner, name, p.cfg.FunctionIdentity)
 	}
 	shape, ok := p.shapes.LookupAt(p.owner, name, p.cfg.FunctionIdentity)
-	return ok && shape.IsNumericScalar() && !shape.IsConstant()
+	return ok && shape.IsNumericRankOne() && !shape.IsConstant()
 }
 
 func (p *scalarPaths) step(at int, source string, edges []uint32) bool {
@@ -184,10 +193,13 @@ func (p *scalarPaths) step(at int, source string, edges []uint32) bool {
 			return false
 		}
 		p.branched = true
-		if test, valid := p.condition(operand); valid {
-			return p.transfer(at, test, yes, no)
+		ref, parsed := syntax.ParseExecution(p.arena, operand, p.cfg.NamePolicy, p.cfg.SyntaxPolicy)
+		if parsed {
+			if test, valid := p.condition(ref); valid {
+				return p.transfer(at, test, yes, no)
+			}
 		}
-		return preservesOrdinaryStorage(p.cfg, cmd, operand) && p.fork(at, yes, no)
+		return preservesOrdinaryStorage(p.cfg, cmd, operand) && p.fork(at, yes, no, ref)
 	}
 	if len(edges) == 0 && topologyStops(cmd) {
 		p.paths = slices.DeleteFunc(p.paths, func(path scalarPath) bool { return path.next == at })
@@ -213,6 +225,7 @@ func (p *scalarPaths) advance(at, next int, preserve bool) {
 		}
 		if !preserve && len(path.values) != 0 {
 			path.values = make(map[string]scalarRange)
+			path.definitions = nil
 		}
 		path.next = next
 	}
@@ -220,25 +233,44 @@ func (p *scalarPaths) advance(at, next int, preserve bool) {
 
 const maxScalarPaths = 32
 
-func (p *scalarPaths) fork(at, yes, no int) bool {
+func (path scalarPath) evaluate(ref syntax.Ref) syntax.ConstantResult {
+	return syntax.EvaluateResolved(ref, func(read syntax.Ref) (Value, bool) {
+		v, ok := path.values[scalarName(read)]
+		return Interval(v.lo, v.hi), ok
+	})
+}
+
+func (p *scalarPaths) fork(at, yes, no int, ref syntax.Ref) bool {
 	for i, path := range p.paths {
 		if path.next != at {
+			continue
+		}
+		v := path.evaluate(ref).Value
+		if v.Constant() && v.Min == 0 {
+			p.paths[i].next = no
+			continue
+		}
+		p.paths[i].next = yes
+		if v.Known() && (v.Min > 0 || v.Max < 0) {
 			continue
 		}
 		if len(p.paths) == maxScalarPaths {
 			return false
 		}
-		p.paths[i].next = yes
-		p.paths = append(p.paths, scalarPath{no, maps.Clone(path.values)})
+		p.paths = append(p.paths, path.clone(no))
 	}
 	return true
+}
+
+func (path scalarPath) clone(next int) scalarPath {
+	return scalarPath{next: next, values: maps.Clone(path.values), definitions: slices.Clone(path.definitions)}
 }
 
 func (path scalarPath) bounds(name string, at int) scalarRange {
 	if v, ok := path.values[name]; ok {
 		return v
 	}
-	v := scalarRange{math.MinInt, math.MaxInt, at}
+	v := scalarRange{math.MinInt, math.MaxInt, ^at, false}
 	path.values[name] = v
 	return v
 }
@@ -257,16 +289,92 @@ func (p *scalarPaths) split(at int, name string, cut int) bool {
 		if len(p.paths) >= maxScalarPaths {
 			return false
 		}
-		upper := make(map[string]scalarRange, len(path.values))
-		for key, r := range path.values {
-			if r.origin == v.origin {
-				boundary := r.lo + (cut - v.lo)
-				path.values[key] = scalarRange{r.lo, boundary - 1, r.origin}
-				r.lo = boundary
+		upper := path.clone(at)
+		path.narrow(v, v.lo, cut-1)
+		upper.narrow(v, cut, v.hi)
+		p.paths = append(p.paths, upper)
+	}
+	return true
+}
+
+func (path scalarPath) narrow(old scalarRange, lo, hi int) {
+	adjust := func(r *scalarRange) {
+		if r.origin == old.origin {
+			if r.reversed == old.reversed {
+				r.lo += lo - old.lo
+				r.hi += hi - old.hi
+			} else {
+				r.lo += old.hi - hi
+				r.hi += old.lo - lo
 			}
-			upper[key] = r
 		}
-		p.paths = append(p.paths, scalarPath{at, upper})
+	}
+	for name, r := range path.values {
+		if r.origin == old.origin {
+			adjust(&r)
+			path.values[name] = r
+		}
+	}
+	for i := range path.definitions {
+		adjust(&path.definitions[i].input)
+		adjust(&path.definitions[i].output)
+	}
+}
+
+// Only invert operations with a unique input for this result. In particular,
+// an even multiplier can wrap a nonzero input to zero.
+func (d scalarDefinition) fixedInput() (int, bool) {
+	ref := d.expression
+	if ref.Kind() != syntax.Binary || d.output.lo != d.output.hi || d.input.lo == d.input.hi {
+		return 0, false
+	}
+	x, k := ref.Child(ref.Node().Left), ref.Child(ref.Node().Right)
+	if scalarName(x) == "" {
+		x, k = k, x
+	}
+	if scalarName(x) == "" {
+		return 0, false
+	}
+	n, ok := mutation.ExactInteger(k)
+	if !ok {
+		return 0, false
+	}
+	switch ref.Symbol() {
+	case "*":
+		return 0, d.output.lo == 0 && n&1 != 0
+	case "^":
+		return n ^ d.output.lo, true
+	case "==":
+		return n, d.output.lo == 1
+	case "!=":
+		return n, d.output.lo == 0
+	}
+	return 0, false
+}
+
+func (path scalarPath) feasible() bool {
+	// Propagate exact tests back to their defining inputs first.
+	for _, d := range slices.Backward(path.definitions) {
+		if n, ok := d.fixedInput(); ok {
+			if n < d.input.lo || n > d.input.hi {
+				return false
+			}
+			path.narrow(d.input, n, n)
+		}
+	}
+	for _, d := range path.definitions {
+		result := syntax.EvaluateResolved(d.expression, func(syntax.Ref) (Value, bool) { return Interval(d.input.lo, d.input.hi), true })
+		v := result.Value
+		if !v.Known() {
+			continue
+		}
+		lo, hi := max(v.Min, d.output.lo), min(v.Max, d.output.hi)
+		if lo > hi {
+			return false
+		}
+		if lo != d.output.lo || hi != d.output.hi {
+			path.narrow(d.output, lo, hi)
+		}
 	}
 	return true
 }
@@ -296,6 +404,7 @@ func (p *scalarPaths) transfer(at int, test scalarTest, yes, no int) bool {
 			return false
 		}
 	}
+	p.paths = slices.DeleteFunc(p.paths, func(path scalarPath) bool { return path.next == at && !path.feasible() })
 	for i := range p.paths {
 		path := &p.paths[i]
 		if path.next != at {
@@ -313,7 +422,7 @@ func (p *scalarPaths) transfer(at int, test scalarTest, yes, no int) bool {
 				path.next = no
 			}
 		}
-		path.values[test.name] = scalarRange{v.lo + test.delta, v.hi + test.delta, v.origin}
+		path.values[test.name] = scalarRange{v.lo + test.delta, v.hi + test.delta, v.origin, v.reversed}
 	}
 	return true
 }
@@ -348,11 +457,7 @@ func (p *scalarPaths) branch(at int, command string, edges []uint32) (int, int, 
 	return near, far, found && far >= 0
 }
 
-func (p *scalarPaths) condition(operand string) (scalarTest, bool) {
-	ref, ok := syntax.ParseExecution(p.arena, operand, p.cfg.NamePolicy, p.cfg.SyntaxPolicy)
-	if !ok {
-		return scalarTest{}, false
-	}
+func (p *scalarPaths) condition(ref syntax.Ref) (scalarTest, bool) {
 	flip := ref.Kind() == syntax.Unary && ref.Symbol() == "!"
 	if flip {
 		ref = ref.Child(ref.Node().Left)
@@ -361,6 +466,7 @@ func (p *scalarPaths) condition(operand string) (scalarTest, bool) {
 	if ref.Kind() == syntax.Binary && invertRuntimeFactComparison(ref.Symbol()) != ref.Symbol() {
 		test.op = ref.Symbol()
 		lhs, rhs := ref.Child(ref.Node().Left), ref.Child(ref.Node().Right)
+		var ok bool
 		if test.bound, ok = mutation.ExactInteger(rhs); !ok {
 			test.bound, ok = mutation.ExactInteger(lhs)
 			if !ok {
@@ -374,47 +480,68 @@ func (p *scalarPaths) condition(operand string) (scalarTest, bool) {
 	if flip {
 		test.op = invertRuntimeFactComparison(test.op)
 	}
-	if ref.Kind() == syntax.Unary && ref.Symbol() != "+" {
+	if ref.Kind() == syntax.Unary {
 		switch ref.Symbol() {
 		case "++", "++post":
 			test.delta = 1
 		case "--", "--post":
 			test.delta = -1
-		default:
-			return scalarTest{}, false
 		}
+	}
+	if test.delta != 0 {
 		if ref.Symbol() == "++" || ref.Symbol() == "--" {
 			test.readOffset = test.delta
 		}
 		test.name = scalarName(ref.Child(ref.Node().Left))
 	} else {
-		test.name, test.readOffset = scalarTranslation(ref)
+		var reversed bool
+		test.name, test.readOffset, reversed = scalarTranslation(ref)
+		if reversed {
+			test.bound = ^test.bound
+			test.op = reverseRuntimeFactComparison(test.op)
+		}
 	}
 	return test, test.name != "" && p.numeric(test.name)
 }
 
-// Split at signed wrap before translating an origin interval.
-func scalarTranslation(ref syntax.Ref) (string, int) {
-	offset := 0
+// A reflected translation represents ^(x + offset). Complement reverses
+// signed comparisons without requiring an extra split at the minimum integer.
+func scalarTranslation(ref syntax.Ref) (string, int, bool) {
+	offset, reversed := 0, false
 	for {
-		if ref.Kind() == syntax.Unary && ref.Symbol() == "+" {
+		op := ref.Symbol()
+		if ref.Kind() == syntax.Unary {
+			switch op {
+			case "+":
+			case "-":
+				offset, reversed = ^offset, !reversed
+			case "~":
+				offset, reversed = -offset, !reversed
+			default:
+				return "", 0, false
+			}
 			ref = ref.Child(ref.Node().Left)
 			continue
 		}
 		if ref.Kind() != syntax.Binary {
-			return scalarName(ref), offset
+			return scalarName(ref), offset, reversed
 		}
-		op := ref.Symbol()
 		left, right := ref.Child(ref.Node().Left), ref.Child(ref.Node().Right)
 		n, ok := mutation.ExactInteger(right)
 		if !ok {
-			switch op {
-			case "+", "*", "&", "|", "^":
-				n, ok = mutation.ExactInteger(left)
-				left = right
-			}
+			n, ok = mutation.ExactInteger(left)
 			if !ok {
-				return "", 0
+				return "", 0, false
+			}
+			left = right
+			switch op {
+			case "-":
+				offset, reversed = ^(offset + n), !reversed
+				ref = left
+				continue
+			case "+", "*", "&", "|", "^":
+			default:
+				return "", 0, false
 			}
 		}
 		switch {
@@ -422,11 +549,13 @@ func scalarTranslation(ref syntax.Ref) (string, int) {
 			offset += n
 		case op == "-":
 			offset -= n
+		case op == "*" && n == -1:
+			offset, reversed = ^offset, !reversed
 		case (op == "*" || op == "/") && n == 1,
 			(op == "<<" || op == ">>") && n&63 == 0,
 			(op == "|" || op == "^") && n == 0, op == "&" && n == -1:
 		default:
-			return "", 0
+			return "", 0, false
 		}
 		ref = left
 	}
@@ -456,7 +585,12 @@ func (p *scalarPaths) assign(at int, source string, next int) bool {
 		return false
 	}
 	ref, ok := syntax.ParseExecution(p.arena, rhs, p.cfg.NamePolicy, p.cfg.SyntaxPolicy)
-	if !ok || !pureScalar(ref) && !application.ReadOnlyExpression(rhs, p.cfg.NamePolicy, p.cfg.SyntaxPolicy) {
+	if !ok {
+		return false
+	}
+	var input string
+	pure := pureScalar(ref, &input)
+	if !pure && !application.ReadOnlyExpression(rhs, p.cfg.NamePolicy, p.cfg.SyntaxPolicy) {
 		return false
 	}
 	if plan.Binary == "+" || plan.Binary == "-" {
@@ -469,15 +603,16 @@ func (p *scalarPaths) assign(at int, source string, next int) bool {
 	}
 	var copyName string
 	var offset int
-	if plan.Binary == "" {
-		copyName, offset = scalarTranslation(ref)
-		if copyName != "" && !p.numeric(copyName) {
-			copyName = ""
-		}
+	var reversed bool
+	if plan.Binary != "" || !pure || input == "" || !p.numeric(input) {
+		input = ""
+	} else {
+		copyName, offset, reversed = scalarTranslation(ref)
 		if copyName != "" && offset != 0 && !p.splitWrap(at, copyName, offset) {
 			return false
 		}
 	}
+	retained := false
 	for i := range p.paths {
 		path := &p.paths[i]
 		if path.next != at {
@@ -486,22 +621,41 @@ func (p *scalarPaths) assign(at int, source string, next int) bool {
 		path.next = next
 		if copyName != "" {
 			v := path.bounds(copyName, at)
-			path.values[name] = scalarRange{v.lo + offset, v.hi + offset, v.origin}
+			v.lo += offset
+			v.hi += offset
+			if reversed {
+				v.lo, v.hi, v.reversed = ^v.hi, ^v.lo, !v.reversed
+			}
+			path.values[name] = v
 			continue
 		}
-		result := syntax.EvaluateResolved(ref, func(read syntax.Ref) (Value, bool) {
-			v, known := path.values[scalarName(read)]
-			return Interval(v.lo, v.hi), known
-		})
+		var captured scalarRange
+		track := input != "" && len(path.definitions) < maxScalarPaths
+		if track {
+			captured = path.bounds(input, at)
+		}
+		result := path.evaluate(ref)
 		if plan.Binary != "" {
 			left := path.bounds(name, at)
 			result = syntax.BinaryResult(plan.Binary, syntax.KnownConstant(Interval(left.lo, left.hi)), result)
 		}
-		if v := result.Value; v.Known() {
-			path.values[name] = scalarRange{v.Min, v.Max, at}
-		} else {
+		v := result.Value
+		if !v.Known() && !track {
 			delete(path.values, name)
+			continue
 		}
+		if !v.Known() {
+			v = Interval(math.MinInt, math.MaxInt)
+		}
+		output := scalarRange{v.Min, v.Max, at, false}
+		path.values[name] = output
+		if track && !v.Constant() && captured.lo != captured.hi {
+			path.definitions = append(path.definitions, scalarDefinition{ref, captured, output})
+			retained = true
+		}
+	}
+	if retained {
+		p.arena = syntax.NewArena()
 	}
 	return true
 }
@@ -513,16 +667,23 @@ func scalarName(ref syntax.Ref) string {
 	return ""
 }
 
-func pureScalar(ref syntax.Ref) bool {
+func pureScalar(ref syntax.Ref, input *string) bool {
 	switch ref.Kind() {
 	case syntax.Integer:
 		return true
 	case syntax.Identifier, syntax.Array:
-		return scalarName(ref) != ""
+		name := scalarName(ref)
+		if name == "" || *input != "" && *input != name {
+			return false
+		}
+		*input = name
+		return true
 	case syntax.Unary:
-		return (ref.Symbol() == "!" || ref.Symbol() == "-" || ref.Symbol() == "+" || ref.Symbol() == "~") && pureScalar(ref.Child(ref.Node().Left))
+		return (ref.Symbol() == "!" || ref.Symbol() == "-" || ref.Symbol() == "+" || ref.Symbol() == "~") && pureScalar(ref.Child(ref.Node().Left), input)
+	case syntax.Conditional:
+		return pureScalar(ref.Child(ref.Node().Left), input) && pureScalar(ref.Child(ref.Node().Right), input) && pureScalar(ref.Child(ref.Node().Third), input)
 	case syntax.Binary:
-		return pureScalar(ref.Child(ref.Node().Left)) && pureScalar(ref.Child(ref.Node().Right))
+		return pureScalar(ref.Child(ref.Node().Left), input) && pureScalar(ref.Child(ref.Node().Right), input)
 	}
 	return false
 }

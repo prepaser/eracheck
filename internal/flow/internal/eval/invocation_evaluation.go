@@ -161,13 +161,42 @@ func InvocationEvaluation(ir flowir.Statement, invocation flowcall.SummaryInvoca
 	return result
 }
 
+func limitedRuntimeCalls(ir flowir.Statement) (map[SummaryCallOccurrence]bool, bool) {
+	operands, limited := limitedCommandOperands(ir)
+	if !limited {
+		return nil, false
+	}
+	live := make(map[SummaryCallOccurrence]bool)
+	for _, operand := range operands {
+		source := operand.Source()
+		if strings.Contains(source, `@"`) || strings.Contains(source, `\@`) {
+			return nil, false
+		}
+		if contracts.ExecutionFor(ir.Statement().Command).Operation == contracts.OpPrintForms {
+			if !strings.HasPrefix(strings.TrimSpace(source), `"`) || strings.ContainsAny(source, `{%\`) {
+				return nil, false
+			}
+		}
+		calls, _, ok := summaryExpressionCallOccurrences(operand)
+		if !ok {
+			return nil, false
+		}
+		for call := range calls {
+			live[call] = true
+		}
+	}
+	return live, true
+}
+
 func RuntimeInvocations(ir flowir.Statement, invocations []flowcall.SummaryInvocation, state flowstate.Reader, effects map[string]flowcall.Summary) []flowcall.SummaryInvocation {
-	if len(invocations) == 0 || !strings.Contains(ir.Statement().Text, `@"`) {
+	live, limited := limitedRuntimeCalls(ir)
+	if len(invocations) == 0 || !limited && !strings.Contains(ir.Statement().Text, `@"`) {
 		return invocations
 	}
 	var retained []flowcall.SummaryInvocation
 	for i, invocation := range invocations {
-		if InvocationEvaluation(ir, invocation, invocations, state, effects) == pkexpr.ArgumentSkipped ||
+		occurrence, bound := SummaryInvocationOccurrenceAt(ir, invocation)
+		if limited && bound && !live[occurrence] || InvocationEvaluation(ir, invocation, invocations, state, effects) == pkexpr.ArgumentSkipped ||
 			formattedAssignmentInvocationSkipped(ir, invocation) {
 			if retained == nil {
 				retained = append(make([]flowcall.SummaryInvocation, 0, len(invocations)), invocations[:i]...)

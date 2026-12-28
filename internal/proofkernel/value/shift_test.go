@@ -29,3 +29,16 @@ func TestShift64Runtime(t *testing.T) {
 		}
 	}
 }
+
+func TestShiftInterval(t *testing.T) {
+	for _, tc := range []struct{ left, right, want Value }{
+		{Interval(-2, 2), Constant(1), Interval(-4, 4)},
+		{Interval(-2, 2), Constant(65), Interval(-4, 4)},
+		{Interval(1, MaxInt()), Constant(1), Unknown()},
+		{Interval(0, 1), Interval(1, 2), Unknown()},
+	} {
+		if got := Binary("<<", tc.left, tc.right); got != tc.want {
+			t.Errorf("%v << %v = %v, want %v", tc.left, tc.right, got, tc.want)
+		}
+	}
+}

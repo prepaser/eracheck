@@ -119,10 +119,7 @@ func CertifiesReturnRegionFor(w ReturnRegionForWitness) (bool, VerificationFailu
 	if !regionPredicateValid(condition, w.Guard.Gate, w.Counter) {
 		return witnessFailure("source", "return-region-guard-unverified")
 	}
-	stride := uint64(bounds[2])
-	if bounds[2] < 0 {
-		stride = uint64(-(bounds[2] + 1)) + 1
-	}
+	stride := unsignedMagnitude(bounds[2])
 	offsets, offsetsOK := regionPredicateOffsets(condition, w.Guard.Gate, w.Counter)
 	if !offsetsOK {
 		return witnessFailure("source", "return-region-offset-unverified")

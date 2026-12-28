@@ -55,6 +55,7 @@ func (v runtimeFactLineageVerifier) verifyOrderedIncrement(index int, node flowc
 		return pklineage.RuntimeFactTransition{}, false
 	}
 	authority := v.proof.CfgAuthority
+	cacheable := true
 	if v.lineage != nil && authority.Valid() && authority.Catalog() != nil && authority.Catalog().HasPrivateSnapshot() &&
 		v.proof.FunctionShadowAuthority.ValidFor(v.proof.NamePolicy) {
 		cache := v.lineage.fact(fact)
@@ -68,7 +69,7 @@ func (v runtimeFactLineageVerifier) verifyOrderedIncrement(index int, node flowc
 			return cached.transition, cached.verified
 		}
 		defer func() {
-			if !verified && len(v.lineage.activeFacts) != 0 {
+			if !cacheable || !verified && len(v.lineage.activeFacts) != 0 {
 				return
 			}
 			if cache.orderedIncrements == nil {
@@ -178,6 +179,50 @@ func (v runtimeFactLineageVerifier) verifyOrderedIncrement(index int, node flowc
 			}
 		}
 	}
+	operands := flowcfg.CfgNodeEvaluatedOperands(node, true)
+	if assignment, assigned := ir.CachedAssignment(); assigned {
+		operands = []flowir.OperandIR{assignment.Value}
+	} else if node.Command() == "IF" || node.Command() == "ELSEIF" || node.Command() == "SIF" {
+		operands = []flowir.OperandIR{ir.CachedExpression()}
+	}
+	if len(operands) == 1 && operands[0].Parsed {
+		var clone flowstate.State
+		if original, ok := state.(flowstate.State); ok {
+			clone = original.CloneAbstractState()
+		} else {
+			values := flowvalue.Env{}
+			state.RangeFacts(func(key flowstate.FactKey, value flowvalue.Value) bool {
+				values[key.Name] = value
+				return true
+			})
+			clone = floweval.MapStateView{Values: values, NamePolicy: v.proof.NamePolicy}
+		}
+		operand := operands[0]
+		floweval.EvalAbstractStateID(operand.Arena, operand.Expression, floweval.Context{Reader: clone, Editor: clone, NamePolicy: v.proof.NamePolicy})
+		if next, ok := clone.LookupFact(flowstate.NewFactKey(fact)); ok && next.IsConstant() {
+			witness.Value = flowcertificate.KernelProofValue(next)
+			if pklineage.VerifyRuntimeFact(witness) {
+				return pklineage.RuntimeFactTransition{Node: index, Witness: witness}, true
+			}
+			if v.lineage == nil {
+				v.lineage = &runtimeLineageScratch{}
+			}
+			if v.lineage.reads == nil {
+				v.lineage.reads = pklineage.NewRuntimeFactReads(cfg, func(at int, fact string) (pklineage.RuntimeFactTransition, bool) {
+					return v.RuntimeFactLineageTransition(at, v.nodes[at], fact)
+				})
+			}
+			owner := flowir.StatementFunctionOwner(ir)
+			certificate := floweval.BuildSourceProofCertificateWithSummaryDeclarationsOwner(
+				flowir.ExprRef{Arena: operand.Arena, ID: operand.Expression}, state, operand.Source(),
+				flowcertificate.SummaryDeclarationSource{Authority: v.proof, Owner: owner, Statement: model.StatementID(ir.Index())}, owner)
+			cacheable = false
+			if v.lineage.reads.BindOrderedEffect(&witness, index, uint32(ir.Index()), flowcertificate.KernelProofCertificate(certificate)) && pklineage.VerifyRuntimeFact(witness) {
+				return pklineage.RuntimeFactTransition{Node: index, Witness: witness}, true
+			}
+		}
+	}
+
 	increments := strings.Count(source, "++")
 	decrements := strings.Count(source, "--")
 	for delta := -decrements; delta <= increments; delta++ {
