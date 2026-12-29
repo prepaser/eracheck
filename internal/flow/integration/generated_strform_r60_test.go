@@ -46,7 +46,6 @@ func TestGeneratedSTRFORMRuntimeFailures(t *testing.T) {
 			{"invalid field after division", "", `PRINTS STRFORM("{1/0}{1+\"x\"}")`, "", ""},
 		} {
 			t.Run(engine+"/"+tc.name, func(t *testing.T) {
-				root := t.TempDir()
 				prefix := "@MAIN\n#DIM USER_Q\n#DIM USER_Z\n#DIM USER_N\n#DIM USER_B\n#DIM USER_W\n#DIMS USER_S\nUSER_Q=1\nUSER_Z=0\nUSER_N=1\nUSER_B=64\nSKIPDISP 0\n"
 				if tc.setup != "" {
 					prefix += tc.setup + "\n"
@@ -55,11 +54,7 @@ func TestGeneratedSTRFORMRuntimeFailures(t *testing.T) {
 				if tc.name == "display skipped" {
 					line++
 				}
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(prefix+tc.statement+"\nRETURN\n"+tc.suffix), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, prefix+tc.statement+"\nRETURN\n"+tc.suffix, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				for _, code := range []string{"ERA146", "ERA156", "ERA148", "ERA178"} {
 					if got := hasDiagnostic(result, code, line); got != (tc.want == code) {
 						t.Fatalf("%s = %v, want %q: %+v", code, got, tc.want, result.Diagnostics)

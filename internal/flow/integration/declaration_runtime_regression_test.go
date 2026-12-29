@@ -8,13 +8,7 @@ import (
 )
 
 func TestDeclarationModifierRuntimeMatching(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM GLOBAL GLOBAL USER_A\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("\ufeff@MAIN\n#DIM dynamıc\n#DIM ſTATIC\nRETURN\n"), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "vars.erh", "#DIM GLOBAL GLOBAL USER_A\n", "\ufeff@MAIN\n#DIM dynamıc\n#DIM ſTATIC\nRETURN\n", 0o600, model.Config{Engine: testEngineEM})
 	if hasAnyDiagnostic(result, "ERA170") {
 		t.Fatalf("valid modifiers or names rejected: %+v", result.Diagnostics)
 	}

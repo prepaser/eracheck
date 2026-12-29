@@ -1,8 +1,6 @@
 package integration
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestForRangeProofUsesInitializedCounterBounds(t *testing.T) {
 	for _, test := range []struct {
@@ -35,9 +33,7 @@ func TestForRangeProofAcceptsZeroElementCounter(t *testing.T) {
 func TestForRangeProofKeepsNonzeroElementCounterDistinct(t *testing.T) {
 	result, _ := analyzeAllAudits(t, "@MAIN\n#DIM USER_I, 3\n#DIM USER_A, 3\nFOR USER_I:1, 0, 4\nUSER_A:USER_I = 0\nNEXT\n")
 	assertNoUnexpectedErrors(t, result)
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA164" {
-			t.Fatalf("nonzero element counter was treated as bare counter: %#v", result.Diagnostics)
-		}
+	if hasAnyDiagnostic(result, "ERA164") {
+		t.Fatalf("nonzero element counter was treated as bare counter: %#v", result.Diagnostics)
 	}
 }

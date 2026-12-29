@@ -360,6 +360,16 @@ func TestExcludeValuesRejectsAbsolutePaths(t *testing.T) {
 	}
 }
 
+func TestRunVersion(t *testing.T) {
+	var out, stderr bytes.Buffer
+	if code := run([]string{"-version"}, &out, &stderr); code != 0 || out.String() != "eracheck "+strings.TrimSpace(versionText)+"\n" || stderr.Len() != 0 {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out.String(), stderr.String())
+	}
+	if code := run([]string{"-version"}, errorWriter{}, &stderr); code != 2 || !strings.Contains(stderr.String(), writeOutputError) {
+		t.Fatalf("write failure: %d %q", code, stderr.String())
+	}
+}
+
 func TestRunUsageErrors(t *testing.T) {
 	for _, args := range [][]string{
 		nil,
@@ -374,13 +384,16 @@ func TestRunUsageErrors(t *testing.T) {
 		{testExcludeFlag, "inside/../../outside", testSourceFile},
 		{testExcludeFlag, "C:outside", testSourceFile},
 		{"-builtin", "", testSourceFile},
+		{"-version", testSourceFile},
+		{"-version", testListRulesFlag},
+		{"-version", testFormatFlag, "json"},
 		{"-version", "-engine", "unknown"},
 		{"-list-rules", "-world", "unknown"},
 		{"-explain", ""},
 	} {
-		var stderr bytes.Buffer
-		if code := run(args, &bytes.Buffer{}, &stderr); code != 2 || stderr.Len() == 0 {
-			t.Fatalf("args=%v code=%d stderr=%q", args, code, stderr.String())
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != 2 || stdout.Len() != 0 || stderr.Len() == 0 {
+			t.Fatalf("args=%v code=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
 		}
 	}
 }

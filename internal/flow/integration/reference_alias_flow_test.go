@@ -14,14 +14,8 @@ func TestLoopCounterInvalidatesReferenceAlias(t *testing.T) {
 		"USER_A=0\nFOR COUNT,0,1\nBREAK\nNEXT",
 	} {
 		t.Run(body, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0o600)
 			source := "@MAIN\nCALL USER_F,COUNT\nRETURN\n@USER_F(USER_A)\n#DIM REF USER_A\n#DIM USER_Z\n" + body + "\nUSER_Z=1/USER_A\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA146" {
 					t.Fatalf("counter alias retained a zero value: %+v", diagnostic)

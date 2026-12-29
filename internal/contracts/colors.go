@@ -1,9 +1,6 @@
 package contracts
 
-import (
-	"sort"
-	"strings"
-)
+import "strings"
 
 var knownColorNames = func() map[string]struct{} {
 	names := strings.Fields(`
@@ -39,15 +36,4 @@ func KnownColor(name string) bool {
 
 func LegacyKnownColor(name string) bool {
 	return KnownColor(name) && !strings.EqualFold(strings.TrimSpace(name), "RebeccaPurple")
-}
-
-func KnownColorCount() int { return len(knownColorNames) }
-
-func KnownColors() []string {
-	out := make([]string, 0, len(knownColorNames))
-	for name := range knownColorNames {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
 }

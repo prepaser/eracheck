@@ -27,13 +27,7 @@ func TestRepeatRuntimeCounterAndBound(t *testing.T) {
 		{"skipped count increment", "SKIPDISP 1\nREPEAT 1\nPRINTV COUNT++\nREND\nIF COUNT==2\nUSER_X=1/0\nENDIF", "ERA146", 7, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_X\n"+test.body+"\nRETURN\n"), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", "@MAIN\n#DIM USER_X\n"+test.body+"\nRETURN\n", 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, test.code, test.line+1); got != test.want {
 				t.Fatalf("%s = %t, want %t: %+v", test.code, got, test.want, result.Diagnostics)
 			}
@@ -72,14 +66,8 @@ func TestTimedWaitRespectsDisplaySkip(t *testing.T) {
 		{"mouse remains active", "1", "INPUTMOUSEKEY 1", "ERA146", 7, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0600)
 			source := "@MAIN\n#DIM USER_N\nSKIPDISP " + test.skip + "\nIF ISTIMEOUT==0\n" + test.command + "\nIF ISTIMEOUT==1\nUSER_N=1/0\nENDIF\nENDIF\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, test.code, test.line); got != test.want {
 				t.Fatalf("%s = %t, want %t: %+v", test.code, got, test.want, result.Diagnostics)
 			}

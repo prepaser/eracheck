@@ -5,7 +5,6 @@ import (
 
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 
-	"path/filepath"
 	"testing"
 )
 
@@ -109,13 +108,7 @@ func TestLoadReductionChecksDeadArgumentsOnlyForYes(t *testing.T) {
 			{name: "YES", want: true},
 		} {
 			t.Run(test.name+"/"+mode.name, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ロード時に引数を解析する:"+mode.name+"\n"), 0o600)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_N\nIF 0\n"+test.call+"\nENDIF\nRETURN\n"), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "ロード時に引数を解析する:"+mode.name+"\n", "@MAIN\n#DIM USER_N\nIF 0\n"+test.call+"\nENDIF\nRETURN\n", 0o600, model.Config{Engine: testEngineEM, World: "closed"})
 				assertNoUnexpectedErrors(t, result, "ERA146")
 				got := hasDiagnostic(result, "ERA146", 4)
 				if got != mode.want {
@@ -127,26 +120,14 @@ func TestLoadReductionChecksDeadArgumentsOnlyForYes(t *testing.T) {
 }
 
 func TestLoadReductionDoesNotDuplicateReachableDivision(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ロード時に引数を解析する:YES\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nXML_SET 1, \"/x\", TOSTR(1/0)\nRETURN\n"), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "emuera.config", "ロード時に引数を解析する:YES\n", "@MAIN\nXML_SET 1, \"/x\", TOSTR(1/0)\nRETURN\n", 0o600, model.Config{Engine: testEngineEM, World: "closed"})
 	if got := countDiagnostics(result.Diagnostics, "ERA146"); got != 1 {
 		t.Fatalf("reachable load-time division diagnostics = %d, want 1: %+v", got, result.Diagnostics)
 	}
 }
 
 func TestLoadReductionSurvivesStaticConditionalFiltering(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ロード時に引数を解析する:YES\nIgnore case:MAYBE\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_N\nIF 0\nUSER_N = GCREATE(0, ABS(1/0), 1)\nENDIF\nRETURN\n"), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "emuera.config", "ロード時に引数を解析する:YES\nIgnore case:MAYBE\n", "@MAIN\n#DIM USER_N\nIF 0\nUSER_N = GCREATE(0, ABS(1/0), 1)\nENDIF\nRETURN\n", 0o600, model.Config{Engine: testEngineEM, World: "closed"})
 	assertNoUnexpectedErrors(t, result, "ERA146")
 	if !hasDiagnostic(result, "ERA146", 4) {
 		t.Fatalf("static YES load-time division was missed: %+v", result.Diagnostics)
@@ -154,26 +135,14 @@ func TestLoadReductionSurvivesStaticConditionalFiltering(t *testing.T) {
 }
 
 func TestLoadReductionDoesNotParseRawPrintText(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ロード時に引数を解析する:YES\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nIF 0\nPRINTL 1/0\nENDIF\nRETURN\n"), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "emuera.config", "ロード時に引数を解析する:YES\n", "@MAIN\nIF 0\nPRINTL 1/0\nENDIF\nRETURN\n", 0o600, model.Config{Engine: testEngineEM, World: "closed"})
 	if hasDiagnostic(result, "ERA146", 3) {
 		t.Fatalf("raw PRINTL text was treated as a load-time expression: %+v", result.Diagnostics)
 	}
 }
 
 func TestLoadReductionDoesNotTreatMutableDivisorsAsLiterals(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ロード時に引数を解析する:YES\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_Z\nUSER_Z = 0\nIF 0\nN = GCREATE(0, ABS(1/USER_Z), 1)\nENDIF\nRETURN\n"), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "emuera.config", "ロード時に引数を解析する:YES\n", "@MAIN\n#DIM USER_Z\nUSER_Z = 0\nIF 0\nN = GCREATE(0, ABS(1/USER_Z), 1)\nENDIF\nRETURN\n", 0o600, model.Config{Engine: testEngineEM, World: "closed"})
 	assertNoUnexpectedErrors(t, result)
 	if hasDiagnostic(result, "ERA146", 5) {
 		t.Fatalf("mutable divisor was treated as a literal load-time fault: %+v", result.Diagnostics)

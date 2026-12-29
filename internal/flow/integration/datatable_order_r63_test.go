@@ -20,14 +20,8 @@ func TestDataTableOptionsReadColumnBeforeTable(t *testing.T) {
 			{"rejected option", `DT_COLUMN_OPTIONS "d","id",BAD,1`, "ERA156"},
 		} {
 			t.Run(reduction+"/"+test.name, func(t *testing.T) {
-				dir := t.TempDir()
-				mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("Reduce argument on load:"+reduction+"\n"), 0o600)
 				source := "@MAIN\n#DIM USER_Z\nUSER_Z=0\nSKIPDISP 0\nDT_RELEASE \"d\"\n" + test.statement + "\nPRINTV 1/USER_Z\nRETURN\n"
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+reduction+"\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
 				if !hasDiagnostic(result, test.first, 6) || hasDiagnostic(result, "ERA146", 7) {
 					t.Fatalf("diagnostics: %+v", result.Diagnostics)
 				}

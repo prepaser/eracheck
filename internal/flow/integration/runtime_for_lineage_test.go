@@ -180,14 +180,8 @@ func TestRangeRejectsCounterRefMutation(t *testing.T) {
 func TestModernUnicodeForCounterReportsRangeIndexRisk(t *testing.T) {
 	for _, counter := range []string{"Xſ", "Xı"} {
 		t.Run(counter, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("Ignore case:YES\n"), 0o644)
 			source := "@MAIN\n#DIM " + counter + "\n#DIM USER_A,3\nFOR " + counter + ",0,4\nUSER_A:" + counter + " = 0\nNEXT\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, Encoding: "utf-8"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Ignore case:YES\n", source, 0o644, model.Config{Engine: testEngineEM, Encoding: "utf-8"})
 			if got := countDiagnostics(result.Diagnostics, "ERA164"); got != 1 || result.Diagnostics[0].Line != 5 {
 				t.Fatalf("modern Unicode FOR counter produced ERA164=%d at diagnostics=%+v", got, result.Diagnostics)
 			}

@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -42,7 +41,6 @@ func TestEvaluatedSourceKeepsOnlyAuthenticatedFacts(t *testing.T) {
 		{`PRINTFORM {SETVAR("VALUE", 2)}`, false},
 	} {
 		t.Run(test.statement, func(t *testing.T) {
-			dir := t.TempDir()
 			source := "@MAIN\n#DIM VALUE\n#DIMS FORM_TEXT\nVALUE = 1\n" + test.statement + "\n"
 			line := 6
 			if len(test.statement) >= 3 && test.statement[:3] == "IF " {
@@ -50,11 +48,7 @@ func TestEvaluatedSourceKeepsOnlyAuthenticatedFacts(t *testing.T) {
 				line++
 			}
 			source += "IF VALUE != 1\nPRINTL dead\nENDIF\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 			if got := era200Lines(result)[line]; got != test.want {
 				t.Fatalf("condition line %d: got %v, want %v: %+v", line, got, test.want, result.Diagnostics)
 			}

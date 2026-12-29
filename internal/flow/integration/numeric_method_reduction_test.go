@@ -106,13 +106,7 @@ func TestNumericBitwiseOrGuard(t *testing.T) {
 		for _, reduction := range []string{"NO", "YES"} {
 			for _, tc := range cases {
 				t.Run(engine+"/"+reduction+"/"+tc.name, func(t *testing.T) {
-					root := t.TempDir()
-					mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+reduction+"\n"), 0o600)
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@SYSTEM_TITLE\n#DIM USER_X\n#DIM USER_Y\nUSER_X=-1\nUSER_Y=3\nPRINTV "+tc.expression+"\nRETURN\n"), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+reduction+"\n", "@SYSTEM_TITLE\n#DIM USER_X\n#DIM USER_Y\nUSER_X=-1\nUSER_Y=3\nPRINTV "+tc.expression+"\nRETURN\n", 0o600, model.Config{Engine: engine})
 					power, sqrt := false, false
 					for _, diagnostic := range result.Diagnostics {
 						if diagnostic.Code == "ERA178" {

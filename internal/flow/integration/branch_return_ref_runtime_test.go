@@ -1,8 +1,6 @@
 package integration
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestBranchReturnUsesSelectedReadonlyRefElement(t *testing.T) {
 	source := `@F(USER_A,ARG)
@@ -45,9 +43,7 @@ ENDIF
 `
 	result := analyzeSource(t, source, Options{})
 	assertNoUnexpectedErrors(t, result)
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			t.Fatalf("missing selected REF element became a proof: %#v", result.Diagnostics)
-		}
+	if hasAnyDiagnostic(result, "ERA200") {
+		t.Fatalf("missing selected REF element became a proof: %#v", result.Diagnostics)
 	}
 }

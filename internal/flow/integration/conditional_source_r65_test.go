@@ -53,18 +53,13 @@ func TestEquivalentConditionalDeclarationsRetainShape(t *testing.T) {
 
 func TestCommonDecodingPreservesCommentIndependentProofs(t *testing.T) {
 	for _, comment := range []string{"; α\n", " ; α\n"} {
-		root := t.TempDir()
 		source := "@MAIN\n#DIM USER_N\nUSER_N=0\nPRINTV 1/USER_N"
 		if comment[0] == ';' {
 			source += "\nRETURN\n" + comment
 		} else {
 			source += comment + "RETURN\n"
 		}
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: "common", AnalysisLevel: "full", World: "closed"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, source, model.Config{Engine: "common", AnalysisLevel: "full", World: "closed"})
 		if !hasDiagnostic(result, "ERA146", 4) {
 			t.Fatalf("comment %q: diagnostics = %+v", comment, result.Diagnostics)
 		}
@@ -86,10 +81,8 @@ func TestCommonDecodingRetainsUncertainOutputEffects(t *testing.T) {
 		"@MAIN\n#DIM USER_N\nIF UNICODEBYTE(\"α\")==945\nUSER_N=0\nELSE\nUSER_N=1\nENDIF\nPRINTV 1/USER_N\nRETURN\n",
 	} {
 		result := analyzeSource(t, source, model.Config{Engine: "common", AnalysisLevel: "full", World: "closed"})
-		for _, diagnostic := range result.Diagnostics {
-			if diagnostic.Code == "ERA146" {
-				t.Fatalf("unexpected division diagnostic: %+v", result.Diagnostics)
-			}
+		if hasAnyDiagnostic(result, "ERA146") {
+			t.Fatalf("unexpected division diagnostic: %+v", result.Diagnostics)
 		}
 	}
 }

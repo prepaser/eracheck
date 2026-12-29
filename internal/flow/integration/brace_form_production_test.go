@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -56,7 +55,6 @@ func TestFormWrapperProductionReturnability(t *testing.T) {
 					{name: "multiple wrappers", setup: stopTarget, intermediate: "@MID\nCALL WRAP\n", unreachable: true},
 				} {
 					t.Run(test.name, func(t *testing.T) {
-						root := t.TempDir()
 						caller := "WRAP"
 						if test.intermediate != "" {
 							caller = "MID"
@@ -64,11 +62,7 @@ func TestFormWrapperProductionReturnability(t *testing.T) {
 						source := "@USER_1\nQUIT\n@USER_2\nRETURN\n" + test.extra +
 							"@WRAP\n#DIMS USER_TARGET\n#DIM USER_ID\n" + test.setup + "\n" + command + " " + target + "\n" +
 							test.intermediate + "@MAIN\nCALL " + caller + "\nPRINTL observed\n"
-						mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-						result, err := Analyze(root)
-						if err != nil {
-							t.Fatal(err)
-						}
+						result := analyzeSource(t, source, Options{})
 						line := strings.Count(source[:strings.Index(source, "PRINTL observed")], "\n") + 1
 						if got := hasDiagnostic(result, "ERA200", line); got != test.unreachable {
 							t.Fatalf("caller unreachable = %v, want %v: %#v", got, test.unreachable, result.Diagnostics)

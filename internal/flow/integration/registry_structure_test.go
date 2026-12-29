@@ -125,12 +125,3 @@ func TestSortDiagnosticsBreaksEveryTie(t *testing.T) {
 		t.Fatalf("%+v", diagnostics)
 	}
 }
-
-func TestKnownColorNames(t *testing.T) {
-	if len(knownColorNames) != 174 || !knownColorNames["ALICEBLUE"] ||
-		!knownColorNames["ACTIVEBORDER"] || !knownColorNames["MENUHIGHLIGHT"] ||
-		!knownColorNames["REBECCAPURPLE"] ||
-		knownColorNames["TRANSPARENT"] {
-		t.Fatalf("unexpected System.Drawing color set: %d names", len(knownColorNames))
-	}
-}

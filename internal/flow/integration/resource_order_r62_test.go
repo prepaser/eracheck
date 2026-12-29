@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -21,13 +20,7 @@ func TestDataTableOptionsConstructionOrder(t *testing.T) {
 		{"string name", "NO", `DT_COLUMN_OPTIONS "d",TOSTR(1/USER_Z),DEFAULT,1`, "ERA146"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+test.reduction+"\n"), 0o600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_Z\nUSER_Z=0\n"+test.statement+"\nRETURN\n"), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+test.reduction+"\n", "@MAIN\n#DIM USER_Z\nUSER_Z=0\n"+test.statement+"\nRETURN\n", 0o600, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
 			for _, code := range []string{"ERA146", "ERA156"} {
 				if hasDiagnostic(result, code, 4) != (code == test.want) {
 					t.Fatalf("%s: %+v", code, result.Diagnostics)

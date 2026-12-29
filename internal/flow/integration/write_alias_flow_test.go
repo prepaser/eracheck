@@ -25,14 +25,8 @@ func TestOrdinaryZeroAliasWritesDoNotInventReachability(t *testing.T) {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 			for _, level := range []string{model.AnalysisLevelMedium, model.AnalysisLevelFull} {
 				t.Run(test.name+"/"+engine+"/"+string(level), func(t *testing.T) {
-					root := t.TempDir()
-					mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM DATA_VALUES,2\n#DIM ZERO\n"), 0o644)
 					source := fmt.Sprintf("@MAIN\nZERO = 0\n%s\n%s\nIF %s == 0\nPRINTV 1 / ZERO\nENDIF\nRETURN\n", test.initial, test.mutation, test.read)
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, AnalysisLevel: level})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeWithFile(t, "vars.erh", "#DIM DATA_VALUES,2\n#DIM ZERO\n", source, 0o644, model.Config{Engine: engine, AnalysisLevel: level})
 					if got := hasDiagnostic(result, "ERA146", 6); got != test.live {
 						t.Fatalf("division=%v, want %v: %#v", got, test.live, result.Diagnostics)
 					}
@@ -69,13 +63,7 @@ func TestExactOrdinaryNameDoesNotUseBuiltinCharacterAliases(t *testing.T) {
 func TestSourceCharacterImplicitAccessDoesNotReuseAnotherTarget(t *testing.T) {
 	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 		t.Run(engine, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM CHARADATA USER_VALUES,2\n#DIM ZERO\n"), 0o644)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nDELALLCHARA\nADDVOIDCHARA\nADDVOIDCHARA\nZERO = 0\nTARGET = 0\nUSER_VALUES:0 = 0\nTARGET = 1\nUSER_VALUES:0 = 1\nTARGET = 0\nIF USER_VALUES:0 == 1\nPRINTV 1 / ZERO\nENDIF\nRETURN\n"), 0o644)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "vars.erh", "#DIM CHARADATA USER_VALUES,2\n#DIM ZERO\n", "@MAIN\nDELALLCHARA\nADDVOIDCHARA\nADDVOIDCHARA\nZERO = 0\nTARGET = 0\nUSER_VALUES:0 = 0\nTARGET = 1\nUSER_VALUES:0 = 1\nTARGET = 0\nIF USER_VALUES:0 == 1\nPRINTV 1 / ZERO\nENDIF\nRETURN\n", 0o644, model.Config{Engine: engine})
 			if hasDiagnostic(result, "ERA146", 12) {
 				t.Fatalf("another character's value exposed a false branch: %#v", result.Diagnostics)
 			}

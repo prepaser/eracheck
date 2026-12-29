@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -27,12 +26,7 @@ ENDIF
 		{"common profile", model.Config{}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-			result, err := AnalyzeWithOptions(dir, tc.options)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, tc.options)
 			got := diagnosticLines(result.Diagnostics, "ERA200")
 			if !slices.Equal(got, tc.dead) {
 				t.Fatalf(dataTableERA200Mismatch, got, tc.dead, result.Diagnostics)
@@ -50,12 +44,7 @@ ENDIF
 `
 	for _, options := range []model.Config{{Engine: testEngineEM}} {
 		t.Run(options.Engine, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-			result, err := AnalyzeWithOptions(dir, options)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, options)
 			if !hasDiagnostic(result, "ERA200", 3) {
 				t.Fatalf("engine %q lost DataTable lifecycle proof: %+v", options.Engine, result.Diagnostics)
 			}
@@ -73,16 +62,9 @@ IF RESULT != -1
 PRINTL live
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			t.Fatalf("dynamic DataTable argument must stay unknown: %+v", result.Diagnostics)
-		}
+	result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
+	if hasAnyDiagnostic(result, "ERA200") {
+		t.Fatalf("dynamic DataTable argument must stay unknown: %+v", result.Diagnostics)
 	}
 }
 
@@ -99,12 +81,7 @@ IF RESULT != -1
 PRINTL dead too
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 	got := diagnosticLines(result.Diagnostics, "ERA200")
 	if want := []int{4, 9}; !slices.Equal(got, want) {
 		t.Fatalf(dataTableERA200Mismatch, got, want, result.Diagnostics)
@@ -119,12 +96,7 @@ IF RESULT != 1
 PRINTL dead
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 	got := diagnosticLines(result.Diagnostics, "ERA200")
 	if want := []int{4}; !slices.Equal(got, want) {
 		t.Fatalf(dataTableERA200Mismatch, got, want, result.Diagnostics)
@@ -146,12 +118,7 @@ IF DT_CELL_GETS("missing", 0, "value") != ""
 PRINTL dead string
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 	got := diagnosticLines(result.Diagnostics, "ERA200")
 	if want := []int{3, 7, 11}; !slices.Equal(got, want) {
 		t.Fatalf(dataTableERA200Mismatch, got, want, result.Diagnostics)
@@ -166,15 +133,8 @@ IF DT_EXIST("present") != 1
 PRINTL must remain unknown
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			t.Fatalf("DataTable result refinement must not preserve lifecycle facts across effects: %+v", result.Diagnostics)
-		}
+	result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
+	if hasAnyDiagnostic(result, "ERA200") {
+		t.Fatalf("DataTable result refinement must not preserve lifecycle facts across effects: %+v", result.Diagnostics)
 	}
 }

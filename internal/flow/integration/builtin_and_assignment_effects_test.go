@@ -41,13 +41,7 @@ func TestMetadataSelectorCallsPreserveLoopCounters(t *testing.T) {
 	for _, engine := range []string{"common", testEngineEM, testEngine1824} {
 		for _, selector := range []string{"USER_T:MUTATE()", `USER_T:(STRLENS(@"{STRLENS("))")}")+MUTATE())`} {
 			t.Run(engine+selector, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_I\n#DIM USER_J\n#DIM USER_T,2\n#DIM USER_N\n"), 0o600)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(strings.Replace(source, "USER_T:MUTATE()", selector, 1)), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, testGlobalFile, "#DIM USER_I\n#DIM USER_J\n#DIM USER_T,2\n#DIM USER_N\n", strings.Replace(source, "USER_T:MUTATE()", selector, 1), 0o600, model.Config{Engine: engine, Proofs: true})
 				if !hasDiagnostic(result, "ERA200", 10) {
 					t.Fatalf("ignored selector lost counter range: %+v", result.Diagnostics)
 				}
@@ -57,13 +51,7 @@ func TestMetadataSelectorCallsPreserveLoopCounters(t *testing.T) {
 }
 
 func TestPlainStringAssignmentDoesNotPublishExpressionValue(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIMS GLOBAL USER_S\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@SET\nUSER_S=\"x\"\nRETURN\n@MAIN\nCALL SET\nIF USER_S==\"x\"\nPRINTL body\nENDIF\nRETURN\n"), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, testGlobalFile, "#DIMS GLOBAL USER_S\n", "@SET\nUSER_S=\"x\"\nRETURN\n@MAIN\nCALL SET\nIF USER_S==\"x\"\nPRINTL body\nENDIF\nRETURN\n", 0o600, model.Config{Proofs: true})
 	if hasDiagnostic(result, "ERA200", 6) {
 		t.Fatalf("raw string assignment published the parsed expression value: %+v", result.Diagnostics)
 	}
@@ -82,14 +70,8 @@ func TestBuiltinTransferAppliesNestedCallEffectsBeforeMutation(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			for _, level := range []string{"medium", "full"} {
 				t.Run(level, func(t *testing.T) {
-					root := t.TempDir()
-					mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_Y\n"), 0o600)
 					source := "@M\n#FUNCTION\nUSER_Y = 1\nRETURNF 0\n@MAIN\n" + test.command + "\nIF USER_Y == 0\nPRINTL stale\nENDIF\nRETURN\n"
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeWithFile(t, testGlobalFile, "#DIM USER_Y\n", source, 0o600, model.Config{Engine: testEngineEM, AnalysisLevel: level})
 					assertNoUnexpectedErrors(t, result)
 					if hasDiagnostic(result, "ERA200", test.line) {
 						t.Fatalf("nested call state was applied after %s at %s: %+v", test.name, level, result.Diagnostics)
@@ -129,9 +111,7 @@ func TestFlowFormalIndexUsesRuntimeBuiltinPolicy(t *testing.T) {
 func TestBuiltinTransferPreservesNestedReferenceWrites(t *testing.T) {
 	for _, level := range []string{"medium", "full"} {
 		t.Run(level, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_A\n"), 0o600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(`@M(USER_REF)
+			result := analyzeWithFile(t, testGlobalFile, "#DIM USER_A\n", `@M(USER_REF)
 #FUNCTION
 #DIM REF USER_REF
 USER_REF = 1
@@ -144,11 +124,7 @@ IF USER_A == 0
 PRINTL stale
 ENDIF
 RETURN
-`), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level})
-			if err != nil {
-				t.Fatal(err)
-			}
+`, 0o600, model.Config{Engine: testEngineEM, AnalysisLevel: level})
 			assertNoUnexpectedErrors(t, result)
 			if hasDiagnostic(result, "ERA200", 10) {
 				t.Fatalf("nested REF write was lost at %s: %+v", level, result.Diagnostics)

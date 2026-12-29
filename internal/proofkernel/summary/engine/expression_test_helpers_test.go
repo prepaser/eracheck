@@ -66,3 +66,16 @@ func stringCertificate(value string) expr.ExprCertificate {
 		Root:  1,
 	}
 }
+
+func certificateNode(c expr.ExprCertificate, id uint32) (expr.ExprNode, bool) {
+	if id == 0 || int(id) >= len(c.Nodes) {
+		return expr.ExprNode{}, false
+	}
+	return c.Nodes[id], true
+}
+func nodeArgs(c expr.ExprCertificate, node expr.ExprNode) ([]uint32, bool) {
+	if uint64(node.First)+uint64(node.Count) > uint64(len(c.Args)) {
+		return nil, false
+	}
+	return c.Args[node.First : node.First+node.Count], true
+}

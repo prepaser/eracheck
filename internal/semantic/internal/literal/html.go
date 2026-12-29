@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/prepaser/eracheck/internal/runtimelex"
 )
 
 func HTMLPureMarkup(source string) bool {
@@ -16,7 +18,7 @@ func HTMLZeroWidthMarkup(source string) bool {
 
 func htmlZeroWidthMarkup(source string, allowNewline bool) bool {
 	var ok bool
-	if source, ok = unescapeSemanticHTML(source); !ok {
+	if source, ok = runtimelex.UnescapeHTML(source); !ok {
 		return false
 	}
 	depth := 0
@@ -76,7 +78,7 @@ func htmlZeroWidthMarkup(source string, allowNewline bool) bool {
 // leaves in its remainder regardless of the requested width.
 func HTMLStringLinesStalls(source string) bool {
 	var ok bool
-	if source, ok = unescapeSemanticHTML(source); !ok || source == "" || strings.ContainsRune(source, '&') {
+	if source, ok = runtimelex.UnescapeHTML(source); !ok || source == "" || strings.ContainsRune(source, '&') {
 		return false
 	}
 	depth := 0
@@ -113,7 +115,7 @@ func HTMLStringLinesStalls(source string) bool {
 }
 
 func HTMLStringLinesInvalidEntity(source string) bool {
-	_, ok := unescapeSemanticHTML(source)
+	_, ok := runtimelex.UnescapeHTML(source)
 	return !ok
 }
 
@@ -123,72 +125,6 @@ func semanticHTMLTagEnd(source string, start int) int {
 		return -1
 	}
 	return start + end
-}
-
-func unescapeSemanticHTML(source string) (string, bool) {
-	if !strings.ContainsRune(source, '&') {
-		return source, true
-	}
-	var result strings.Builder
-	result.Grow(len(source))
-	for index := 0; index < len(source); {
-		found := strings.IndexByte(source[index:], '&')
-		if found < 0 {
-			result.WriteString(source[index:])
-			break
-		}
-		found += index
-		result.WriteString(source[index:found])
-		end := strings.IndexByte(source[found+1:], ';')
-		if end <= 0 {
-			return "", false
-		}
-		end += found + 1
-		word := source[found+1 : end]
-		switch strings.ToLower(word) {
-		case "nbsp":
-			result.WriteByte(' ')
-		case "amp":
-			result.WriteByte('&')
-		case "gt":
-			result.WriteByte('>')
-		case "lt":
-			result.WriteByte('<')
-		case "quot":
-			result.WriteByte('"')
-		case "apos":
-			result.WriteByte('\'')
-		default:
-			digits := word
-			base := 10
-			if len(digits) > 2 && (digits[:2] == "#x" || digits[:2] == "#X") {
-				digits, base = digits[2:], 16
-			} else if strings.HasPrefix(digits, "#") {
-				digits = digits[1:]
-			} else {
-				return "", false
-			}
-			if base == 16 {
-				if strings.HasPrefix(digits, "-") {
-					return "", false
-				}
-				digits = strings.TrimPrefix(digits, "+")
-				if strings.HasPrefix(digits, "0x") || strings.HasPrefix(digits, "0X") {
-					digits = digits[2:]
-				}
-				if strings.HasPrefix(digits, "+") || strings.HasPrefix(digits, "-") {
-					return "", false
-				}
-			}
-			value, err := strconv.ParseInt(digits, base, 32)
-			if err != nil || value < 0 || value > 0xffff {
-				return "", false
-			}
-			result.WriteRune(rune(value))
-		}
-		index = end + 1
-	}
-	return result.String(), true
 }
 
 func HTMLInvalid(source string) bool {
@@ -203,7 +139,7 @@ func HTMLInvalid(source string) bool {
 	for offset := 0; offset < len(source); {
 		found := strings.IndexByte(source[offset:], '<')
 		if found < 0 {
-			_, ok := unescapeSemanticHTML(source[offset:])
+			_, ok := runtimelex.UnescapeHTML(source[offset:])
 			if !ok {
 				return true
 			}
@@ -223,7 +159,7 @@ func HTMLInvalid(source string) bool {
 		}
 		found += offset
 		if found > offset {
-			if _, ok := unescapeSemanticHTML(source[offset:found]); !ok {
+			if _, ok := runtimelex.UnescapeHTML(source[offset:found]); !ok {
 				return true
 			}
 			lineHead = htmlStringLineHeadAfter(source[offset:found], lineHead)
@@ -333,7 +269,7 @@ func HTMLInvalid(source string) bool {
 						return true
 					}
 					active[name] = true
-					alignment, _ = unescapeSemanticHTML(attributes[0].value)
+					alignment, _ = runtimelex.UnescapeHTML(attributes[0].value)
 					alignment = strings.ToLower(alignment)
 				case htmlStringStyleTag(name), htmlStringOptionalTag(name):
 					if active[name] {
@@ -467,7 +403,7 @@ func validHTMLStringAttributes(name string, attributes []htmlStringAttribute) bo
 	divCoordinates := make(map[string]bool, 4)
 	for _, attribute := range attributes {
 		if name != "clearbutton" {
-			if _, ok := unescapeSemanticHTML(attribute.value); !ok {
+			if _, ok := runtimelex.UnescapeHTML(attribute.value); !ok {
 				return false
 			}
 		}
@@ -478,12 +414,12 @@ func validHTMLStringAttributes(name string, attributes []htmlStringAttribute) bo
 					return false
 				}
 			case name == "div" && attribute.name == "display":
-				value, ok := unescapeSemanticHTML(previous)
+				value, ok := runtimelex.UnescapeHTML(previous)
 				if !ok || !strings.EqualFold(value, "absolute") && !strings.EqualFold(value, "relative") {
 					return false
 				}
 			case name == "div" && attribute.name == "depth":
-				value, ok := unescapeSemanticHTML(previous)
+				value, ok := runtimelex.UnescapeHTML(previous)
 				if !ok || !validHTMLStringInt(value) {
 					return false
 				}
@@ -536,7 +472,7 @@ func validHTMLStringAttributes(name string, attributes []htmlStringAttribute) bo
 		if len(attributes) != 1 || !allowed("align") {
 			return false
 		}
-		value, ok := unescapeSemanticHTML(values["align"])
+		value, ok := runtimelex.UnescapeHTML(values["align"])
 		return ok && (strings.EqualFold(value, "left") || strings.EqualFold(value, "center") || strings.EqualFold(value, "right"))
 	case "button":
 		if !allowed("value", "title", "pos") {
@@ -599,7 +535,7 @@ func htmlStringAttributeValue(values map[string]string, name string) (string, bo
 	if !exists {
 		return "", false
 	}
-	value, ok := unescapeSemanticHTML(value)
+	value, ok := runtimelex.UnescapeHTML(value)
 	return value, ok
 }
 

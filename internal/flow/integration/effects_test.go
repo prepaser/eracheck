@@ -115,12 +115,9 @@ PRINTL never
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 8 {
-			return
-		}
+	if !hasDiagnostic(result, "ERA200", 8) {
+		t.Fatalf("non-returning argument did not stop continuation: %#v", result.Diagnostics)
 	}
-	t.Fatalf("non-returning argument did not stop continuation: %#v", result.Diagnostics)
 }
 
 func TestFunctionCallBoundarySuppressesUncertifiedCharacterFailure(t *testing.T) {
@@ -377,10 +374,8 @@ ENDIF
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 4 {
-			t.Fatalf("resource mutation retained an unrelated resource fact: %#v", result.Diagnostics)
-		}
+	if hasDiagnostic(result, "ERA200", 4) {
+		t.Fatalf("resource mutation retained an unrelated resource fact: %#v", result.Diagnostics)
 	}
 }
 
@@ -400,12 +395,9 @@ ENDIF
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 4 {
-			return
-		}
+	if !hasDiagnostic(result, "ERA200", 4) {
+		t.Fatalf("missing condition proof: %#v", result.Diagnostics)
 	}
-	t.Fatalf("missing condition proof: %#v", result.Diagnostics)
 }
 
 func TestUnknownCallDiscardsResourceConditionProof(t *testing.T) {
@@ -424,9 +416,7 @@ ENDIF
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 4 {
-			t.Fatalf("unknown call retained resource proof: %#v", result.Diagnostics)
-		}
+	if hasDiagnostic(result, "ERA200", 4) {
+		t.Fatalf("unknown call retained resource proof: %#v", result.Diagnostics)
 	}
 }

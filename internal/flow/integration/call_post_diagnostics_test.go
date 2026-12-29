@@ -9,8 +9,6 @@ import (
 )
 
 func TestCertifiedCallPostStateFeedsConditionProofs(t *testing.T) {
-	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, testGlobalFile), []byte("#DIM GLOBAL USER_G\n"), 0o600)
 	source := `@SET_REF(USER_X)
 #DIM REF USER_X
 USER_X = 0
@@ -31,12 +29,7 @@ TRYCALL SET_REF(USER_X)
 IF USER_X != 0
 ENDIF
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(source), 0o600)
-
-	r, err := AnalyzeWithOptions(d, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeWithFile(t, testGlobalFile, "#DIM GLOBAL USER_G\n", source, 0o600, model.Config{Engine: testEngineEM})
 	assertNoUnexpectedErrors(t, r)
 	lines := diagnosticLines(r.Diagnostics, "ERA200")
 	if !slices.Equal(lines, []int{10, 14}) {
@@ -45,8 +38,6 @@ ENDIF
 }
 
 func TestCertifiedCallPostBoundsFeedNamedRangeFailure(t *testing.T) {
-	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, testGlobalFile), []byte("#DIM GLOBAL NUMBERS, 5\n"), 0o600)
 	source := `@SET_RANGE(START, END)
 #DIM REF START
 #DIM REF END
@@ -58,22 +49,13 @@ END = 6
 CALL SET_RANGE(START, END)
 PRINTV VARSETEX("NUMBERS", 0, 0, START, END)
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(source), 0o600)
-
-	r, err := AnalyzeWithOptions(d, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
+	r := analyzeWithFile(t, testGlobalFile, "#DIM GLOBAL NUMBERS, 5\n", source, 0o600, model.Config{Engine: testEngineEM})
+	if !hasDiagnostic(r, "ERA178", 10) {
+		t.Fatalf("missing call-post ERA178: %#v", r.Diagnostics)
 	}
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA178" && diagnostic.Line == 10 {
-			return
-		}
-	}
-	t.Fatalf("missing call-post ERA178: %#v", r.Diagnostics)
 }
 
 func TestExactCharacterSlotFailuresRequireAuthenticatedFacts(t *testing.T) {
-	d := t.TempDir()
 	source := `@MAIN
 #DIM USER_X
 DELALLCHARA
@@ -103,12 +85,7 @@ DELALLCHARA
 ADDVOIDCHARA
 COPYCHARA Y, 0
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(source), 0o600)
-
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeSource(t, source, Options{})
 	assertNoUnexpectedErrors(t, r, "ERA156")
 	lines := diagnosticLines(r.Diagnostics, "ERA156")
 	if !slices.Equal(lines, []int{5, 11, 18, 24}) {

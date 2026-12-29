@@ -12,7 +12,3 @@ func Verify(certificate ExprCertificate) (value.Value, bool) { return pkexpr.Ver
 func VerifySourceExpression(source string, certificate ExprCertificate) bool {
 	return pkexpr.VerifySourceExpression(source, certificate)
 }
-
-func SourceExpressionIdentifiers(source string) ([]string, bool) {
-	return pkexpr.SourceExpressionIdentifiers(source)
-}

@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -63,13 +62,7 @@ func TestRuntimeGuardedEvaluationPreservesAbstractState(t *testing.T) {
 func TestExpressionMutationOrderDoesNotProveStaleCondition(t *testing.T) {
 	for _, expression := range []string{"MUTATE() && USER_X==0", "MUTATE()?USER_X==0#0", "MUTATE()!=USER_X"} {
 		t.Run(expression, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_X\n"), 0o600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nUSER_X=0\nIF "+expression+"\nPRINTL impossible\nENDIF\nRETURN\n@MUTATE\n#FUNCTION\nUSER_X=1\nRETURNF 1\n"), 0o600)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, testGlobalFile, "#DIM USER_X\n", "@MAIN\nUSER_X=0\nIF "+expression+"\nPRINTL impossible\nENDIF\nRETURN\n@MUTATE\n#FUNCTION\nUSER_X=1\nRETURNF 1\n", 0o600, Options{})
 			assertNoUnexpectedErrors(t, result)
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA200" && diagnostic.Line == 3 && strings.Contains(diagnostic.Message, "provably true") {
@@ -81,13 +74,7 @@ func TestExpressionMutationOrderDoesNotProveStaleCondition(t *testing.T) {
 }
 
 func TestAssignmentReadsBeforeSiblingMutation(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_G\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_X\nUSER_G=0\nUSER_X=READ()+MUTATE()\nIF USER_X==2\nPRINTL impossible\nENDIF\nRETURN\n@READ\n#FUNCTION\nRETURNF USER_G\n@MUTATE\n#FUNCTION\nUSER_G=1\nRETURNF 1\n"), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, testGlobalFile, "#DIM USER_G\n", "@MAIN\n#DIM USER_X\nUSER_G=0\nUSER_X=READ()+MUTATE()\nIF USER_X==2\nPRINTL impossible\nENDIF\nRETURN\n@READ\n#FUNCTION\nRETURNF USER_G\n@MUTATE\n#FUNCTION\nUSER_G=1\nRETURNF 1\n", 0o600, Options{})
 	assertNoUnexpectedErrors(t, result)
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 5 && strings.Contains(diagnostic.Message, "provably true") {
@@ -97,13 +84,7 @@ func TestAssignmentReadsBeforeSiblingMutation(t *testing.T) {
 }
 
 func TestAssignmentTargetMutationPrecedesValue(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_X\n#DIM USER_A,2\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nUSER_X=0\nUSER_A:MUTATE()=USER_X\nPRINTV 1/USER_A:0\nRETURN\n@MUTATE\n#FUNCTION\nUSER_X=1\nRETURNF 0\n"), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, testGlobalFile, "#DIM USER_X\n#DIM USER_A,2\n", "@MAIN\nUSER_X=0\nUSER_A:MUTATE()=USER_X\nPRINTV 1/USER_A:0\nRETURN\n@MUTATE\n#FUNCTION\nUSER_X=1\nRETURNF 0\n", 0o600, Options{})
 	if hasDiagnostic(result, "ERA146", 4) {
 		t.Fatalf("assignment RHS used pre-target state: %+v", result.Diagnostics)
 	}
@@ -201,13 +182,7 @@ func TestHTMLStringLinesOptionalWidthEffectsAreNotMandatory(t *testing.T) {
 		"user function divisor": "@MAIN(ARGS)\n\n#DIM USER_X\nVALUE=0\nUSER_X=HTML_STRINGLINES(ARGS,MUTATE())\nPRINTV 1/VALUE\n@MUTATE\n#FUNCTION\nVALUE=1\nRETURNF 1\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "globals.erh"), []byte("#DIM VALUE\n"), 0o600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "globals.erh", "#DIM VALUE\n", source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 			assertNoUnexpectedErrors(t, result)
 			if hasDiagnostic(result, "ERA200", 7) || name == "user function divisor" && hasDiagnostic(result, "ERA146", 6) {
 				t.Fatalf("optional HTML width effect was treated as mandatory: %#v", result.Diagnostics)

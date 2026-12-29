@@ -44,13 +44,7 @@ func TestStrformShadowedBuiltinInvalidatesState(t *testing.T) {
 	source := "@MAIN\n#DIMS USER_X\nVALUE = 0\nUSER_X '= STRFORM(\"{ABS(1)}\")\nIF VALUE == 0\nPRINTL stale\nENDIF\n@ABS(ARG)\n#FUNCTION\nVALUE = 1\nRETURNF 1\n"
 	for _, engine := range []string{"common", "emuera-1824", "emuera-em"} {
 		t.Run(engine, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, "globals.erh"), []byte("#DIM VALUE\n"), 0o600)
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: engine, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "globals.erh", "#DIM VALUE\n", source, 0o600, model.Config{Engine: engine, Proofs: true})
 			if hasDiagnostic(result, "ERA200", 5) {
 				t.Fatalf("shadowed ABS preserved stale state: %#v", result.Diagnostics)
 			}

@@ -43,14 +43,8 @@ func TestFormattedBuiltinOutputEffects(t *testing.T) {
 		{"conditional unknown", "", `PRINTFORM \@RAND:2?{XML_GET("<root/>","/root",USER_S:1,4)}#skip\@`, "0", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("Reduce argument on load:NO\n"), 0o644)
 			source := "@MAIN\n#DIMS USER_S,2\n#DIMS USER_TEXT\nUSER_S:" + tc.index + " '= \"before\"\n" + tc.setup + tc.call + "\nIF USER_S:" + tc.index + "==\"before\"\nPRINTL x\nENDIF\nRETURN\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, World: "closed"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\n", source, 0o644, model.Config{Engine: testEngineEM, World: "closed"})
 			found := false
 			for _, diagnostic := range result.Diagnostics {
 				found = found || diagnostic.Code == "ERA200"
@@ -65,9 +59,7 @@ func TestFormattedBuiltinOutputEffects(t *testing.T) {
 func TestDisabledDebugPrintSkipsFormattedOutput(t *testing.T) {
 	for _, debug := range []bool{false, true} {
 		t.Run(strconv.FormatBool(debug), func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("Reduce argument on load:NO\n"), 0o600)
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(`@MAIN
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\n", `@MAIN
 #DIMS USER_S,2
 USER_S:0 '= "before"
 DEBUGPRINTFORM {XML_GET("<root/>","/root",USER_S:1,4)}
@@ -75,11 +67,7 @@ IF USER_S:0!="before"
 PRINTV 1/0
 ENDIF
 RETURN
-`), 0o600)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, World: "closed", Debug: debug})
-			if err != nil {
-				t.Fatal(err)
-			}
+`, 0o600, model.Config{Engine: testEngineEM, World: "closed", Debug: debug})
 			if !debug && hasDiagnostic(result, "ERA146", 6) {
 				t.Fatalf("disabled debug output mutated the fact: %+v", result.Diagnostics)
 			}
@@ -103,14 +91,8 @@ func TestConditionalFormattedMutationsFollowSelectedBranch(t *testing.T) {
 	} {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 			t.Run(tc.name+"/"+engine, func(t *testing.T) {
-				dir := t.TempDir()
-				mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0o600)
 				source := "@MAIN(ARG)\n#DIM USER_X\n#DIM USER_Z\nUSER_X=0\nUSER_Z=0\nSKIPDISP 0\nPRINTFORM " + tc.formatted + "\nIF " + tc.condition + "\nPRINTV 1/USER_Z\nENDIF\nRETURN\n"
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: engine, AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: engine, AnalysisLevel: "full"})
 				if got := hasAnyDiagnostic(result, "ERA146"); got != tc.want {
 					t.Fatalf("ERA146=%v, want %v: %+v", got, tc.want, result.Diagnostics)
 				}
@@ -230,14 +212,8 @@ func TestFormattedOutputArgumentEvaluation(t *testing.T) {
 		{"numeric output", "", `PRINTFORM {XML_GET("<root/>","/root",++USER_X,4)}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0o600)
 			source := "@MAIN\n#DIM USER_X\n#DIMS USER_S,2\nUSER_X=0\nSKIPDISP 0\n" + tc.setup + tc.call + "\nIF USER_X!=0\nPRINTV 1/0\nENDIF\nRETURN\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 			if got := hasAnyDiagnostic(result, "ERA146"); got != tc.want {
 				t.Fatalf("ERA146=%v, want %v: %+v", got, tc.want, result.Diagnostics)
 			}
@@ -256,14 +232,8 @@ func TestFormattedOutputSkipsTrackedLogicalOperands(t *testing.T) {
 		{"!|", 1},
 	} {
 		t.Run(tc.op, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0o600)
 			source := "@MAIN\n#DIMS USER_S,2\n#DIM USER_N\nUSER_S:0 '= \"before\"\nUSER_N=" + strconv.Itoa(tc.value) + "\nPRINTV USER_N " + tc.op + ` STRLENS(@"{XML_GET("<root/>","/root",USER_S:1,4)}")` + "\nIF USER_S:0!=\"before\"\nPRINTV 1/0\nENDIF\nRETURN\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 			if hasAnyDiagnostic(result, "ERA146") {
 				t.Fatalf("skipped formatted output changed the array: %+v", result.Diagnostics)
 			}

@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -36,17 +35,12 @@ func TestCharacterTransitionsUseIndependentLineage(t *testing.T) {
 		{"selector mutation during read", "CFLAG:0 = 2\nIF !SETVAR(\"TARGET\", 1) || CFLAG:0 != 2", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
 			header := "@MAIN\n#DIM VALUE\n"
 			if strings.Contains(test.body, "ARG") {
 				header = "@MAIN(ARG)\n#DIM VALUE\n"
 			}
 			source := header + test.body + "\nPRINTL branch\nENDIF\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o644)
-			result, err := Analyze(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, Options{})
 			line := 2 + len(strings.Split(test.body, "\n"))
 			if got := era200Lines(result)[line]; got != test.want {
 				t.Fatalf("got %v, want %v: %+v", got, test.want, result.Diagnostics)

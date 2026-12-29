@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"strings"
 	"testing"
 
@@ -48,13 +48,7 @@ func TestOutputFamilyCallEvaluation(t *testing.T) {
 				t.Fatal("no registered output commands")
 			}
 			source.WriteString("@USER_F\n#FUNCTION\nRETURNF 1/USER_G\n")
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source.String()), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", source.String(), 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 			for _, line := range diagnosticLines(result.Diagnostics, "ERA146") {
 				if _, ok := want[line]; !ok {
 					t.Errorf("unexpected ERA146 on line %d", line)
@@ -81,14 +75,8 @@ func TestFormattedCallPaddingEvaluation(t *testing.T) {
 			{"skipped", 0, 1, 8},
 		} {
 			t.Run(command+"/"+tc.name, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
 				source := fmt.Sprintf("@MAIN\n#DIM USER_Z\nSKIPDISP %d\nUSER_G=%d\n%s {USER_F(),4}\nSKIPDISP 0\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F\n#FUNCTION\nRETURNF 1/USER_G\n", tc.skip, tc.value, command)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", source, 0o600, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 				lines := diagnosticLines(result.Diagnostics, "ERA146")
 				if len(lines) != 1 || lines[0] != tc.want {
 					t.Fatalf("ERA146 lines %v, want [%d]: %+v", lines, tc.want, result.Diagnostics)

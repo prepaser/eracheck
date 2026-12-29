@@ -46,7 +46,6 @@ ENDIF
 }
 
 func TestGroupedLastResourceArgument(t *testing.T) {
-	dir := t.TempDir()
 	source := `@MAIN
 GCREATE 0,10,(10)
 IF GCREATED(0)==0
@@ -61,11 +60,7 @@ RETURN
 XML_DOCUMENT "x",("<d/>")
 RETURN
 `
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0600)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 	lines := diagnosticLines(result.Diagnostics, "ERA200")
 	if !slices.Equal(lines, []int{3, 7}) {
 		t.Fatalf("resource checks: %+v", result.Diagnostics)

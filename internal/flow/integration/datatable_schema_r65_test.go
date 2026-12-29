@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -19,16 +18,10 @@ func TestDataTableDefaultPreservesSchemaForFollowingFailure(t *testing.T) {
 			{"mutating default", `DT_COLUMN_OPTIONS "d","id",DEFAULT,++USER_N`, `DT_COLUMN_OPTIONS "d","id",DEFAULT,"bad"`, "ERA178"},
 		} {
 			t.Run(reduction+"/"+test.name, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+reduction+"\n"), 0o600)
 				prefix := "@MAIN\n#DIM USER_Z\n#DIM USER_N\nSKIPDISP 0\nUSER_Z=0\nUSER_N=0\nDT_RELEASE \"d\"\nDT_CREATE \"d\"\nDT_RELEASE \"other\"\nDT_CREATE \"other\"\n" + test.previous + "\n"
 				line := strings.Count(prefix, "\n") + 1
 				source := prefix + test.next + "\nPRINTV 1/USER_Z\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+reduction+"\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
 				if !hasDiagnostic(result, test.code, line) || hasDiagnostic(result, "ERA146", line+1) {
 					t.Fatalf("diagnostics: %+v", result.Diagnostics)
 				}

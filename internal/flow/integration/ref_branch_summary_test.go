@@ -3,7 +3,6 @@ package integration
 import (
 	model "github.com/prepaser/eracheck/internal/model"
 
-	"path/filepath"
 	"testing"
 )
 
@@ -23,16 +22,11 @@ func TestReadOnlyRefBranchedReturn(t *testing.T) {
 		{"call", "IF UNKNOWN()\nRETURNF USER_INPUT:1\nELSE\nRETURNF USER_INPUT:1\nENDIF", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN(ARG)\n#DIM ARR,3\nARR:1 = 7\nIF F(ARR, ARG) != 7\nPRINTL body\nENDIF\n@F(USER_INPUT, ARG)\n#FUNCTION\n#DIM REF USER_INPUT\n" + test.body + "\n"
 			if test.name == "call" {
 				source += "@UNKNOWN\n#FUNCTION\nRETURNF RAND:2\n"
 			}
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, model.Config{Proofs: true})
 			assertNoUnexpectedErrors(t, result)
 			found := false
 			for _, diagnostic := range result.Diagnostics {

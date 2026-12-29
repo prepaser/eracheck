@@ -10,13 +10,8 @@ import (
 )
 
 func TestConstantExpressionEvaluation(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM CONST ZERO = 0\nIF 1 + 2 * 3 == 7 && !ZERO\nELSE\nPRINTL dead\nENDIF\nSIF (ZERO ? 1 # 0)\nPRINTL skipped\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	if r.Warnings != 0 || r.Infos != 2 || r.Diagnostics[0].Code != "ERA218" || r.Diagnostics[1].Code != "ERA218" {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -126,37 +121,22 @@ func TestConstantExpressionIndexes(t *testing.T) {
 }
 
 func TestLocalStringArrayType(t *testing.T) {
-	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte("@MAIN\n#LOCALSSIZE 1\nLOCALS:0 = 1\nLOCALS:0 '= 1\n"), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte("@MAIN\n#LOCALSSIZE 1\nLOCALS:0 = 1\nLOCALS:0 '= 1\n"), 0o644, Options{})
 	if r.Warnings != 1 || r.Diagnostics[0].Code != "ERA148" {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
 }
 
 func TestConditionalReturnMakesRemainderOfBranchUnreachable(t *testing.T) {
-	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte("@MAIN\nIF FLAG:0\nRETURN\nPRINTL maybe\nENDIF\n"), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte("@MAIN\nIF FLAG:0\nRETURN\nPRINTL maybe\nENDIF\n"), 0o644, Options{})
 	if r.Warnings != 1 || r.Diagnostics[0].Code != "ERA200" || r.Diagnostics[0].Line != 4 {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
 }
 
 func TestExpressionCallCycle(t *testing.T) {
-	d := t.TempDir()
 	s := "@A\n#FUNCTION\nRETURNF B()\n@B\n#FUNCTION\nRETURNF A()\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	if r.Infos != 1 || r.Diagnostics[0].Code != "ERA205" {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -169,27 +149,15 @@ func TestUnreachableCallsDoNotReportRecursion(t *testing.T) {
 		"@A\nSIF 0\nCALL A\nRETURN\n",
 	}
 	for _, source := range tests {
-		d := t.TempDir()
-		mustWriteFile(t, filepath.Join(d, testMainFile), []byte(source), 0644)
-		r, err := Analyze(d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, diagnostic := range r.Diagnostics {
-			if diagnostic.Code == "ERA205" {
-				t.Fatalf("dead call formed a recursion cycle: %+v", r.Diagnostics)
-			}
+		r := analyzeMain(t, []byte(source), 0o644, Options{})
+		if hasAnyDiagnostic(r, "ERA205") {
+			t.Fatalf("dead call formed a recursion cycle: %+v", r.Diagnostics)
 		}
 	}
 }
 
 func TestConditionallyReachableCallReportsRecursion(t *testing.T) {
-	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte("@A\nIF FLAG:0\nCALL A\nENDIF\n"), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte("@A\nIF FLAG:0\nCALL A\nENDIF\n"), 0o644, Options{})
 	if !slices.ContainsFunc(r.Diagnostics, func(d Diagnostic) bool { return d.Code == "ERA205" }) {
 		t.Fatalf("%+v", r.Diagnostics)
 	}
@@ -233,7 +201,6 @@ func TestMacrosAndConditionalCompilation(t *testing.T) {
 }
 
 func TestSkipDisplayInputRequiresProvenStateOnEveryPath(t *testing.T) {
-	d := t.TempDir()
 	s := `@BAD
 SKIPDISP 1
 INPUT
@@ -268,11 +235,7 @@ INPUT
 ENDNOSKIP
 INPUT
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	lines := diagnosticLines(r.Diagnostics, "ERA215")
 	if want := []int{3, 10, 33}; !slices.Equal(lines, want) {
 		t.Fatalf("ERA215 lines=%v, want %v: %+v", lines, want, r.Diagnostics)
@@ -280,48 +243,26 @@ INPUT
 }
 
 func TestFunctionParameterTypesFollowARGSAndDeclarations(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#FUNCTIONS\nRETURNF JOIN(\"a\", \"b\") + LABEL(\"x\")\n@JOIN(ARGS, ARGS:2)\n#FUNCTIONS\nRETURNF ARGS + ARGS:2\n@LABEL(TYPE)\n#FUNCTIONS\n#DIMS TYPE\nRETURNF TYPE\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range r.Diagnostics {
-		if d.Code == "ERA154" {
-			t.Fatalf("%+v", r.Diagnostics)
-		}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if hasAnyDiagnostic(r, "ERA154") {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
 }
 
 func TestIndexChecksIgnoreNestedIndexNamesAndREFDimensions(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN(TABLE)\n#DIM REF TABLE\n#DIM CONST DL = 0\n#DIM CARD_HAND,2,2\nTABLE:0 = CARD_HAND:DL:0\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range r.Diagnostics {
-		if d.Code == "ERA138" {
-			t.Fatalf("%+v", r.Diagnostics)
-		}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if hasAnyDiagnostic(r, "ERA138") {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
 }
 
 func TestFunctionArgumentAutoConvertFollowsEmueraConfig(t *testing.T) {
-	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, "emuera.config"), []byte("\ufeffユーザー関数の引数に自動的にTOSTRを補完する:YES\n"), 0644)
 	s := "@MAIN\nCALL TEXT, 1\n@TEXT(VALUE)\n#DIMS VALUE\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range r.Diagnostics {
-		if d.Code == "ERA154" {
-			t.Fatalf("%+v", r.Diagnostics)
-		}
+	r := analyzeWithFile(t, "emuera.config", "\ufeffユーザー関数の引数に自動的にTOSTRを補完する:YES\n", s, 0o644, Options{})
+	if hasAnyDiagnostic(r, "ERA154") {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
 }
 
@@ -342,16 +283,9 @@ func TestCharacterVariableDimensionsSkipExplicitCharacterIndex(t *testing.T) {
 }
 
 func TestInferredArrayInitializerDoesNotLookScalar(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM VALUES = 1, 2\nVALUES:1 = 3\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range r.Diagnostics {
-		if d.Code == "ERA138" {
-			t.Fatalf("%+v", r.Diagnostics)
-		}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if hasAnyDiagnostic(r, "ERA138") {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
 }

@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"reflect"
 	"testing"
 
@@ -31,13 +31,8 @@ func TestFormattedGuardStateAndSelection(t *testing.T) {
 	} {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 			t.Run(test.name+"/"+engine, func(t *testing.T) {
-				dir := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_N\n#DIM USER_B\n#DIM USER_Q\nUSER_N=1\nUSER_B=%d\nUSER_Q=%d\nSKIPDISP 0\n%s\nRETURN\n", test.b, test.q, test.command)
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				var got []string
 				for _, d := range result.Diagnostics {
 					if d.Line == 9 && d.Code == "ERA178" {

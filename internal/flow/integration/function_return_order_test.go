@@ -147,10 +147,8 @@ func TestUnknownFunctionSetDoesNotDependOnDeclarationOrder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, diagnostic := range result.Diagnostics {
-			if diagnostic.Code == "ERA148" {
-				t.Fatalf("early=%v: %+v", early, result.Diagnostics)
-			}
+		if hasAnyDiagnostic(result, "ERA148") {
+			t.Fatalf("early=%v: %+v", early, result.Diagnostics)
 		}
 	}
 }

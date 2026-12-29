@@ -4,7 +4,7 @@ import (
 	model "github.com/prepaser/eracheck/internal/model"
 
 	"fmt"
-	"path/filepath"
+
 	"strings"
 	"testing"
 )
@@ -36,7 +36,6 @@ func TestReadOnlyRefReturnUsesExactIndexArgument(t *testing.T) {
 		{"partial tuple", "#DIM TABLE,2,3", "TABLE:0:1 = 7", "F(TABLE,1)", "@F(USER_A,ARG)", "#DIM REF USER_A,0,0", "USER_A:ARG", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			prefix := "@MAIN(ARG)\n" + test.declaration + "\n" + test.setup + "\n"
 			if test.name == "alias" {
 				prefix = "@MAIN\n#DIM USER_ACTUAL,3\nCALL WRAPPER,USER_ACTUAL\nRETURN\n@WRAPPER(TABLE)\n" + test.declaration + "\n" + test.setup + "\n"
@@ -45,11 +44,7 @@ func TestReadOnlyRefReturnUsesExactIndexArgument(t *testing.T) {
 			if test.name == "unknown call" {
 				source += "@UNKNOWN\nIF RAND:2\nTHROW failure\nENDIF\nRETURN\n"
 			}
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Proofs: true})
 			assertNoUnexpectedErrors(t, result)
 			line := strings.Count(prefix, "\n") + 1
 			got := hasDiagnostic(result, "ERA200", line)

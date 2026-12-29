@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"slices"
 	"strings"
 	"testing"
@@ -35,12 +35,7 @@ ENDIF
 `
 	for _, options := range []model.Config{{}, {Engine: testEngineEM}, {Engine: testEngine1824}} {
 		t.Run(options.Engine, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-			result, err := AnalyzeWithOptions(dir, options)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, options)
 			got := diagnosticLines(result.Diagnostics, "ERA200")
 			if want := []int{3, 6, 9, 12, 15, 19}; !slices.Equal(got, want) {
 				t.Fatalf("ERA200 lines = %v, want %v; diagnostics = %+v", got, want, result.Diagnostics)
@@ -126,12 +121,7 @@ IF SPRITEWIDTH("other") != 0
 PRINTL live unknown write
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-	result, err := AnalyzeWithOptions(dir, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	got := diagnosticLines(result.Diagnostics, "ERA200")
 	if !slices.Equal(got, []int{4}) {
@@ -145,12 +135,7 @@ IF SPRITEMOVE(TOSTR(1 / 0), 1, 2) != 0
 PRINTL live
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-	result, err := AnalyzeWithOptions(dir, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	if !hasDiagnostic(result, "ERA146", 2) {
 		t.Fatalf("eager operand failure was lost: %+v", result.Diagnostics)
 	}
@@ -168,12 +153,7 @@ ENDIF
 `
 	for _, options := range []model.Config{{}, {Engine: testEngineEM}, {Engine: testEngine1824}} {
 		t.Run(options.Engine, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-			result, err := AnalyzeWithOptions(dir, options)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, options)
 			if !hasDiagnostic(result, "ERA200", 3) {
 				t.Fatalf("SPRITEGETCOLOR absent result was not proven: %+v", result.Diagnostics)
 			}
@@ -201,12 +181,7 @@ IF SPRITEGETCOLOR("missing", 0, 0) != -1
 PRINTL live missing state
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-	result, err := AnalyzeWithOptions(dir, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" {
@@ -224,12 +199,7 @@ IF SPRITEGETCOLOR("asset", 1 / USER_ZERO, 0) != -1
 PRINTL dead
 ENDIF
 `
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0644)
-	result, err := AnalyzeWithOptions(dir, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	if hasDiagnostic(result, "ERA146", 5) {
 		t.Fatalf("absent SPRITEGETCOLOR evaluated skipped coordinate: %+v", result.Diagnostics)

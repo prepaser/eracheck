@@ -115,34 +115,63 @@ func TestBuiltinExecutionMetadataHasNoDuplicateDefinitions(t *testing.T) {
 	assertBuiltinResourceDefinitions(t)
 }
 
+const boundedBuiltinNames = `ISNUMERIC EXISTCSV EXISTFILE EXISTSOUND ISACTIVE CURRENTREDRAW ISSKIP MESSKIP MOUSESKIP LINEISEMPTY MAP_CREATE MAP_EXIST MAP_FROMXML XML_DOCUMENT XML_EXIST XML_RELEASE DT_CREATE DT_EXIST DT_FROMXML DT_RELEASE CHKFONT SAVETEXT ARRAYMSORT ARRAYMSORTEX GCREATED GCREATE GCREATEFROMFILE GDISPOSE GCLEAR GFILLRECTANGLE GDRAWG GDRAWGWITHMASK GDRAWGWITHROTATE GDRAWLINE GDRAWSPRITE GDRAWTEXT GDASHSTYLE GSETBRUSH GSETCOLOR GSETFONT GSETPEN GSAVE GLOAD SPRITECREATED SPRITECREATE SPRITEDISPOSE SPRITEMOVE SPRITESETPOS SPRITEANIMECREATE SPRITEANIMEADDFRAME CBGSETBMAPG CBGSETBUTTONSPRITE CBGSETG CBGSETSPRITE CHKDATA CHKCHARADATA GETCOLOR GETBGCOLOR GETDEFCOLOR GETDEFBGCOLOR GETFOCUSCOLOR COLOR_FROMRGB COLOR_FROMNAME GETSTYLE GGETFONTSTYLE GGETPEN GGETBRUSH GGETCOLOR SPRITEGETCOLOR EXISTVAR MAP_SET MAP_HAS MAP_REMOVE MAP_CLEAR DT_CLEAR DT_NOCASE DT_COLUMN_ADD DT_COLUMN_REMOVE MAP_SIZE DT_COLUMN_LENGTH DT_COLUMN_NAMES DT_ROW_LENGTH DT_ROW_REMOVE DT_SELECT XML_GET XML_GET_BYNAME XML_SET XML_SET_BYNAME XML_ADDNODE XML_ADDNODE_BYNAME XML_ADDATTRIBUTE XML_ADDATTRIBUTE_BYNAME XML_REMOVENODE XML_REMOVENODE_BYNAME XML_REMOVEATTRIBUTE XML_REMOVEATTRIBUTE_BYNAME XML_REPLACE XML_REPLACE_BYNAME FINDCHARA FINDLASTCHARA FINDELEMENT FINDLASTELEMENT GETCHARA GETSPCHARA ENUMFILES STRFIND STRFINDU GETNUM GETNUMB FIND_CHARADATA ENUMFUNCBEGINSWITH ENUMFUNCENDSWITH ENUMFUNCWITH ENUMVARBEGINSWITH ENUMVARENDSWITH ENUMVARWITH ENUMMACROBEGINSWITH ENUMMACROENDSWITH ENUMMACROWITH MATCH CMATCH REGEXPMATCH STRCOUNT STRLENS STRLENSU HTML_STRINGLINES INRANGEARRAY INRANGECARRAY VARSIZE CLIENTWIDTH CLIENTHEIGHT GWIDTH GHEIGHT GGETFONTSIZE GGETTEXTSIZE GETMEMORYUSAGE DT_ROW_SET SPRITEWIDTH SPRITEHEIGHT SPRITEPOSX SPRITEPOSY MOUSEX MOUSEY PRINTCLENGTH PRINTCPERLINE SPRITEDISPOSEALL GETTIME GETMILLISECOND GETSECOND SAVENOS DT_COLUMN_EXIST DT_CELL_ISNULL DT_CELL_SET`
+
+const exactBuiltinNames = `BITMAP_CACHE_ENABLE HOTKEY_STATE_INIT FLOWINPUT FLOWINPUTS HOTKEY_STATE CBGCLEAR CBGCLEARBUTTON CBGREMOVEBMAP CBGREMOVERANGE OUTPUTLOG MAP_RELEASE DT_RELEASE SETVAR VARSETEX SETANIMETIMER SETTEXTBOX MOVETEXTBOX`
+
+type builtinResourceDefinition struct {
+	name      string
+	family    contracts.BuiltinResourceFamily
+	operation contracts.BuiltinResourceOperation
+}
+
+var builtinResourceDefinitions = []builtinResourceDefinition{
+	{"MAP_CREATE", contracts.BuiltinResourceMap, contracts.BuiltinResourceCreate},
+	{"MAP_EXIST", contracts.BuiltinResourceMap, contracts.BuiltinResourceExist},
+	{"MAP_RELEASE", contracts.BuiltinResourceMap, contracts.BuiltinResourceRelease},
+	{"MAP_GET", contracts.BuiltinResourceMap, contracts.BuiltinResourceMapGet},
+	{"MAP_HAS", contracts.BuiltinResourceMap, contracts.BuiltinResourceMapHas},
+	{"MAP_SET", contracts.BuiltinResourceMap, contracts.BuiltinResourceMapSet},
+	{"MAP_REMOVE", contracts.BuiltinResourceMap, contracts.BuiltinResourceMapRemove},
+	{"MAP_SIZE", contracts.BuiltinResourceMap, contracts.BuiltinResourceMapSize},
+	{"MAP_CLEAR", contracts.BuiltinResourceMap, contracts.BuiltinResourceMapClear},
+	{"XML_DOCUMENT", contracts.BuiltinResourceXML, contracts.BuiltinResourceCreate},
+	{"XML_EXIST", contracts.BuiltinResourceXML, contracts.BuiltinResourceExist},
+	{"XML_RELEASE", contracts.BuiltinResourceXML, contracts.BuiltinResourceRelease},
+	{"DT_CREATE", contracts.BuiltinResourceDataTable, contracts.BuiltinResourceCreate},
+	{"DT_EXIST", contracts.BuiltinResourceDataTable, contracts.BuiltinResourceExist},
+	{"DT_RELEASE", contracts.BuiltinResourceDataTable, contracts.BuiltinResourceRelease},
+	{"GCREATE", contracts.BuiltinResourceGraphics, contracts.BuiltinResourceCreate},
+	{"GCREATED", contracts.BuiltinResourceGraphics, contracts.BuiltinResourceExist},
+	{"GDISPOSE", contracts.BuiltinResourceGraphics, contracts.BuiltinResourceRelease},
+	{"SPRITECREATED", contracts.BuiltinResourceSprite, contracts.BuiltinResourceExist},
+	{"SPRITEDISPOSE", contracts.BuiltinResourceSprite, contracts.BuiltinResourceRelease},
+}
+
 func assertBoundedBuiltinResults(t *testing.T) {
 	seen := map[string]bool{}
-	for _, group := range boundedBuiltinResultGroups {
-		for _, name := range strings.Fields(group.names) {
-			if seen[name] {
-				t.Errorf("duplicate bounded result for %q", name)
-			}
-			seen[name] = true
-			spec, ok := contracts.Builtin(name)
-			if !ok || spec.BoundedResult.Arity == contracts.BuiltinResultNoArity || spec.ResultModel&contracts.BuiltinResultBounded == 0 {
-				t.Errorf("bounded result for %q is absent from registry", name)
-			}
+	for name := range strings.FieldsSeq(boundedBuiltinNames) {
+		if seen[name] {
+			t.Errorf("duplicate bounded result for %q", name)
+		}
+		seen[name] = true
+		spec, ok := contracts.Builtin(name)
+		if !ok || spec.BoundedResult.Arity == contracts.BuiltinResultNoArity || spec.ResultModel&contracts.BuiltinResultBounded == 0 {
+			t.Errorf("bounded result for %q is absent from registry", name)
 		}
 	}
 }
 
 func assertExactBuiltinResults(t *testing.T) {
 	seen := map[string]bool{}
-	for _, group := range exactBuiltinResultGroups {
-		for _, name := range strings.Fields(group.names) {
-			if seen[name] {
-				t.Errorf("duplicate exact result for %q", name)
-			}
-			seen[name] = true
-			spec, ok := contracts.Builtin(name)
-			if !ok || spec.ExactResult.Arity == contracts.BuiltinResultNoArity || spec.ResultModel&contracts.BuiltinResultExact == 0 {
-				t.Errorf("exact result for %q is absent from registry", name)
-			}
+	for name := range strings.FieldsSeq(exactBuiltinNames) {
+		if seen[name] {
+			t.Errorf("duplicate exact result for %q", name)
+		}
+		seen[name] = true
+		spec, ok := contracts.Builtin(name)
+		if !ok || spec.ExactResult.Arity == contracts.BuiltinResultNoArity || spec.ResultModel&contracts.BuiltinResultExact == 0 {
+			t.Errorf("exact result for %q is absent from registry", name)
 		}
 	}
 }

@@ -10,43 +10,24 @@ import (
 )
 
 func TestMethodCommandInvalidatesTypedResult(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nRESULT = 0\nMETHOD RAND:2\nIF RESULT\nPRINTL maybe\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			t.Fatalf("METHOD writes RESULT or RESULTS: %+v", r.Diagnostics)
-		}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if hasAnyDiagnostic(r, "ERA200") {
+		t.Fatalf("METHOD writes RESULT or RESULTS: %+v", r.Diagnostics)
 	}
 }
 
 func TestAbstractShortCircuitSkipsProvablyUnevaluatedDivision(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM CONST ZERO = 0\n#DIM VALUE\nIF FLAG\nVALUE = 1\nELSE\nVALUE = 2\nENDIF\nIF VALUE || 1 / ZERO\nPRINTL live\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA146" {
-			t.Fatalf("%+v", r.Diagnostics)
-		}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if hasAnyDiagnostic(r, "ERA146") {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
 }
 
 func TestSIFGuardedTransfersDoNotFallThroughWhenTrue(t *testing.T) {
-	d := t.TempDir()
 	s := "@RETURN_TEST\nSIF 1\nRETURN\nPRINTL dead\n@GOTO_TEST\nSIF 1\nGOTO DONE\nPRINTL dead\n$DONE\nRETURN\n@BREAK_TEST\nDO\nSIF 1\nBREAK\nPRINTL dead\nLOOP\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	lines := []int{}
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA200" {
@@ -59,17 +40,10 @@ func TestSIFGuardedTransfersDoNotFallThroughWhenTrue(t *testing.T) {
 }
 
 func TestSIFSkippedTransferUsesStructuredFallthrough(t *testing.T) {
-	d := t.TempDir()
 	s := "@VALUE(ARG)\n#FUNCTION\nIF ARG\nSIF FLAG\nRETURNF 1\nELSE\nRETURNF 0\nENDIF\nRETURNF 2\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 9 {
-			t.Fatalf("%+v", r.Diagnostics)
-		}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if hasDiagnostic(r, "ERA200", 9) {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
 }
 
@@ -104,13 +78,8 @@ func TestVariableZeroDivisionRespectsShortCircuit(t *testing.T) {
 }
 
 func TestLiteralZeroDivisionChecksPrintVButNotRawPrint(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nPRINTV 1 / 0\nPRINTL 1 / 0\nPRINTSINGLEV 'value=, 1 % 0\nPRINT_ABL 1 / 0\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	lines := diagnosticLines(r.Diagnostics, "ERA146")
 	if want := []int{2, 4, 5}; !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
@@ -118,7 +87,6 @@ func TestLiteralZeroDivisionChecksPrintVButNotRawPrint(t *testing.T) {
 }
 
 func TestAbstractDivisionChecksAllEvaluatedOperands(t *testing.T) {
-	d := t.TempDir()
 	s := `@MAIN
 #DIM CONST ZERO = 0
 #DIM USER_VALUES,1
@@ -135,11 +103,7 @@ RETURN
 @TARGET(ARG)
 RETURN
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	seen := map[int]bool{}
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA146" {
@@ -152,13 +116,8 @@ RETURN
 }
 
 func TestInputCommandsInvalidateOnlyTheirResults(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nRESULT = 1\nKEEP = 1\nTINPUT 1000, 0, 0\nIF RESULT == 1\nPRINTL unknown\nENDIF\nIF KEEP\nPRINTL always\nENDIF\nRESULTS '= \"old\"\nTINPUTS 1000, \"\", 0\nIF RESULTS == \"old\"\nPRINTL unknown\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	lines := diagnosticLines(r.Diagnostics, "ERA200")
 	if !slices.Equal(lines, []int{8}) {
 		t.Fatalf("%+v", r.Diagnostics)
@@ -166,13 +125,8 @@ func TestInputCommandsInvalidateOnlyTheirResults(t *testing.T) {
 }
 
 func TestFormattedExpressionCallInvalidatesAbstractState(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nVALUE = 0\nPRINTFORM {MUTATE()}\nIF VALUE == 0\nPRINTL unknown\nENDIF\n@MUTATE\n#FUNCTION\nVALUE = 1\nRETURNF 0\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 4 || diagnostic.Code == "ERA200" && diagnostic.Line == 5 {
 			t.Fatalf("%+v", r.Diagnostics)
@@ -183,16 +137,9 @@ func TestFormattedExpressionCallInvalidatesAbstractState(t *testing.T) {
 func TestFunctionGlobalResultRequiresEveryReturnPath(t *testing.T) {
 	analyze := func(t *testing.T, body string) Result {
 		t.Helper()
-		d := t.TempDir()
-		mustWriteFile(t, filepath.Join(d, testGlobalFile), []byte("#DIM VALUE\n"), 0644)
 
 		source := "@MAIN\nVALUE = 0\nCALL SET\nIF VALUE == 0\nPRINTL unreachable\nENDIF\n@SET\n" + body
-		mustWriteFile(t, filepath.Join(d, testMainFile), []byte(source), 0644)
-
-		result, err := Analyze(d)
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeWithFile(t, testGlobalFile, "#DIM VALUE\n", source, 0o644, Options{})
 		return result
 	}
 	t.Run("uncertified global", func(t *testing.T) {
@@ -214,7 +161,6 @@ func TestFunctionGlobalResultRequiresEveryReturnPath(t *testing.T) {
 }
 
 func TestFunctionRefPostStateConvergesAcrossRecursiveSCC(t *testing.T) {
-	d := t.TempDir()
 	source := `@MAIN
 #DIM USER_X
 CALL SET_A, USER_X
@@ -232,12 +178,7 @@ ENDIF
 USER_ARG = 1
 RETURN
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(source), 0644)
-
-	result, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result, "ERA146")
 	if !slices.ContainsFunc(result.Diagnostics, func(d Diagnostic) bool {
 		return d.Code == "ERA146" && d.Line == 4
@@ -247,7 +188,6 @@ RETURN
 }
 
 func TestFunctionRefPostStateStaysSilentWhenPathIsUnknown(t *testing.T) {
-	d := t.TempDir()
 	source := `@MAIN
 #DIM USER_X
 CALL MAYBE_SET, USER_X
@@ -259,12 +199,7 @@ USER_ARG = 1
 ENDIF
 RETURN
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(source), 0644)
-
-	result, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	if slices.ContainsFunc(result.Diagnostics, func(d Diagnostic) bool {
 		return d.Code == "ERA146" && d.Line == 4
@@ -274,7 +209,6 @@ RETURN
 }
 
 func TestRawFormCommandsSeparateTextFromInterpolation(t *testing.T) {
-	d := t.TempDir()
 	s := `@MAIN
 REUSELASTLINE TEXT()
 PUTFORM TEXT()
@@ -286,11 +220,7 @@ SETBGIMAGE TEXT()
 PRINTFORM {TEXT()}
 @TEXT
 `
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	lines := diagnosticLines(r.Diagnostics, "ERA102")
 	if want := []int{9}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
@@ -298,13 +228,8 @@ PRINTFORM {TEXT()}
 }
 
 func TestFormattedBuiltinCallsKeepArgumentChecks(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nPRINTFORM {ABS()}\nPRINTS TOSTR()\nPRINT_RECT ABS()\nPRINT_IMG TOSTR()\nPRINTL ABS()\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	lines := diagnosticLines(r.Diagnostics, "ERA178")
 	if want := []int{2, 3, 4, 5}; r.Errors != len(want) || !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
@@ -312,19 +237,11 @@ func TestFormattedBuiltinCallsKeepArgumentChecks(t *testing.T) {
 }
 
 func TestPureFormattedExpressionCallPreservesAbstractState(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM VALUE\nVALUE = 0\nPRINTFORM {PURE()}\nIF VALUE == 0\nPRINTL always\nENDIF\n@PURE\n#FUNCTION\nRETURNF 0\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{})
-	if err != nil {
-		t.Fatal(err)
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if !hasDiagnostic(r, "ERA200", 5) {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 5 {
-			return
-		}
-	}
-	t.Fatalf("%+v", r.Diagnostics)
 }
 
 func TestReturnSummaryRejectsConditionalCompilationAndNonReturningTransfer(t *testing.T) {
@@ -354,13 +271,8 @@ func TestReturnSummaryRejectsConditionalCompilationAndNonReturningTransfer(t *te
 }
 
 func TestPrintDataInvalidatesSelectionDestination(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nCHOICE = 0\nPRINTDATAL CHOICE\nDATALIST\nDATA first\nENDLIST\nDATALIST\nDATAFORM second\nENDLIST\nENDDATA\nIF CHOICE == 0\nPRINTL maybe\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA171" {
 			t.Fatalf("valid DATA entry changed the structure stack: %+v", r.Diagnostics)
@@ -372,13 +284,8 @@ func TestPrintDataInvalidatesSelectionDestination(t *testing.T) {
 }
 
 func TestMutatingBuiltinsInvalidateTheirDestinations(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIM VALUE\n#DIM OTHER\n#DIM BITS\nVALUE = 2\nOTHER = 1\nTIMES VALUE, 0.5\nIF VALUE == 2\nPRINTL unknown\nENDIF\nIF OTHER\nPRINTL always\nENDIF\nBITS = 1\nINVERTBIT BITS, 0\nIF BITS == 0\nPRINTL inverted\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	seen := map[int]bool{}
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA200" {
@@ -391,13 +298,8 @@ func TestMutatingBuiltinsInvalidateTheirDestinations(t *testing.T) {
 }
 
 func TestStrDataInvalidatesDestination(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nTEXT '= \"old\"\nSTRDATA TEXT\nDATA new\nENDDATA\nIF TEXT == \"old\"\nPRINTL unknown\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 6 || diagnostic.Code == "ERA200" && diagnostic.Line == 7 {
 			t.Fatalf("%+v", r.Diagnostics)
@@ -406,13 +308,8 @@ func TestStrDataInvalidatesDestination(t *testing.T) {
 }
 
 func TestCFGReportsStructuralAndAbstractUnreachableReasons(t *testing.T) {
-	d := t.TempDir()
 	s := "@STRUCTURAL\nRETURN\nPRINTL never\n@ABSTRACT\n#DIM USER_X\nUSER_X = 0\nIF USER_X\nPRINTL never\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	assertNoUnexpectedErrors(t, r)
 	want := "unreachable region contains 1 executable statements (lines 3-3) after explicit control flow or proven branch pruning"
 	seen := false
@@ -427,20 +324,11 @@ func TestCFGReportsStructuralAndAbstractUnreachableReasons(t *testing.T) {
 }
 
 func TestCFGAuthenticatesExactGroupMatchCondition(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nIF GROUPMATCH(1, 2, 3)\nPRINTL never\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if !hasDiagnostic(r, "ERA200", 3) {
+		t.Fatalf("missing authenticated GROUPMATCH branch diagnostic in %+v", r.Diagnostics)
 	}
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 3 {
-			return
-		}
-	}
-	t.Fatalf("missing authenticated GROUPMATCH branch diagnostic in %+v", r.Diagnostics)
 }
 
 func TestProductionDiagnosticsUseOnlyDefiniteAbstractConclusions(t *testing.T) {
@@ -484,13 +372,8 @@ ENDIF
 }
 
 func TestOpenWorldSuppressesMissingDerivedFormTarget(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIMS USER_TARGET\nUSER_TARGET '= \"MISSING\"\nCALLFORM %USER_TARGET%\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{World: "open"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, model.Config{World: "open"})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA100" || diagnostic.Code == "ERA202" {
 			t.Fatalf("abstract target must not become a static diagnostic: %+v", diagnostic)
@@ -499,13 +382,8 @@ func TestOpenWorldSuppressesMissingDerivedFormTarget(t *testing.T) {
 }
 
 func TestConservativeDiagnosticsKeepDirectFacts(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nCALL MISSING\nRETURN\nPRINTL dead\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{World: "closed"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, model.Config{World: "closed"})
 	seen := map[string]bool{}
 	for _, diagnostic := range r.Diagnostics {
 		seen[diagnostic.Code] = true
@@ -538,43 +416,24 @@ func TestSymbolWorldDefaultsFollowTargetKind(t *testing.T) {
 }
 
 func TestFormattedExpressionCallDoesNotProduceUnusedDiagnostic(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nPRINTFORML %VALUE(1)%\n@VALUE(ARG)\n#FUNCTION\nRETURNF ARG\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA203" {
-			t.Fatalf("formatted expressions are valid callers: %+v", r.Diagnostics)
-		}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if hasAnyDiagnostic(r, "ERA203") {
+		t.Fatalf("formatted expressions are valid callers: %+v", r.Diagnostics)
 	}
 }
 
 func TestFunctionSignatureIsNotARecursiveCall(t *testing.T) {
-	d := t.TempDir()
 	s := "@VALUE(ARG)\n#FUNCTION\nRETURNF ARG\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA205" {
-			t.Fatalf("a function signature is not a call: %+v", r.Diagnostics)
-		}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if hasAnyDiagnostic(r, "ERA205") {
+		t.Fatalf("a function signature is not a call: %+v", r.Diagnostics)
 	}
 }
 
 func TestCFGDoesNotPruneNegativeOrZeroBooleanRange(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nFOR LOCAL, -1, 1\nIF LOCAL\nPRINTL maybe\nENDIF\nNEXT\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line >= 3 && diagnostic.Line <= 4 {
 			t.Fatalf("%+v", r.Diagnostics)
@@ -583,13 +442,8 @@ func TestCFGDoesNotPruneNegativeOrZeroBooleanRange(t *testing.T) {
 }
 
 func TestCFGAnalyzesValuesResetOnEveryLoopIteration(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nFOR COUNT, 0, 3\nLOCAL = 0\nIF LOCAL\nPRINTL dead\nENDIF\nNEXT\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	seen := map[int]bool{}
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Line == 4 || diagnostic.Line == 5 {
@@ -602,13 +456,8 @@ func TestCFGAnalyzesValuesResetOnEveryLoopIteration(t *testing.T) {
 }
 
 func TestCFGDoesNotFreezeValueAcrossLoopIterations(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nLOCAL = 0\nREPEAT 2\nIF LOCAL == 0\nPRINTL first only\nENDIF\nLOCAL = 1\nREND\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line >= 4 && diagnostic.Line <= 5 {
 			t.Fatalf("%+v", r.Diagnostics)
@@ -617,13 +466,8 @@ func TestCFGDoesNotFreezeValueAcrossLoopIterations(t *testing.T) {
 }
 
 func TestCFGDoesNotFreezeConditionallyIncrementedLoopValue(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nLOCAL:1 = 0\nFOR LOCAL, 0, 10\nIF FLAG:0\nLOCAL:1++\nENDIF\nIF LOCAL:1 % 3 == 0 && LOCAL:1 != 0\nPRINTL maybe\nENDIF\nNEXT\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	for _, diagnostic := range r.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line >= 7 && diagnostic.Line <= 8 {
 			t.Fatalf("%+v", r.Diagnostics)
@@ -632,36 +476,20 @@ func TestCFGDoesNotFreezeConditionallyIncrementedLoopValue(t *testing.T) {
 }
 
 func TestAbstractFlowTracksStringConstants(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIMS USER_NAME\nUSER_NAME '= \"ok\"\nIF USER_NAME == \"ok\"\nPRINTL live\nENDIF\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	assertNoUnexpectedErrors(t, r)
-	for _, d := range r.Diagnostics {
-		if d.Code == "ERA200" && d.Line == 4 {
-			return
-		}
+	if !hasDiagnostic(r, "ERA200", 4) {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
-	t.Fatalf("%+v", r.Diagnostics)
 }
 
 func TestAbstractFlowUsesStringFunctionSummary(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\nIF LABEL() == \"ok\"\nPRINTL live\nENDIF\n@LABEL\n#FUNCTIONS\nRETURNF \"ok\"\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{})
-	if err != nil {
-		t.Fatal(err)
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
+	if !hasDiagnostic(r, "ERA200", 2) {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
-	for _, d := range r.Diagnostics {
-		if d.Code == "ERA200" && d.Line == 2 {
-			return
-		}
-	}
-	t.Fatalf("%+v", r.Diagnostics)
 }
 
 func TestAbstractFlowResolvesStringFormCall(t *testing.T) {
@@ -689,19 +517,11 @@ func TestAbstractFlowResolvesStringFormCall(t *testing.T) {
 }
 
 func TestAbstractFlowReportsResolvedMissingFormCall(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIMS USER_TARGET\nUSER_TARGET '= \"MISSING\"\nCALLFORM %USER_TARGET%\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{World: "closed"})
-	if err != nil {
-		t.Fatal(err)
+	r := analyzeMain(t, []byte(s), 0o644, model.Config{World: "closed"})
+	if !hasDiagnostic(r, "ERA100", 4) {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
-	for _, d := range r.Diagnostics {
-		if d.Code == "ERA100" && d.Line == 4 {
-			return
-		}
-	}
-	t.Fatalf("%+v", r.Diagnostics)
 }
 
 func TestStringFunctionSummaryAndUnresolvedFormCallInOpenWorld(t *testing.T) {
@@ -736,17 +556,9 @@ func TestStringFunctionSummaryAndUnresolvedFormCallInOpenWorld(t *testing.T) {
 }
 
 func TestAbstractFlowReportsResolvedMissingOptionalFormCall(t *testing.T) {
-	d := t.TempDir()
 	s := "@MAIN\n#DIMS USER_TARGET\nUSER_TARGET '= \"MISSING\"\nTRYCALLFORM %USER_TARGET%\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0644)
-	r, err := AnalyzeWithOptions(d, model.Config{World: "closed"})
-	if err != nil {
-		t.Fatal(err)
+	r := analyzeMain(t, []byte(s), 0o644, model.Config{World: "closed"})
+	if !hasDiagnostic(r, "ERA202", 4) {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
-	for _, d := range r.Diagnostics {
-		if d.Code == "ERA202" && d.Line == 4 {
-			return
-		}
-	}
-	t.Fatalf("%+v", r.Diagnostics)
 }

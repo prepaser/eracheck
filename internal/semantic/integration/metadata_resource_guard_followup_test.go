@@ -16,10 +16,8 @@ func TestMetadataResourceGuardsCoverMapDataTableAndGraphics(t *testing.T) {
 	} {
 		t.Run(expression, func(t *testing.T) {
 			result := analyzeMetadataDefault(t, "emuera-em", "@MAIN\n#DIM USER_N = GETNUM(ITEMPRICE, \"KEY\", "+expression+")\nRETURN\n")
-			for _, candidate := range result.Candidates {
-				if candidate.Code == "ERA170" && strings.Contains(candidate.Message, "division or remainder by zero") {
-					t.Fatalf("missing resource evaluated skipped metadata argument: %#v", result.Candidates)
-				}
+			if metadataDivisionByZero(result.Candidates) {
+				t.Fatalf("missing resource evaluated skipped metadata argument: %#v", result.Candidates)
 			}
 		})
 	}
@@ -27,10 +25,8 @@ func TestMetadataResourceGuardsCoverMapDataTableAndGraphics(t *testing.T) {
 
 func TestMetadataResourceGuardNormalizesBuiltinNames(t *testing.T) {
 	result := analyzeMetadataDefault(t, "emuera-em", "@MAIN\n#DIM USER_N = GETNUM(ITEMPRICE, \"KEY\", xml_get(0, TOSTR(1/0)))\nRETURN\n")
-	for _, candidate := range result.Candidates {
-		if candidate.Code == "ERA170" && strings.Contains(candidate.Message, "division or remainder by zero") {
-			t.Fatalf("case-insensitive resource guard missed: %#v", result.Candidates)
-		}
+	if metadataDivisionByZero(result.Candidates) {
+		t.Fatalf("case-insensitive resource guard missed: %#v", result.Candidates)
 	}
 }
 
@@ -39,13 +35,7 @@ func TestMetadataInlineXMLUsesInitializedStringValues(t *testing.T) {
 		"global.erh": "#DIMS CONST USER_XML = \"<root/>\"\n",
 		"main.erb":   "@MAIN\n#DIM USER_N = GETNUM(ITEMPRICE, \"KEY\", XML_GET(USER_XML, TOSTR(1/0)))\nRETURN\n",
 	})
-	found := false
-	for _, candidate := range result.Candidates {
-		if candidate.Code == "ERA170" && strings.Contains(candidate.Message, "division or remainder by zero") {
-			found = true
-		}
-	}
-	if !found {
+	if !metadataDivisionByZero(result.Candidates) {
 		t.Fatalf("initialized inline XML did not keep reachable fault: %#v", result.Candidates)
 	}
 }
@@ -76,10 +66,8 @@ func TestMetadataInlineXMLKeepsGlobalWhenOtherFunctionShadowsName(t *testing.T) 
 
 func TestMetadataInlineXMLUnknownValiditySkipsDependentFault(t *testing.T) {
 	result := analyzeMetadataDefault(t, "emuera-em", "@MAIN\n#DIM USER_N = GETNUM(ITEMPRICE, \"KEY\", XML_GET(\"<!DOCTYPE r [<!ENTITY x '&x;'>]><r>&x;</r>\", TOSTR(1/0)))\nRETURN\n")
-	for _, candidate := range result.Candidates {
-		if candidate.Code == "ERA170" && strings.Contains(candidate.Message, "division or remainder by zero") {
-			t.Fatalf("unknown XML validity made dependent fault definite: %#v", result.Candidates)
-		}
+	if metadataDivisionByZero(result.Candidates) {
+		t.Fatalf("unknown XML validity made dependent fault definite: %#v", result.Candidates)
 	}
 }
 
@@ -88,22 +76,14 @@ func TestMetadataFormattedXMLDoesNotAssumeRawSkeletonLoads(t *testing.T) {
 		"global.erh": "#DIMS CONST USER_TEXT = \"<broken\"\n",
 		"main.erb":   "@MAIN\n#DIM USER_N = GETNUM(ITEMPRICE, \"KEY\", XML_GET(@\"<root>%USER_TEXT%</root>\", TOSTR(1/0)))\nRETURN\n",
 	})
-	for _, candidate := range result.Candidates {
-		if candidate.Code == "ERA170" && strings.Contains(candidate.Message, "division or remainder by zero") {
-			t.Fatalf("formatted XML skeleton made an unreachable fault definite: %#v", result.Candidates)
-		}
+	if metadataDivisionByZero(result.Candidates) {
+		t.Fatalf("formatted XML skeleton made an unreachable fault definite: %#v", result.Candidates)
 	}
 }
 
 func TestMetadataXMLReplaceEvaluatesPayloadBeforeMissingLookup(t *testing.T) {
 	result := analyzeMetadataDefault(t, "emuera-em", "@MAIN\n#DIM USER_N = GETNUM(ITEMPRICE, \"KEY\", XML_REPLACE(0, \"/root\", TOSTR(1/0)))\nRETURN\n")
-	found := false
-	for _, candidate := range result.Candidates {
-		if candidate.Code == "ERA170" && strings.Contains(candidate.Message, "division or remainder by zero") {
-			found = true
-		}
-	}
-	if !found {
+	if !metadataDivisionByZero(result.Candidates) {
 		t.Fatalf("reachable XML replacement payload was not checked: %#v", result.Candidates)
 	}
 }

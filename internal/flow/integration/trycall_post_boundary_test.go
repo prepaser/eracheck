@@ -165,15 +165,10 @@ RETURN
 }
 
 func TestMissingTryCallFStillChecksLoadTimeLiteralArguments(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(`@MAIN
+	result := analyzeSource(t, `@MAIN
 TRYCALLF MISSING, 1 / 0
 RETURN
-`), 0o600)
-	result, err := AnalyzeWithOptions(dir, model.Config{World: "closed"})
-	if err != nil {
-		t.Fatal(err)
-	}
+`, model.Config{World: "closed"})
 	if countResultDiagnostics(result, "ERA146") == 0 {
 		t.Fatalf("load-time literal argument failure was lost: %+v", result.Diagnostics)
 	}

@@ -33,14 +33,8 @@ func TestConstructionFailureOrder(t *testing.T) {
 	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 		for _, tc := range cases {
 			t.Run(engine+"/"+tc.expression, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
 				source := "@MAIN\n#DIM USER_Z\n#DIM USER_X\nUSER_Z=0\nUSER_X=1\nPRINTV " + tc.expression + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", source, 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				var diagnostics []string
 				for _, d := range result.Diagnostics {
 					if d.Line == 6 && (d.Code == "ERA146" || d.Code == "ERA178") {
@@ -95,14 +89,8 @@ func TestInvalidParentShapeStopsChildValueFailure(t *testing.T) {
 
 func TestLegacyGetbitValidationPrecedesExpressionEvaluation(t *testing.T) {
 	for _, expression := range []string{`GETBIT(USER_X,64)/USER_Z`, `1/USER_Z+GETBIT(USER_X,64)`, `1/0+GETBIT(USER_X,64)`, `1/0,GETBIT(USER_X,64)`, `SQRT(-1),GETBIT(USER_X,64)`} {
-		root := t.TempDir()
-		mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
 		source := "@MAIN\n#DIM USER_X\n#DIM USER_Z\nUSER_X=1\nUSER_Z=0\nPRINTV " + expression + "\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-1824", World: "closed", AnalysisLevel: "full"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", source, 0o600, model.Config{Engine: "emuera-1824", World: "closed", AnalysisLevel: "full"})
 		if hasDiagnostic(result, "ERA146", 6) || !hasDiagnostic(result, "ERA178", 6) {
 			t.Errorf("%s: %+v", expression, result.Diagnostics)
 		}
@@ -110,14 +98,8 @@ func TestLegacyGetbitValidationPrecedesExpressionEvaluation(t *testing.T) {
 }
 
 func TestLegacyGetbitValidationPrecedesSameExpressionReduction(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
 	source := "@MAIN\n#DIM USER_X\nUSER_X=1\nPRINTV SQRT(-1)+GETBIT(USER_X,64)\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-1824", World: "closed", AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", source, 0o600, model.Config{Engine: "emuera-1824", World: "closed", AnalysisLevel: "full"})
 	var bit, sqrt bool
 	for _, diagnostic := range result.Diagnostics {
 		bit = bit || diagnostic.Code == "ERA178" && strings.Contains(diagnostic.Message, "GETBIT")
@@ -135,14 +117,8 @@ func TestMethodShapePrecedesEarlierPrintOperandReduction(t *testing.T) {
 		{"common", `GETNUM(USER_A,"KEY",0,0)`},
 	} {
 		t.Run(tc.engine, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
 			source := "@MAIN\n#DIM USER_A,3\nPRINTV SQRT(-1)," + tc.call + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: tc.engine, World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", source, 0o600, model.Config{Engine: tc.engine, World: "closed", AnalysisLevel: "full"})
 			var shape, sqrt bool
 			for _, diagnostic := range result.Diagnostics {
 				shape = shape || diagnostic.Code == "ERA178" && strings.Contains(diagnostic.Message, "GETNUM")
@@ -157,14 +133,8 @@ func TestMethodShapePrecedesEarlierPrintOperandReduction(t *testing.T) {
 
 func TestCommonDefersDivergentLegacyGetbitParse(t *testing.T) {
 	for _, expression := range []string{`1/0,GETBIT(1,64)`, `1/0,GETBIT(USER_X,64)`, `1/USER_Z,GETBIT(USER_X,64)`, `1/USER_Z+GETBIT(USER_X,64)`, `SQRT(-1),GETBIT(USER_X,64)`} {
-		root := t.TempDir()
-		mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
 		source := "@MAIN\n#DIM USER_X\n#DIM USER_Z\nUSER_X=1\nUSER_Z=0\nPRINTV " + expression + "\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: "common", World: "closed", AnalysisLevel: "full"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", source, 0o600, model.Config{Engine: "common", World: "closed", AnalysisLevel: "full"})
 		for _, d := range result.Diagnostics {
 			if d.Line == 6 && (d.Code == "ERA146" || d.Code == "ERA178") {
 				t.Errorf("%s: %+v", expression, result.Diagnostics)
@@ -175,14 +145,8 @@ func TestCommonDefersDivergentLegacyGetbitParse(t *testing.T) {
 
 func TestCommonRetainsSharedGetbitFailure(t *testing.T) {
 	for _, expression := range []string{`GETBIT(USER_X,64)`, `1/1,GETBIT(USER_X,64)`, `GETBIT(USER_X,64),1/USER_Z`, `GETBIT(USER_X,64)+1/USER_Z`} {
-		root := t.TempDir()
-		mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
 		source := "@MAIN\n#DIM USER_X\n#DIM USER_Z\nUSER_X=1\nUSER_Z=0\nPRINTV " + expression + "\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: "common", World: "closed", AnalysisLevel: "full"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", source, 0o600, model.Config{Engine: "common", World: "closed", AnalysisLevel: "full"})
 		bit, zero := false, false
 		for _, d := range result.Diagnostics {
 			bit = bit || d.Line == 6 && d.Code == "ERA178" && strings.Contains(d.Message, "GETBIT")

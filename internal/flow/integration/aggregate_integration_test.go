@@ -12,14 +12,8 @@ func TestAggregateSummaryOperandsKeepSourceBinding(t *testing.T) {
 	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 		for _, initial := range []int{0, 1} {
 			t.Run(fmt.Sprintf("%s/initial-%d", engine, initial), func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM GLOBAL USER_A,3\n#DIM GLOBAL USER_N\n"), 0o644)
 				source := fmt.Sprintf("@MAIN\nUSER_A:0 = %d\nUSER_A:1 = %d\nUSER_N = 1 / SUMARRAY(USER_A,USER_START(),USER_END())\n@USER_START\n#FUNCTION\nRETURNF 0\n@USER_END\n#FUNCTION\nRETURNF 2\n", initial, initial)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, testGlobalFile, "#DIM GLOBAL USER_A,3\n#DIM GLOBAL USER_N\n", source, 0o644, model.Config{Engine: engine, AnalysisLevel: "full"})
 				if got := hasDiagnostic(result, "ERA146", 4); got != (initial == 0) {
 					t.Fatalf("division diagnostic=%v for initial value %d: %+v", got, initial, result.Diagnostics)
 				}
@@ -62,12 +56,9 @@ func TestAggregatePrecisionThroughAnalyze(t *testing.T) {
 	source := "@MAIN\n#DIM USER_A,3\n#DIM VALUE\nUSER_A:0 = 1\nUSER_A:1 = 2\nUSER_A:2 = 3\nVALUE = USER_A:SUMARRAY(USER_A, 0, 3)\n"
 	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA138" && diagnostic.Line == 7 {
-			return
-		}
+	if !hasDiagnostic(result, "ERA138", 7) {
+		t.Fatalf("missing ERA138 at aggregate index: %#v", result.Diagnostics)
 	}
-	t.Fatalf("missing ERA138 at aggregate index: %#v", result.Diagnostics)
 }
 
 func TestAggregatePrecisionThroughAnalyzeRankTwoRankThreeAndCharacterAxis(t *testing.T) {

@@ -30,9 +30,7 @@ ENDIF
 func TestAbstractFlowDoesNotCertifyUnresolvedCallEvaluation(t *testing.T) {
 	source := "@MAIN\n#DIM CONST ZERO = 0\nVALUE = UNKNOWN_METHOD(1 / ZERO)\n"
 	result := analyzeMain(t, []byte(source), 0o644, model.Config{})
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA146" {
-			t.Fatal("unresolved call acquired an authenticated argument evaluation policy")
-		}
+	if hasAnyDiagnostic(result, "ERA146") {
+		t.Fatal("unresolved call acquired an authenticated argument evaluation policy")
 	}
 }

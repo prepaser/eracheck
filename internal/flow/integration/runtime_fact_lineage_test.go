@@ -199,8 +199,7 @@ func TestRuntimeFactLineageCertifiesSIFInterval(t *testing.T) {
 }
 
 func TestRuntimeFactLineageCertifiesJoinedIfElseIfElseValue(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(`@MAIN
+	result := analyzeMain(t, []byte(`@MAIN
 #DIM VALUE
 VALUE = 0
 IF FLAG:0
@@ -213,11 +212,7 @@ ENDIF
 IF VALUE != 1
 PRINTL dead
 ENDIF
-`), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+`), 0o644, Options{})
 	if !era200Lines(result)[11] {
 		t.Fatalf("missing branch-lineage diagnostic: %#v", result.Diagnostics)
 	}
@@ -267,8 +262,7 @@ func TestOptionalCallPreservationRequiresKnownEffects(t *testing.T) {
 }
 
 func TestRuntimeFactLineagePreservesJoinedFactAcrossCertifiedCall(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(`@TOUCH
+	result := analyzeMain(t, []byte(`@TOUCH
 #DIM OTHER
 OTHER = 1
 @MAIN
@@ -280,20 +274,14 @@ ENDIF
 IF VALUE != 1
 PRINTL dead
 ENDIF
-`), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+`), 0o644, Options{})
 	if !era200Lines(result)[10] {
 		t.Fatalf("certified call did not preserve joined fact: %#v", result.Diagnostics)
 	}
 }
 
 func TestRuntimeFactLineageCrossesOnlyExactCertifiedCalls(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testGlobalFile), []byte("#DIM GLOBAL USER_G\n#DIM GLOBAL OTHER\n"), 0o644)
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(`@TOUCH
+	result := analyzeWithFile(t, testGlobalFile, "#DIM GLOBAL USER_G\n#DIM GLOBAL OTHER\n", `@TOUCH
 OTHER = 1
 @SET
 USER_G = 2
@@ -317,12 +305,7 @@ ENDIF
 TRYCALL SET
 IF USER_G != 2
 ENDIF
-`), 0o644)
-
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+`, 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
 	lines := era200Lines(result)
 	for _, line := range []int{13, 16, 20} {

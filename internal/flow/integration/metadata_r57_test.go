@@ -71,14 +71,8 @@ func TestReplaceConstructionCachedOutputs(t *testing.T) {
 		{"runtime two sites", "NO", `PRINTS REPLACE("a","a","b",++USER_X)+REPLACE("a","a","b",++USER_X)`, 0, []int{17, 20}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+test.load+"\n"), 0o600)
 			source := fmt.Sprintf("@MAIN\n#DIM USER_X\n#DIM USER_Z\nUSER_X=1\nUSER_Z=0\nSKIPDISP %d\n%s\nSKIPDISP 0\nIF USER_X==1\n; control\nPRINTV 1/USER_Z\nENDIF\nIF USER_X==2\nPRINTV 1/USER_Z\nENDIF\nIF USER_X==3\nPRINTV 1/USER_Z\nENDIF\nIF USER_X==5\nPRINTV 1/USER_Z\nENDIF\nRETURN\n", test.skip, test.statement)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+test.load+"\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
 			for _, line := range []int{11, 14, 17, 20} {
 				want := false
 				for _, expected := range test.want {

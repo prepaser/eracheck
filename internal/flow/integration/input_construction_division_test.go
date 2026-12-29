@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -43,17 +42,12 @@ func TestInputConstructionDivisionBoundary(t *testing.T) {
 	} {
 		for _, level := range []string{"light", "full"} {
 			t.Run(test.name+"/"+level, func(t *testing.T) {
-				root := t.TempDir()
 				prefix := "SKIPDISP 0\n"
 				if test.skipped {
 					prefix = "SKIPDISP 1\nNOSKIP\nSKIPDISP 0\nENDNOSKIP\n"
 				}
 				source := "@MAIN\n" + prefix + test.command + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine, AnalysisLevel: level, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: test.engine, AnalysisLevel: level, Proofs: true})
 				got := false
 				for _, diagnostic := range result.Diagnostics {
 					got = got || diagnostic.Code == "ERA146"
@@ -74,13 +68,8 @@ func TestFormattedInputConstructionRequiresKnownExpressionTypes(t *testing.T) {
 	for _, world := range []string{"open", "closed"} {
 		for _, level := range []string{"light", "full"} {
 			t.Run(world+"/"+level, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\nSKIPDISP 1\nNOSKIP\nSKIPDISP 0\nENDNOSKIP\nINPUTS {1/0+BAD()},0\nRETURN\n@BAD\n#FUNCTIONS\nRETURNF \"text\"\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: world, AnalysisLevel: level, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: testEngineEM, World: world, AnalysisLevel: level, Proofs: true})
 				if hasDiagnostic(result, "ERA146", 6) {
 					t.Fatalf("invalid formatted expression produced ERA146: %+v", result.Diagnostics)
 				}
@@ -95,14 +84,8 @@ func TestFormattedInputConstructionUsesConfiguredWhitespace(t *testing.T) {
 		want  bool
 	}{{"YES", true}, {"NO", false}} {
 		t.Run(test.value, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Whitespace includes full-width space:"+test.value+"\n"), 0600)
 			source := "@MAIN\nSKIPDISP 1\nNOSKIP\nSKIPDISP 0\nENDNOSKIP\nINPUTS {1/\u30000},0\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Encoding: "utf-8", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Whitespace includes full-width space:"+test.value+"\n", source, 0o600, model.Config{Engine: testEngineEM, Encoding: "utf-8", Proofs: true})
 			if got := hasDiagnostic(result, "ERA146", 6); got != test.want {
 				t.Fatalf("ERA146=%v, want %v: %+v", got, test.want, result.Diagnostics)
 			}
@@ -126,13 +109,8 @@ func TestTimedInputConstructionPreflight(t *testing.T) {
 	} {
 		for _, level := range []string{"light", "full"} {
 			t.Run(test.name+"/"+level, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\nSKIPDISP 0\n" + test.command + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine, AnalysisLevel: level, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: test.engine, AnalysisLevel: level, Proofs: true})
 				if got := hasDiagnostic(result, "ERA146", 3); got != test.want {
 					t.Fatalf("ERA146=%v, want %v: %+v", got, test.want, result.Diagnostics)
 				}
@@ -154,12 +132,7 @@ func TestNumericInputConstructionPreflight(t *testing.T) {
 	} {
 		for _, level := range []string{"light", "full"} {
 			t.Run(test.name+"/"+level, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nSKIPDISP 0\n"+test.command+"\nRETURN\n"), 0600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine, AnalysisLevel: level, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, "@MAIN\nSKIPDISP 0\n"+test.command+"\nRETURN\n", model.Config{Engine: test.engine, AnalysisLevel: level, Proofs: true})
 				if got := hasDiagnostic(result, "ERA146", 3); got != test.want {
 					t.Fatalf("ERA146=%v, want %v: %+v", got, test.want, result.Diagnostics)
 				}

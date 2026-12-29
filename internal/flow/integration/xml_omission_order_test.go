@@ -85,18 +85,13 @@ func TestXMLSpaceStopsEvaluation(t *testing.T) {
 func TestXMLGetByNameOmissionRequiresExistingDocument(t *testing.T) {
 	for _, present := range []bool{false, true} {
 		t.Run(map[bool]string{false: "absent", true: "present"}[present], func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n"
 			if present {
 				source += "USER_N = XML_DOCUMENT(\"db\", \"<r/>\")\n"
 			}
 			line := strings.Count(source, "\n") + 1
 			source += "USER_N = XML_GET_BYNAME(\"db\", \"/r/@a\", , 1)\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", Proofs: true})
 			if got := hasDiagnostic(result, "ERA178", line); got != present {
 				t.Fatalf("ERA178 = %v, want %v: %+v", got, present, result.Diagnostics)
 			}
@@ -142,14 +137,8 @@ func TestXMLGetEmptySelectionWithKnownStringOperands(t *testing.T) {
 }
 
 func TestXMLGetOmittedOutputWithGlobalConstantStyle(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "global.erh"), []byte("#DIM CONST USER_STYLE = 1\n"), 0o600)
 	source := "@MAIN\n#DIM USER_N\nUSER_N = XML_GET(\"<r/>\", \"/r/@a\", , USER_STYLE)\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "global.erh", "#DIM CONST USER_STYLE = 1\n", source, 0o600, model.Config{Engine: "emuera-em"})
 	if !hasDiagnostic(result, "ERA178", 3) {
 		t.Fatalf("missing omitted-output diagnostic: %+v", result.Diagnostics)
 	}
@@ -188,14 +177,8 @@ func TestXMLGetOmittedOutputStyleFaultReductionModes(t *testing.T) {
 	for _, reduction := range []string{"YES", "NO"} {
 		for _, test := range tests {
 			t.Run(reduction+"/"+test.name, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+reduction+"\n"), 0o600)
 				source := "@MAIN\n#DIM USER_N\n#DIM USER_X\nUSER_X = 0\nUSER_N = " + test.call + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+reduction+"\n", source, 0o600, model.Config{Engine: "emuera-em", Proofs: true})
 				var relevant []string
 				for _, diagnostic := range result.Diagnostics {
 					if diagnostic.Line == 5 && (diagnostic.Code == "ERA146" || diagnostic.Code == "ERA178") {
@@ -213,14 +196,8 @@ func TestXMLGetOmittedOutputStyleFaultReductionModes(t *testing.T) {
 func TestXMLGetOmittedStyleLoadReductionInDeadRegion(t *testing.T) {
 	for _, reduction := range []string{"YES", "NO"} {
 		t.Run(reduction, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+reduction+"\n"), 0o600)
 			source := "@MAIN\n#DIM USER_N\nIF 0\nUSER_N = XML_GET(\"<r/>\", \"/r\", , 1/0)\nENDIF\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+reduction+"\n", source, 0o600, model.Config{Engine: "emuera-em", Proofs: true})
 			count := 0
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Line == 4 && diagnostic.Code == "ERA146" {
@@ -250,14 +227,8 @@ func TestRawStringLoadReductionInDeadRegion(t *testing.T) {
 				name, value = reduction+"/formatted", "{1/0}"
 			}
 			t.Run(name, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+reduction+"\n"), 0o600)
 				source := "@MAIN\n#DIMS USER_S\nIF 0\nUSER_S = " + value + "\nENDIF\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+reduction+"\n", source, 0o600, model.Config{Engine: "emuera-em", Proofs: true})
 				count := 0
 				for _, diagnostic := range result.Diagnostics {
 					if diagnostic.Line == 4 && diagnostic.Code == "ERA146" {

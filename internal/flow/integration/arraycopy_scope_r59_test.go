@@ -60,10 +60,8 @@ func TestArrayCopyComputedNamesUseEventOccurrence(t *testing.T) {
 		t.Run(engine, func(t *testing.T) {
 			source := "@EVENTCOMEND\n#DIM USER_A,2,3\n#DIMS USER_NAME\nUSER_NAME '= \"USER_A\"\nARRAYCOPY USER_NAME,\"FLAG\"\nRETURN\n@EVENTCOMEND\n#DIM USER_A,3\n#DIMS USER_NAME\nUSER_NAME '= \"USER_A\"\nARRAYCOPY USER_NAME,\"FLAG\"\nRETURN\n"
 			result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-			for _, diagnostic := range result.Diagnostics {
-				if diagnostic.Code == "ERA156" && diagnostic.Line == 11 {
-					t.Fatalf("diagnostic from another event occurrence: %+v", result.Diagnostics)
-				}
+			if hasDiagnostic(result, "ERA156", 11) {
+				t.Fatalf("diagnostic from another event occurrence: %+v", result.Diagnostics)
 			}
 			if !hasDiagnostic(result, "ERA156", 5) {
 				t.Fatalf("missing first event rank error: %+v", result.Diagnostics)

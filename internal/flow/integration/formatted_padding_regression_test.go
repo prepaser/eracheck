@@ -52,13 +52,7 @@ func TestFormattedBranchTrackedDivision(t *testing.T) {
 		{"active", `\@1?{1,1/USER_Z}#ok\@`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte("@MAIN\n#DIM USER_Z\nUSER_Z=0\nSKIPDISP 0\nPRINTFORM "+tc.body+"\nRETURN\n"), 0o600)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, World: "closed"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", "@MAIN\n#DIM USER_Z\nUSER_Z=0\nSKIPDISP 0\nPRINTFORM "+tc.body+"\nRETURN\n", 0o600, model.Config{Engine: testEngineEM, World: "closed"})
 			if got := hasDiagnostic(result, "ERA146", 5); got != tc.want {
 				t.Fatalf("ERA146 = %v, want %v: %+v", got, tc.want, result.Diagnostics)
 			}
@@ -78,14 +72,8 @@ func TestFormattedBranchDivisionCommands(t *testing.T) {
 			{"changed predicate", "USER_Q", "{++USER_Q}", true},
 		} {
 			t.Run(command+"/"+tc.name, func(t *testing.T) {
-				dir := t.TempDir()
-				mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
 				source := "@MAIN\n#DIM USER_Z\n#DIM USER_Q\nUSER_Z=0\nUSER_Q=0\nSKIPDISP 0\n" + command + " " + tc.prefix + `\@` + tc.predicate + `?{1,1/USER_Z}#ok\@` + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, World: "closed"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed"})
 				if got := hasDiagnostic(result, "ERA146", 7); got != tc.want {
 					t.Fatalf("ERA146 = %v, want %v: %+v", got, tc.want, result.Diagnostics)
 				}
@@ -121,14 +109,8 @@ func TestNumericFormattedPaddingPaths(t *testing.T) {
 		{"percent expression", `PRINTS @"%"x",USER_WIDTH%"`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
 			source := "@MAIN\n#DIM USER_WIDTH\n#DIM USER_COND\n#DIMS USER_S\nUSER_WIDTH=-1\nUSER_COND=1\nSKIPDISP 0\n" + tc.statement + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, World: "closed"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed"})
 			if got := hasDiagnostic(result, "ERA156", 8); got != tc.want {
 				t.Fatalf("ERA156 = %v, want %v: %+v", got, tc.want, result.Diagnostics)
 			}
@@ -137,14 +119,8 @@ func TestNumericFormattedPaddingPaths(t *testing.T) {
 }
 
 func TestFormattedBranchDivisionWithCallInSelectedArm(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n"), 0o600)
 	source := "@MAIN\n#DIM USER_Z\n#DIM USER_Q\nUSER_Z=0\nUSER_Q=0\nSKIPDISP 0\nPRINTFORM " + `\@USER_Q?{1,1/USER_Z}#{USER_F()}\@` + "\nRETURN\n@USER_F()\n#FUNCTION\nRETURNF 1\n"
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, World: "closed"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\nReduce arguments on load:NO\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed"})
 	if hasDiagnostic(result, "ERA146", 7) {
 		t.Fatalf("inactive branch produced ERA146: %+v", result.Diagnostics)
 	}

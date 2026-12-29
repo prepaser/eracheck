@@ -58,15 +58,9 @@ func TestDynamicMethodTargetEffectsInvalidateState(t *testing.T) {
 		}
 		for _, level := range []string{"medium", "heavy", "full"} {
 			t.Run(call+"/"+level, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM VALUE\n"), 0o600)
 				source := "@MAIN\n#DIM USER_N\n#DIMS USER_S\nVALUE = 0\n" + call + "\nIF VALUE == 1\nPRINTL live\nENDIF\nRETURN\n" +
 					"@F\n" + directive + "\nVALUE = 1\nRETURNF " + result + "\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, testGlobalFile, "#DIM VALUE\n", source, 0o600, model.Config{Engine: testEngineEM, AnalysisLevel: level})
 				for _, diagnostic := range result.Diagnostics {
 					if diagnostic.Severity == "error" || diagnostic.Code == "ERA200" && diagnostic.Line == 6 && strings.HasPrefix(diagnostic.Message, "condition is provably false") {
 						t.Fatalf("dynamic target effects were discarded: %+v", result.Diagnostics)
@@ -83,15 +77,9 @@ func TestDynamicMethodBuiltinNameEvaluatesDefault(t *testing.T) {
 		`USER_S '= GETMETHS("TOSTR", MUTATES())`,
 	} {
 		t.Run(call, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM VALUE\n"), 0o600)
 			source := "@MAIN\n#DIM USER_N\n#DIMS USER_S\nVALUE = 0\n" + call + "\nIF VALUE == 1\nPRINTL live\nENDIF\nRETURN\n" +
 				"@MUTATE\n#FUNCTION\nVALUE = 1\nRETURNF 0\n@MUTATES\n#FUNCTIONS\nVALUE = 1\nRETURNF \"ok\"\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, testGlobalFile, "#DIM VALUE\n", source, 0o600, model.Config{Engine: testEngineEM})
 			assertNoUnexpectedErrors(t, result)
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA200" && diagnostic.Line == 6 && strings.HasPrefix(diagnostic.Message, "condition is provably false") {
@@ -116,15 +104,9 @@ func TestSkippedConditionalArgumentsDoNotApplyCallbackPosts(t *testing.T) {
 		`XML_GET 999, MUTATES()`,
 	} {
 		t.Run(call, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "globals.erh"), []byte("#DIM VALUE\n"), 0o600)
 			source := "@MAIN\nVALUE = 0\n" + call + "\nIF VALUE == 1\nPRINTL skipped\nENDIF\nRETURN\n" +
 				"@MUTATE\n#FUNCTION\nVALUE = 1\nRETURNF 0\n@MUTATES\n#FUNCTIONS\nVALUE = 1\nRETURNF \"/r\"\n@F\n#FUNCTION\nRETURNF 0\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "globals.erh", "#DIM VALUE\n", source, 0o600, model.Config{Engine: testEngineEM})
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA200" && strings.HasPrefix(diagnostic.Message, "condition is provably true") {
 					t.Fatalf("skipped callback applied a post-state: %+v", result.Diagnostics)
@@ -135,8 +117,6 @@ func TestSkippedConditionalArgumentsDoNotApplyCallbackPosts(t *testing.T) {
 }
 
 func TestConditionalArgumentGuardsSeeEarlierNativeEffects(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "globals.erh"), []byte("#DIM VALUE\n"), 0o600)
 	source := `@MAIN
 #DIM USER_N
 VALUE = 0
@@ -151,11 +131,7 @@ RETURN
 VALUE = 1
 RETURNF "/r"
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "globals.erh", "#DIM VALUE\n", source, 0o600, model.Config{Engine: testEngineEM})
 	assertNoUnexpectedErrors(t, result)
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 6 && strings.HasPrefix(diagnostic.Message, "condition is provably true") {
@@ -172,8 +148,6 @@ RETURNF "/r"
 }
 
 func TestConditionalArgumentGuardsFollowNativeArgumentOrder(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "globals.erh"), []byte("#DIM VALUE\n"), 0o600)
 	source := `@MAIN
 #DIM USER_N
 VALUE = 0
@@ -192,11 +166,7 @@ RETURNF 0
 VALUE = 1
 RETURNF "/r"
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "globals.erh", "#DIM VALUE\n", source, 0o600, model.Config{Engine: testEngineEM})
 	assertNoUnexpectedErrors(t, result)
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 6 && strings.HasPrefix(diagnostic.Message, "condition is provably true") {
@@ -234,12 +204,6 @@ RETURN
 
 func analyzeConditionalArgumentControl(t *testing.T, source string) Result {
 	t.Helper()
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM VALUE\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, testGlobalFile, "#DIM VALUE\n", source, 0o600, model.Config{Engine: testEngineEM})
 	return result
 }

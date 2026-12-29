@@ -3,7 +3,6 @@ package integration
 import (
 	flowreport "github.com/prepaser/eracheck/internal/flow/internal/report"
 
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -20,17 +19,12 @@ func TestExecutedRangeCertifiesScalarAssignmentReads(t *testing.T) {
 func TestExecutedRangeCertifiesStringAndValueOutputReads(t *testing.T) {
 	for _, command := range []string{"PRINTSL", "PRINTV"} {
 		t.Run(command, func(t *testing.T) {
-			root := t.TempDir()
 			declaration := "#DIM VALUES, 3"
 			if command == "PRINTSL" {
 				declaration = "#DIMS VALUES, 3"
 			}
 			source := "@MAIN\n#DIM DYNAMIC USER_I\n" + declaration + "\nFOR USER_I, 0, 4\n" + command + " VALUES:USER_I\nNEXT\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, Options{})
 			assertNoUnexpectedErrors(t, result)
 			if countDiagnostics(result.Diagnostics, "ERA164") != 1 || !hasDiagnostic(result, "ERA164", 5) {
 				t.Fatalf("diagnostics = %+v", result.Diagnostics)
@@ -85,7 +79,6 @@ func TestExecutedRangeGeneralReadBoundaries(t *testing.T) {
 		{"adjacent valid", "#DIM VALUE", "VALUE = VALUES:(USER_I < 3 ? USER_I # 0)", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM DYNAMIC USER_I\n#DIM VALUES, 3\n" + test.declaration + "\nFOR USER_I,0,4\n" + test.statement + "\nNEXT\n"
 			if test.name == "prefix call" {
 				source += "RETURN\n@UNKNOWN\n#FUNCTION\nRETURNF 1/RAND:2\n"
@@ -96,11 +89,7 @@ func TestExecutedRangeGeneralReadBoundaries(t *testing.T) {
 			if test.name == "unknown destination" {
 				source = strings.Replace(source, "@MAIN\n", "@MAIN(ARGS)\n", 1)
 			}
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, Options{})
 			expected := ""
 			switch test.name {
 			case "prefix unknown array", "sibling unknown array", "suffix unknown array", "suffix output array", "assignment other failure":

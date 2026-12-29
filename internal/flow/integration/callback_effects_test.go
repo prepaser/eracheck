@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -36,17 +35,9 @@ RETURN
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			d := t.TempDir()
-			mustWriteFile(t, filepath.Join(d, "global.erh"), []byte("#DIM VALUE\n"), 0644)
-			mustWriteFile(t, filepath.Join(d, testMainFile), []byte(test.source), 0644)
-			result, err := AnalyzeWithOptions(d, model.Config{Engine: "emuera-em"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, diagnostic := range result.Diagnostics {
-				if diagnostic.Code == "ERA146" {
-					t.Fatalf("CALLEVENT left stale caller state: %+v", result.Diagnostics)
-				}
+			result := analyzeWithFile(t, "global.erh", "#DIM VALUE\n", test.source, 0o644, model.Config{Engine: "emuera-em"})
+			if hasAnyDiagnostic(result, "ERA146") {
+				t.Fatalf("CALLEVENT left stale caller state: %+v", result.Diagnostics)
 			}
 		})
 	}

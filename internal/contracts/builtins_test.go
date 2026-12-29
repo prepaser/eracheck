@@ -325,14 +325,16 @@ func TestMetadataGettersAreSorted(t *testing.T) {
 	if got := ReadonlyBuiltinVariables(); !sort.StringsAreSorted(got) {
 		t.Fatalf("ReadonlyBuiltinVariables is not sorted: %v", got)
 	}
-	if got := KnownColors(); !sort.StringsAreSorted(got) {
-		t.Fatalf("KnownColors is not sorted: %v", got)
-	}
 }
 
 func TestColorProfilesTrackRuntimeDifferences(t *testing.T) {
-	if !KnownColor("RebeccaPurple") || !KnownColor("gradientactivecaption") {
-		t.Fatal("modern known-color table omitted a runtime color")
+	for _, name := range []string{"AliceBlue", "ActiveBorder", "MenuHighlight", "RebeccaPurple", "gradientactivecaption"} {
+		if !KnownColor(name) {
+			t.Errorf("unknown runtime color %s", name)
+		}
+	}
+	if KnownColor("Transparent") {
+		t.Error("unexpected transparent color")
 	}
 	if LegacyKnownColor("RebeccaPurple") || !LegacyKnownColor("Red") {
 		t.Fatal("legacy known-color table drifted")

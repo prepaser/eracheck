@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -39,14 +39,8 @@ func TestUnreachableForStillConstructsArguments(t *testing.T) {
 		{"PRINTV 1/0", false},
 	} {
 		t.Run(test.command, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\n"), 0600)
 			source := "@MAIN\n#DIM USER_I\nIF 0\n" + test.command + "\nENDIF\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, "ERA146", 4); got != test.fault {
 				t.Fatalf("ERA146 = %t, want %t: %+v", got, test.fault, result.Diagnostics)
 			}
@@ -63,14 +57,8 @@ func TestForReferenceCounterInvalidatesAliasedElement(t *testing.T) {
 		{"0", true},
 	} {
 		t.Run(test.index, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_A,3\n"), 0600)
 			source := fmt.Sprintf("@MAIN\nCALL F,USER_A\nRETURN\n@F(USER_REF)\n#DIM REF USER_REF,0\nUSER_A:1=9\nFOR USER_REF:%s,0,2\nUSER_A:1=9\nBREAK\nNEXT\nIF USER_A:1==9\nPRINTL true\nENDIF\nRETURN\n", test.index)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "vars.erh", "#DIM USER_A,3\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, "ERA200", 11); got != test.proof {
 				t.Fatalf("ERA200 = %t, want %t: %+v", got, test.proof, result.Diagnostics)
 			}
@@ -87,14 +75,8 @@ func TestForReferenceCounterRefinesUnknownOnEqualityEdge(t *testing.T) {
 		{"0", "==0", "PRINTV 1/USER_A:1\nENDIF", false},
 	} {
 		t.Run(test.index+test.condition, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_A,3\n"), 0600)
 			source := fmt.Sprintf("@MAIN\nCALL F,USER_A\nRETURN\n@F(USER_REF)\n#DIM REF USER_REF,0\nUSER_A:1=9\nFOR USER_REF:%s,0,2\nIF USER_A:1%s\n%s\nBREAK\nNEXT\nRETURN\n", test.index, test.condition, test.branch)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "vars.erh", "#DIM USER_A,3\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, "ERA146", 9); got != test.fault {
 				t.Fatalf("ERA146 = %t, want %t: %+v", got, test.fault, result.Diagnostics)
 			}
@@ -122,14 +104,8 @@ func TestRepeatComparesEndAgainstPostEvaluationCount(t *testing.T) {
 		{"1", true},
 	} {
 		t.Run(test.bound, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\n"), 0600)
 			source := "@MAIN\nCOUNT=1\nREPEAT " + test.bound + "\nPRINTV 1/0\nREND\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, "ERA146", 4); got != test.fault {
 				t.Fatalf("ERA146 = %t, want %t: %+v", got, test.fault, result.Diagnostics)
 			}
@@ -138,14 +114,8 @@ func TestRepeatComparesEndAgainstPostEvaluationCount(t *testing.T) {
 }
 
 func TestPositiveRepeatReachesBodyBeforeExit(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\n"), 0600)
 	source := "@MAIN\nREPEAT 1\nRETURN\nREND\nPRINTV 1/0\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 	if hasDiagnostic(result, "ERA146", 5) {
 		t.Fatalf("unreachable division reported: %+v", result.Diagnostics)
 	}

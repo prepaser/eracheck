@@ -462,17 +462,22 @@ func TestExpressionRejectsUnclosedEscapedQuote(t *testing.T) {
 }
 
 func TestArrayIndexStopsBeforeBinaryOperator(t *testing.T) {
-	x, ok := parseLegacyExpr("LOCAL:1 % 3")
-	if !ok {
-		t.Fatal("expression parse failed")
-	}
-	binary, ok := x.(BinaryExpr)
-	if !ok || binary.Op != "%" {
-		t.Fatalf("%#v", x)
-	}
-	array, ok := binary.Left.(ArrayExpr)
-	if !ok || len(array.Indices) != 1 {
-		t.Fatalf("%#v", x)
+	for _, test := range []struct{ source, op string }{
+		{`LOCAL:1 % 3`, "%"},
+		{`LOCAL:"x\"+y" + OUT`, "+"},
+	} {
+		arena, id, ok := ParseScratchExpr(test.source)
+		if !ok {
+			t.Fatalf("expression parse failed: %s", test.source)
+		}
+		binary := arena.Node(id)
+		if binary.Kind != model.ExprBinary || arena.SymbolValue(binary.Symbol()) != test.op {
+			t.Fatalf("%s: binary = %#v", test.source, binary)
+		}
+		array := arena.Node(binary.Left)
+		if array.Kind != model.ExprArray || len(arena.Store.Args(array)) != 1 {
+			t.Fatalf("%s: left = %#v", test.source, array)
+		}
 	}
 }
 

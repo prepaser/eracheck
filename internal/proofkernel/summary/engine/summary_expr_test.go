@@ -204,16 +204,6 @@ func TestSummaryExpressionArenaRewindsMalformedInput(t *testing.T) {
 	}
 }
 
-func TestAffineCounterRejectsUnknownNamePolicy(t *testing.T) {
-	certificate := expr.ExprCertificate{
-		NamePolicy: policy2.NamePolicy{Configured: true},
-		Nodes:      []expr.ExprNode{{}, {Kind: expr.ExprFact, Symbol: "I"}}, Root: 1,
-	}
-	if _, ok := certificateAffineCounterOffset(certificate, "I"); ok {
-		t.Fatal("unknown name policy authenticated a counter")
-	}
-}
-
 func TestSourceExpressionConstantEvaluation(t *testing.T) {
 	tests := []struct {
 		source string

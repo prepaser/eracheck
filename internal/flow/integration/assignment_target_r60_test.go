@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -42,14 +42,8 @@ func TestCachedMetadataAssignmentTargetFailure(t *testing.T) {
 		{"safe", 1, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:YES\n"), 0o600)
 			source := fmt.Sprintf("@MAIN\n#DIM USER_A,8\n#DIM USER_X\n#DIM USER_Z\n#DIM USER_N\nUSER_X=0\nUSER_Z=%d\nUSER_N=0\nUSER_A:(1/USER_Z)=GETNUM(USER_A,\"key\",++USER_X)\nPRINTV 1/USER_N\nRETURN\n", tc.divisor)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:YES\n", source, 0o600, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 			if hasDiagnostic(result, "ERA146", 9) != tc.wantTarget || hasDiagnostic(result, "ERA146", 10) != tc.wantFollowing {
 				t.Fatalf("incorrect failure order: %+v", result.Diagnostics)
 			}

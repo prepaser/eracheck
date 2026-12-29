@@ -3,7 +3,6 @@ package engine
 import (
 	policy2 "github.com/prepaser/eracheck/internal/proofkernel/policy"
 	graph "github.com/prepaser/eracheck/internal/proofkernel/summary/graph"
-	pksyntax "github.com/prepaser/eracheck/internal/proofkernel/syntax"
 
 	"crypto/sha256"
 	"encoding/hex"
@@ -245,45 +244,6 @@ func normalCompletionDeclarationWithPolicy(source string, policy policy2.NamePol
 		return info, false
 	}
 	return info, known
-}
-
-func normalCompletionConstantExpressionWithPolicy(source string, constants map[string]int, policy policy2.NamePolicy) (int, bool) {
-	expressions := newSummaryExpressionCache(policy)
-	expression, ok := expressions.parse(strings.TrimSpace(source))
-	if !ok || !normalCompletionConstantTree(expression, constants) {
-		return 0, false
-	}
-	result := evalCompactSourceConstantResultWithConstants(expression, constants)
-	return result.Value.Min, result.State == pksyntax.ConstantKnown && result.Value.Kind == value2.IntegerValue && result.Value.Constant()
-}
-
-func normalCompletionConstantTree(expression summaryExprRef, constants map[string]int) bool {
-	if !expression.valid() {
-		return false
-	}
-	node := expression.node()
-	switch node.kind {
-	case sourceInteger:
-		return true
-	case sourceIdentifier:
-		name, ok := expression.arena.policy.Normalize(policy2.NameVariables, expression.symbol())
-		if !ok {
-			return false
-		}
-		_, ok = constants[name]
-		return ok
-	case sourceUnary:
-		return normalCompletionConstantTree(expression.child(node.left), constants)
-	case sourceBinary:
-		return normalCompletionConstantTree(expression.child(node.left), constants) &&
-			normalCompletionConstantTree(expression.child(node.right), constants)
-	case sourceConditional:
-		return normalCompletionConstantTree(expression.child(node.left), constants) &&
-			normalCompletionConstantTree(expression.child(node.right), constants) &&
-			normalCompletionConstantTree(expression.child(node.third), constants)
-	default:
-		return false
-	}
 }
 
 func normalCompletionInputNames(expression summaryExprRef, names map[string]bool) bool {

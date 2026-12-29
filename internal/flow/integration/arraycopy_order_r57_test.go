@@ -57,10 +57,8 @@ func TestArrayCopyDynamicNameRespectsDeclarationsAndWorld(t *testing.T) {
 		} {
 			t.Run(engine+"/"+test.name, func(t *testing.T) {
 				result := analyzeSource(t, test.source, model.Config{Engine: engine, World: test.world, AnalysisLevel: "full"})
-				for _, diagnostic := range result.Diagnostics {
-					if diagnostic.Code == "ERA156" {
-						t.Fatalf("unexpected ARRAYCOPY diagnostic: %+v", result.Diagnostics)
-					}
+				if hasAnyDiagnostic(result, "ERA156") {
+					t.Fatalf("unexpected ARRAYCOPY diagnostic: %+v", result.Diagnostics)
 				}
 			})
 		}

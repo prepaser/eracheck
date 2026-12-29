@@ -1,24 +1,12 @@
 package lineage
 
-import (
-	"testing"
-
-	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
-)
+import "testing"
 
 func TestRuntimeFormattedIncrementUsesSourceAuthority(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
 	for _, source := range []string{`USER_R=STRLENS(@"{USER_N++}")`, `USER_R=REGEXPMATCH("x",@"{USER_N++}")`} {
 		t.Run(source, func(t *testing.T) {
-			authority, _ := dynamicMethodAuthority(t, policy, []string{"@MAIN", "#DIM USER_N", "#DIM USER_R", source, "RETURN"}, nil)
-			shadow, ok := authority.IssueFunctionShadowAuthority()
-			if !ok {
-				t.Fatal("missing shadow authority")
-			}
-			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-			if !ok {
-				t.Fatal("missing function")
-			}
+			authority, shadow, function := sourceFixture(t, policy, []string{"@MAIN", "#DIM USER_N", "#DIM USER_R", source, "RETURN"})
 			statement := RuntimeStatementPreservationWitness{Source: source, Fact: "USER_N", NamePolicy: policy, Profile: EngineEmueraEM,
 				Authority: authority, FunctionShadowAuthority: &shadow, Declarations: []MutationDeclaration{{Name: "USER_N", Source: "#DIM USER_N"}, {Name: "USER_R", Source: "#DIM USER_R"}}}
 			valid := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: source, Fact: "USER_N", Target: "USER_N", Previous: Constant(0), Value: Constant(1),
@@ -61,15 +49,7 @@ func TestRuntimeFormattedIncrementAcrossBranch(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
 	source := `USER_R=STRLENS(@"{USER_N++}")`
 	lines := []string{"@MAIN", "#DIM USER_N", "#DIM USER_R", "USER_N=0", source, "IF USER_N==1", "ENDIF", "PRINTV 1/USER_N", "RETURN"}
-	authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-	shadow, ok := authority.IssueFunctionShadowAuthority()
-	if !ok {
-		t.Fatal("missing shadow authority")
-	}
-	function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-	if !ok {
-		t.Fatal("missing function")
-	}
+	authority, shadow, function := sourceFixture(t, policy, lines)
 	declarations := []MutationDeclaration{{Name: "USER_N", Source: "#DIM USER_N"}, {Name: "USER_R", Source: "#DIM USER_R"}}
 	statement := RuntimeStatementPreservationWitness{Source: source, Fact: "USER_N", NamePolicy: policy, Profile: EngineEmueraEM, Authority: authority, FunctionShadowAuthority: &shadow, Declarations: declarations}
 	w := RuntimeFactLineageWitness{CFG: function.CFG, Fact: "USER_N", Value: Constant(1)}

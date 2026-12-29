@@ -3,7 +3,6 @@ package integration
 import (
 	model "github.com/prepaser/eracheck/internal/model"
 
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -25,16 +24,10 @@ func TestRefSummaryStatementEvaluationContext(t *testing.T) {
 		{"short-circuit", "ARR:1 = 0", "USER_N = 0 && (1 / F(ARR))", "ERA146", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			prefix := "@MAIN\n#DIM USER_N,3\n" + test.setup + "\n"
 			line := strings.Count(prefix, "\n") + 1
 			source := prefix + test.statement + "\n@F(USER_INPUT)\n#FUNCTION\n#DIM REF USER_INPUT\nRETURNF USER_INPUT:1\n@MUTATE\n#FUNCTION\nARR:1 = 1\nRETURNF 0\n"
-			mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM GLOBAL ARR,3\n"), 0o644)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := AnalyzeWithOptions(root, model.Config{Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, testGlobalFile, "#DIM GLOBAL ARR,3\n", source, 0o644, model.Config{Proofs: true})
 			assertNoUnexpectedErrors(t, result, "ERA138", "ERA146", "ERA156")
 			found := false
 			for _, diagnostic := range result.Diagnostics {

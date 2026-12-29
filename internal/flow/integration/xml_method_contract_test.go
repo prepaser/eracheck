@@ -44,13 +44,8 @@ func TestXMLLiteralRuntimeContracts(t *testing.T) {
 
 func TestXMLAddNodePayloadCheckRequiresSelectedInlineNode(t *testing.T) {
 	for _, path := range []string{"/root", "/missing"} {
-		root := t.TempDir()
 		source := "@MAIN\n#DIM USER_N\n#DIMS USER_XML\nUSER_XML '= \"<root/>\"\nUSER_N = XML_ADDNODE(USER_XML, \"" + path + "\", \"[\")\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 		want := path == "/root"
 		if got := hasDiagnostic(result, "ERA178", 5); got != want {
 			t.Fatalf("path=%q: ERA178=%t, want %t: %+v", path, got, want, result.Diagnostics)
@@ -134,7 +129,6 @@ func TestXMLXPathChecksRequireResourcePresence(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			for _, present := range []bool{false, true} {
-				root := t.TempDir()
 				source := "@MAIN\n#DIM USER_N\n"
 				if present {
 					source += `USER_N = XML_DOCUMENT(1, "<root/>")` + "\n"
@@ -144,11 +138,7 @@ func TestXMLXPathChecksRequireResourcePresence(t *testing.T) {
 					line++
 				}
 				source += "USER_N = " + test.call + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 				if got := hasDiagnostic(result, "ERA178", line); got != present {
 					t.Fatalf("present=%t: ERA178=%t, diagnostics=%+v", present, got, result.Diagnostics)
 				}

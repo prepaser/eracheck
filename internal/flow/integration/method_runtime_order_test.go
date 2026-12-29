@@ -159,14 +159,8 @@ func TestCharacterSystemArraySizeEvidence(t *testing.T) {
 }
 
 func TestCharacterExtremaRangeWithNoCharacters(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "global.erh"), []byte("#DIM CHARADATA USER_CH,3\n"), 0o600)
 	source := "@MAIN\n#DIM USER_R\nDELALLCHARA\nUSER_R=MAXCARRAY(USER_CH:0:0,0,0)\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "global.erh", "#DIM CHARADATA USER_CH,3\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 	if !hasDiagnostic(result, "ERA156", 4) {
 		t.Fatalf("missing character range diagnostic: %+v", result.Diagnostics)
 	}

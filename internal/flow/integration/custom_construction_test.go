@@ -29,14 +29,8 @@ func TestCustomConstructionBeforeSkippedOutput(t *testing.T) {
 		{"dynamic key and divisor", "#DIM USER_A,3\n#DIM USER_Z\n#DIMS USER_KEY\n", `USER_KEY '= "test"` + "\nUSER_Z=0\n", `PRINTV GETNUM(USER_A,USER_KEY,1/USER_Z)`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
-			mustWriteFile(t, filepath.Join(dir, "emuera.config"), []byte("ReduceArgumentOnLoad:NO\n"), 0o600)
 			source := "@MAIN\n" + test.declarations + test.setup + "SKIPDISP 1\n" + test.statement + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "ReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
 			found := false
 			for _, diagnostic := range result.Diagnostics {
 				found = found || diagnostic.Code == "ERA146"

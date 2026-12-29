@@ -24,10 +24,8 @@ RETURN
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, diagnostic := range result.Diagnostics {
-			if diagnostic.Code == "ERA178" && diagnostic.Line == 4 {
-				t.Fatalf("%s reported a skipped nested call: %+v", level, result.Diagnostics)
-			}
+		if hasDiagnostic(result, "ERA178", 4) {
+			t.Fatalf("%s reported a skipped nested call: %+v", level, result.Diagnostics)
 		}
 		found := false
 		for _, diagnostic := range result.Diagnostics {
@@ -48,10 +46,8 @@ USER_RESULT = ALLSAMES(0, 0, GSETFONT(0, "Arial"))
 RETURN
 `
 	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA178" && diagnostic.Line == 4 {
-			t.Fatalf("reported a skipped ALLSAMES argument: %+v", result.Diagnostics)
-		}
+	if hasDiagnostic(result, "ERA178", 4) {
+		t.Fatalf("reported a skipped ALLSAMES argument: %+v", result.Diagnostics)
 	}
 	found := false
 	for _, diagnostic := range result.Diagnostics {
@@ -70,15 +66,12 @@ USER_RESULT = DT_CELL_GET("missing", 0, "id", GSETFONT(0, "Arial"))
 RETURN
 `
 	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA178" && diagnostic.Line == 4 {
-			t.Fatalf("reported an argument skipped for a missing DataTable: %+v", result.Diagnostics)
-		}
+	if hasDiagnostic(result, "ERA178", 4) {
+		t.Fatalf("reported an argument skipped for a missing DataTable: %+v", result.Diagnostics)
 	}
 }
 
 func TestRuntimeChecksRespectGraphicsResourceGuard(t *testing.T) {
-	root := t.TempDir()
 	source := `@MAIN
 #DIM USER_RESULT
 GDISPOSE 0
@@ -87,11 +80,7 @@ GCREATE 0, 10, 10
 USER_RESULT = GSETFONT(0, TOSTR(XML_GET("<root/>", "[")), 1)
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 	if hasDiagnostic(result, "ERA178", 4) {
 		t.Fatalf("reported nested call after absent graphics early return: %+v", result.Diagnostics)
 	}
@@ -126,18 +115,13 @@ RETURN
 }
 
 func TestRuntimeChecksKeepUnknownConditionalBranchesIndependent(t *testing.T) {
-	root := t.TempDir()
 	source := `@CHECK(USER_CONDITION)
 #DIM USER_RESULT
 DT_RELEASE "db"
 USER_RESULT = USER_CONDITION ? DT_CREATE("db") # DT_CELL_GET("db", 0, "id", XML_GET("<root/>", "["))
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 	if hasDiagnostic(result, "ERA178", 4) {
 		t.Fatalf("one conditional branch changed the other's resource state: %+v", result.Diagnostics)
 	}

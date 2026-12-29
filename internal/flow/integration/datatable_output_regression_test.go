@@ -42,17 +42,12 @@ func TestDataTableColumnNamesOutputBounds(t *testing.T) {
 		for _, form := range []string{"command", "expression"} {
 			for _, level := range []string{"light", "full"} {
 				t.Run(test.name+"/"+form+"/"+level, func(t *testing.T) {
-					dir := t.TempDir()
 					command := "DT_COLUMN_NAMES \"d\",USER_OUT"
 					if form == "expression" {
 						command = "USER_N=DT_COLUMN_NAMES(\"d\",USER_OUT)"
 					}
 					source := "@MAIN\n#DIMS USER_OUT," + strconv.Itoa(test.size) + "\n#DIM USER_N\nDT_RELEASE \"d\"\n" + test.setup + command + "\nRETURN\n"
-					mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-					result, err := AnalyzeWithOptions(dir, model.Config{Engine: "emuera-em", AnalysisLevel: level})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: level})
 					line := 5 + strings.Count(test.setup, "\n")
 					if got := hasDiagnostic(result, "ERA178", line); got != test.want {
 						t.Fatalf("ERA178 = %v, want %v: %+v", got, test.want, result.Diagnostics)
@@ -221,17 +216,12 @@ func TestDataTableColumnNamesNativeNames(t *testing.T) {
 		for _, level := range []string{"light", "full"} {
 			t.Run(name+level, func(t *testing.T) {
 				for _, invalid := range []bool{false, true} {
-					dir := t.TempDir()
 					columnType := "1"
 					if invalid {
 						columnType = `"long"`
 					}
 					source := "\ufeff@MAIN\n#DIMS USER_OUT,1\nDT_RELEASE \"d\"\nDT_CREATE \"d\"\nDT_COLUMN_ADD \"d\",\"" + name + "\"," + columnType + "\nDT_COLUMN_NAMES \"d\",USER_OUT\nRETURN\n"
-					mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-					result, err := AnalyzeWithOptions(dir, model.Config{Engine: "emuera-em", AnalysisLevel: level})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: level})
 					if got := hasDiagnostic(result, "ERA178", 5); got != invalid {
 						t.Fatalf("type ERA178 = %v, want %v: %+v", got, invalid, result.Diagnostics)
 					}

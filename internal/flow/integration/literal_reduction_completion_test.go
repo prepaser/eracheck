@@ -36,12 +36,7 @@ func TestEarlierBuiltinConstructionFailureSuppressesDivision(t *testing.T) {
 					if reverse {
 						expression = "1/0+" + branch
 					}
-					root := t.TempDir()
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nPRINTV "+expression+"\nRETURN\n"), 0600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeSource(t, "@MAIN\nPRINTV "+expression+"\nRETURN\n", model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
 					want := reverse || !test.invalid
 					if got := hasDiagnostic(result, "ERA146", 2); got != want {
 						t.Fatalf("ERA146=%v, want %v: %+v", got, want, result.Diagnostics)
@@ -62,13 +57,8 @@ func TestTransparentColorUsesOrdinalCase(t *testing.T) {
 		{"long-s", "Tranſparent", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\nPRINTV COLOR_FROMNAME(\"" + test.value + "\")\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 			if got := hasDiagnostic(result, "ERA178", 2); got != test.want {
 				t.Fatalf("ERA178=%v, want %v: %+v", got, test.want, result.Diagnostics)
 			}
@@ -79,13 +69,8 @@ func TestTransparentColorUsesOrdinalCase(t *testing.T) {
 func TestNonconstantBuiltinIsNotFoldedDuringConstruction(t *testing.T) {
 	for _, level := range []string{"light", "full"} {
 		t.Run(level, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_X\nPRINTV (0?COLOR_FROMRGB(256,USER_X,0)#0)+1/0\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
 			if !hasDiagnostic(result, "ERA146", 3) {
 				t.Fatalf("a nonconstant unselected method suppressed the real division fault: %+v", result.Diagnostics)
 			}
@@ -115,13 +100,8 @@ func TestArrayConstructionFailureBeforeLiteralDivision(t *testing.T) {
 	} {
 		for _, level := range []string{"light", "full"} {
 			t.Run(test.name+"/"+level, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\n" + test.declaration + "\nPRINTV " + test.expression + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: level, Proofs: true})
 				if got := hasDiagnostic(result, "ERA146", 3); got != test.want {
 					t.Fatalf("ERA146=%v, want %v: %+v", got, test.want, result.Diagnostics)
 				}
@@ -257,13 +237,8 @@ func TestStringRepeatConstructionFailureBeforeDivision(t *testing.T) {
 				if reverse {
 					expression = "1/0+" + branch
 				}
-				root := t.TempDir()
 				source := "@MAIN\n#DIM USER_N\nPRINTV " + expression + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: testEngineEM, Proofs: true})
 				want := reverse || !test.invalid
 				if got := hasDiagnostic(result, "ERA146", 3); got != want {
 					t.Fatalf("ERA146=%v, want %v: %+v", got, want, result.Diagnostics)

@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,14 +35,8 @@ func TestPrintValueParseFrontier(t *testing.T) {
 				{"unknown operand", `USER_UNDECLARED+"a"`, "", []string{"invalid operator"}},
 			} {
 				t.Run(engine+"/"+load+"/"+tc.name, func(t *testing.T) {
-					root := t.TempDir()
-					mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+load+"\nReduce arguments on load:"+load+"\n"), 0o600)
 					source := "@MAIN\n#DIM USER_A,3\nPRINTV " + tc.expression + "\nRETURN\n"
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+load+"\nReduce arguments on load:"+load+"\n", source, 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 					found := tc.want == ""
 					for _, diagnostic := range result.Diagnostics {
 						found = found || strings.Contains(diagnostic.Message, tc.want)
@@ -72,14 +65,8 @@ func TestPrintValueLegacyParseBeforeInvalidShape(t *testing.T) {
 			{"common", "", "GETBIT"},
 		} {
 			t.Run(tc.engine+"/"+load, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+load+"\nReduce arguments on load:"+load+"\n"), 0o600)
 				source := "@MAIN\n#DIM USER_A,3\nPRINTV GETBIT(1,64),GETNUM(USER_A,\"x\",0,0)\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: tc.engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+load+"\nReduce arguments on load:"+load+"\n", source, 0o600, model.Config{Engine: tc.engine, World: "closed", AnalysisLevel: "full"})
 				if tc.want == "" && len(result.Diagnostics) != 0 {
 					t.Fatalf("engine-specific parse failure: %+v", result.Diagnostics)
 				}
@@ -137,14 +124,8 @@ func TestPrintValueLegacyParseBeforeInvalidType(t *testing.T) {
 			{"common", `1+"a",GETBIT(1,64)`, "invalid operator"},
 		} {
 			t.Run(test.engine+"/"+load+"/"+test.expression, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+load+"\nReduce arguments on load:"+load+"\n"), 0o600)
 				source := "@MAIN\nPRINTV " + test.expression + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+load+"\nReduce arguments on load:"+load+"\n", source, 0o600, model.Config{Engine: test.engine, World: "closed", AnalysisLevel: "full"})
 				if test.want == "" {
 					if len(result.Diagnostics) != 0 {
 						t.Fatalf("engine-specific parse failure: %+v", result.Diagnostics)
@@ -169,14 +150,8 @@ func TestNestedLegacyParseBeforeInvalidParentShape(t *testing.T) {
 			{"common", ""},
 		} {
 			t.Run(test.engine+"/"+load, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+load+"\nReduce arguments on load:"+load+"\n"), 0o600)
 				source := "@MAIN\n#DIM USER_A,3\nPRINTV GETNUM(USER_A,TOSTR(GETBIT(1,64)),0,0)\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: test.engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+load+"\nReduce arguments on load:"+load+"\n", source, 0o600, model.Config{Engine: test.engine, World: "closed", AnalysisLevel: "full"})
 				if test.want == "" {
 					if len(result.Diagnostics) != 0 {
 						t.Fatalf("engine-specific first parse failure: %+v", result.Diagnostics)

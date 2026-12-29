@@ -636,28 +636,3 @@ func validParameterTargets(targets []string, policies ...policy2.NamePolicy) boo
 	}
 	return true
 }
-
-func summaryScalarParameterTargets(header string) bool {
-	if strings.TrimSpace(header) == "" {
-		return true
-	}
-	_, source, ok := summarySignatureHeader(strings.TrimSpace(header))
-	if !ok {
-		return false
-	}
-	seen := map[string]bool{}
-	for _, raw := range pksyntax.SplitSourceTopLevel(source, ',') {
-		target, _, _ := strings.Cut(raw, "=")
-		target = strings.TrimSpace(target)
-		if target == "" {
-			continue
-		}
-		name, suffix, indexed := strings.Cut(target, ":")
-		name = key(strings.TrimSpace(name))
-		if seen[name] || indexed && strings.TrimSpace(suffix) != "0" {
-			return false
-		}
-		seen[name] = true
-	}
-	return true
-}

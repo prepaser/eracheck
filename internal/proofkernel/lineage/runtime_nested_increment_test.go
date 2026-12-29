@@ -13,15 +13,7 @@ func TestRuntimeNestedIncrementSourceAuthority(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
 	source := `USER_S '= TOSTR(++USER_X)`
 	lines := []string{"@MAIN", "#DIM USER_X", "#DIMS USER_S,3", "USER_X = 0", source, "RETURN"}
-	authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-	shadow, ok := authority.IssueFunctionShadowAuthority()
-	if !ok {
-		t.Fatal("missing shadow authority")
-	}
-	function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-	if !ok {
-		t.Fatal("missing source function")
-	}
+	authority, shadow, function := sourceFixture(t, policy, lines)
 	statement := RuntimeStatementPreservationWitness{
 		Source: source, Fact: "USER_X", NamePolicy: policy, Profile: EngineEmueraEM,
 		Authority: authority, FunctionShadowAuthority: &shadow,
@@ -78,15 +70,7 @@ func TestRuntimeNestedIncrementChecksPreviousAndCFG(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
 	source := `USER_S '= TOSTR(++USER_X)`
 	lines := []string{"@MAIN", "#DIM USER_X", "#DIMS USER_S,3", "USER_X = 0", source, "RETURN"}
-	authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-	shadow, ok := authority.IssueFunctionShadowAuthority()
-	if !ok {
-		t.Fatal("missing shadow authority")
-	}
-	function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-	if !ok {
-		t.Fatal("missing source function")
-	}
+	authority, shadow, function := sourceFixture(t, policy, lines)
 	declarations := []MutationDeclaration{{Name: "USER_X", Source: "#DIM USER_X"}, {Name: "USER_S", Source: "#DIMS USER_S,3"}}
 	statement := RuntimeStatementPreservationWitness{Source: source, Fact: "USER_X", NamePolicy: policy, Profile: EngineEmueraEM, Authority: authority, FunctionShadowAuthority: &shadow, Declarations: declarations}
 	transition := RuntimeFactTransition{Node: 3, Witness: RuntimeFactWitness{
@@ -113,15 +97,7 @@ func TestRuntimeNestedIncrementRejectsShadowedBuiltin(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
 	source := `USER_S '= TOSTR(++USER_X)`
 	lines := []string{"@MAIN", "#DIM USER_X", "#DIMS USER_S,3", source, "RETURN", "@TOSTR(ARG)", "#FUNCTIONS", `RETURNF "x"`}
-	authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-	shadow, ok := authority.IssueFunctionShadowAuthority()
-	if !ok {
-		t.Fatal("missing shadow authority")
-	}
-	function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-	if !ok {
-		t.Fatal("missing source function")
-	}
+	authority, shadow, function := sourceFixture(t, policy, lines)
 	statement := RuntimeStatementPreservationWitness{Source: source, Fact: "USER_X", NamePolicy: policy, Profile: EngineEmueraEM,
 		Authority: authority, FunctionShadowAuthority: &shadow, Declarations: []MutationDeclaration{{Name: "USER_X", Source: "#DIM USER_X"}, {Name: "USER_S", Source: "#DIMS USER_S,3"}}}
 	w := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: source, Fact: "USER_X", Target: "USER_X", Previous: Constant(0), Value: Constant(1),
@@ -134,15 +110,7 @@ func TestRuntimeNestedIncrementRejectsShadowedBuiltin(t *testing.T) {
 func TestRuntimeNestedIncrementPrintVAndOverflow(t *testing.T) {
 	for _, source := range []string{"PRINTV ABS(--USER_X)", "PRINTV ABS(USER_X++)"} {
 		policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
-		authority, _ := dynamicMethodAuthority(t, policy, []string{"@MAIN", "#DIM USER_X", "SKIPDISP 0", source, "RETURN"}, nil)
-		shadow, ok := authority.IssueFunctionShadowAuthority()
-		if !ok {
-			t.Fatal("missing shadow authority")
-		}
-		function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-		if !ok {
-			t.Fatal("missing source function")
-		}
+		authority, shadow, function := sourceFixture(t, policy, []string{"@MAIN", "#DIM USER_X", "SKIPDISP 0", source, "RETURN"})
 		statement := RuntimeStatementPreservationWitness{Source: source, Fact: "USER_X", NamePolicy: policy, Profile: EngineEmueraEM,
 			Authority: authority, FunctionShadowAuthority: &shadow, Declarations: []MutationDeclaration{{Name: "USER_X", Source: "#DIM USER_X"}}}
 		w := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: source, Fact: "USER_X", Target: "USER_X", Previous: Constant(1), Value: Constant(0),
@@ -175,15 +143,7 @@ func TestRuntimeNestedIncrementRejectsUnsupportedSource(t *testing.T) {
 		`PRINTV ABS(--USER_X)+0`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			authority, _ := dynamicMethodAuthority(t, policy, []string{"@MAIN", "#DIM USER_X", "#DIMS USER_S,3", source, "RETURN"}, nil)
-			shadow, ok := authority.IssueFunctionShadowAuthority()
-			if !ok {
-				t.Fatal("missing shadow authority")
-			}
-			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-			if !ok {
-				t.Fatal("missing source function")
-			}
+			authority, shadow, function := sourceFixture(t, policy, []string{"@MAIN", "#DIM USER_X", "#DIMS USER_S,3", source, "RETURN"})
 			statement := RuntimeStatementPreservationWitness{Source: source, Fact: "USER_X", NamePolicy: policy, Profile: EngineEmueraEM,
 				Authority: authority, FunctionShadowAuthority: &shadow, Declarations: []MutationDeclaration{{Name: "USER_X", Source: "#DIM USER_X"}, {Name: "USER_S", Source: "#DIMS USER_S,3"}}}
 			w := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: source, Fact: "USER_X", Target: "USER_X", Previous: Constant(0), Value: Constant(1),
@@ -225,15 +185,7 @@ func TestRuntimeLoopConditionIncrement(t *testing.T) {
 		if source == "LOOP USER_X++" {
 			lines = []string{"@MAIN", "#DIM USER_X", "DO", source, "RETURN"}
 		}
-		authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-		shadow, ok := authority.IssueFunctionShadowAuthority()
-		if !ok {
-			t.Fatal("missing shadow authority")
-		}
-		function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-		if !ok {
-			t.Fatal("missing source function")
-		}
+		authority, shadow, function := sourceFixture(t, policy, lines)
 		statement := RuntimeStatementPreservationWitness{Source: source, Fact: "USER_X", NamePolicy: policy, Profile: EngineEmueraEM,
 			Authority: authority, FunctionShadowAuthority: &shadow, Declarations: []MutationDeclaration{{Name: "USER_X", Source: "#DIM USER_X"}}}
 		witness := RuntimeFactWitness{Kind: RuntimeFactNestedIncrement, Source: source, Fact: "USER_X", Target: "USER_X", Previous: Constant(-1), Value: Constant(0),

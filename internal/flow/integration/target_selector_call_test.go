@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -19,8 +19,6 @@ func TestIndexedTargetWriteAcrossCall(t *testing.T) {
 	} {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 			t.Run(test.write+"/"+engine, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0o600)
 				source := fmt.Sprintf(`@MAIN
 #DIM USER_R
 DELALLCHARA
@@ -41,11 +39,7 @@ RETURN
 %s
 RETURN
 `, test.write)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				if hasDiagnostic(result, "ERA146", 11) || hasDiagnostic(result, "ERA146", 14) != test.fault {
 					t.Fatalf("fault=%t: %+v", test.fault, result.Diagnostics)
 				}
@@ -55,8 +49,6 @@ RETURN
 }
 
 func TestTargetRoundTripInvalidatesCharacterWrite(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0o600)
 	source := `@MAIN
 #DIM USER_R
 DELALLCHARA
@@ -75,11 +67,7 @@ CFLAG:0=0
 TARGET:0=0
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 	if !hasDiagnostic(result, "ERA146", 10) {
 		t.Fatalf("missing reachable error: %+v", result.Diagnostics)
 	}

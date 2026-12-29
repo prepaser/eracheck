@@ -82,14 +82,8 @@ func TestConditionalRawCallPreservesUnrelatedFact(t *testing.T) {
 }
 
 func TestIncrementPostRejectsMutatingActual(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
 	source := "@MAIN\n#DIM USER_N\nUSER_G=0\nUSER_N=USER_F(++USER_G)\nIF USER_G==1\nPRINTL wrong\nENDIF\nRETURN\n@USER_F(ARG)\n#FUNCTION\nUSER_G++\nRETURNF 0\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", source, 0o600, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full"})
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 5 && strings.Contains(diagnostic.Message, "provably true") {
 			t.Fatalf("mutating actual authorized incorrect post: %+v", result.Diagnostics)

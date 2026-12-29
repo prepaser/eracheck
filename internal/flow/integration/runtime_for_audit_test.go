@@ -125,9 +125,7 @@ ENDIF
 NEXT
 `
 	result, _ := analyzeAllAudits(t, source)
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA164" {
-			t.Fatalf("short-circuit array guard was treated as a whole-range proof: %+v", result.Diagnostics)
-		}
+	if hasAnyDiagnostic(result, "ERA164") {
+		t.Fatalf("short-circuit array guard was treated as a whole-range proof: %+v", result.Diagnostics)
 	}
 }

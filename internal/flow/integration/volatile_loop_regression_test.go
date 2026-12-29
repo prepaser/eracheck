@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -22,13 +21,7 @@ func TestFreshPseudoVariableConditions(t *testing.T) {
 		{"debug different line", "@MAIN\nIF __LINE__==2\nIF __LINE__==2\nPRINTV 1/0\nENDIF\nENDIF\nRETURN\n", true, false, 4},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(test.source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full", Debug: test.debug})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", test.source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full", Debug: test.debug})
 			if got := hasDiagnostic(result, "ERA146", test.line); got != test.fault {
 				t.Fatalf("ERA146 = %t, want %t: %+v", got, test.fault, result.Diagnostics)
 			}
@@ -46,14 +39,8 @@ func TestForSelectorRunsBeforeWriteAndAgainBeforeComparison(t *testing.T) {
 		{"USER_I==3", false},
 	} {
 		t.Run(test.condition, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0600)
 			source := "@MAIN\n#DIM USER_A,5\n#DIM USER_I\nUSER_I=0\nUSER_A:1=-1\nFOR USER_A:(USER_I++),0,0\nIF " + test.condition + "\nPRINTV 1/0\nENDIF\nBREAK\nNEXT\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, "ERA146", 8); got != test.fault {
 				t.Fatalf("ERA146 = %t, want %t: %+v", got, test.fault, result.Diagnostics)
 			}
@@ -62,14 +49,8 @@ func TestForSelectorRunsBeforeWriteAndAgainBeforeComparison(t *testing.T) {
 }
 
 func TestExactLowercaseRandomArrayRemainsStable(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Ignore case:NO\nReduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0600)
 	source := "@MAIN\n#DIM rand,3\nrand:2=RAND(2)\nIF rand:2==0\nIF rand:2==1\nPRINTV 1/0\nENDIF\nENDIF\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "emuera.config", "Ignore case:NO\nReduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 	if hasDiagnostic(result, "ERA146", 6) {
 		t.Fatalf("stable user array was treated as RAND: %+v", result.Diagnostics)
 	}
@@ -88,13 +69,7 @@ func TestRepeatDynamicEntryAndIterationCount(t *testing.T) {
 		{"two iterations", "REPEAT 2\nIF COUNT!=0\nPRINTV 1/0\nENDIF\nREND", true, 5},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_N\n"+test.body+"\nRETURN\n"), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", "@MAIN\n#DIM USER_N\n"+test.body+"\nRETURN\n", 0o600, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, "ERA146", test.line); got != test.fault {
 				t.Fatalf("ERA146 = %t, want %t: %+v", got, test.fault, result.Diagnostics)
 			}
@@ -112,13 +87,8 @@ func TestRepeatZeroIterationsPreserveState(t *testing.T) {
 		{"1", false},
 	} {
 		t.Run(tc.bound, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_V\nUSER_V=0\nUSER_N=" + tc.bound + "\nREPEAT USER_N\nUSER_V=1\nREND\nPRINTV 1/USER_V\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, "ERA146", 9); got != tc.want {
 				t.Fatalf("ERA146 = %t, want %t: %+v", got, tc.want, result.Diagnostics)
 			}

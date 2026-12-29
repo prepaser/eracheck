@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"strings"
 	"testing"
 
@@ -35,16 +35,11 @@ func TestTrackedNumericBuiltinFailures(t *testing.T) {
 			{`BARSTR(USER_N,1,USER_B)`, "99", ""},
 		} {
 			t.Run(engine+"/"+tc.expression+"/"+tc.value, func(t *testing.T) {
-				dir := t.TempDir()
 				source := fmt.Sprintf("@MAIN\n#DIM USER_N\n#DIM USER_B\nUSER_N=1\nUSER_B=%s\nPRINTV %s\nRETURN\n", tc.value, tc.expression)
 				if strings.HasPrefix(tc.expression, "BARSTR") {
 					source = strings.Replace(source, "PRINTV ", "PRINTS ", 1)
 				}
-				mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(dir, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				found := false
 				for _, d := range result.Diagnostics {
 					found = found || d.Line == 6 && d.Code == "ERA178" && strings.Contains(d.Message, tc.want)

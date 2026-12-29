@@ -44,10 +44,8 @@ func TestDeferredRangeKeepsLateRiskUnknownForUnverifiedBody(t *testing.T) {
 	source := strings.Replace(lateRiskRangeFixture, "USER_COUNT = 1", "PRINTL UNKNOWN()\nUSER_COUNT = 1", 1)
 	result, audit := analyzeAllAudits(t, source)
 	assertNoUnexpectedErrors(t, result)
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA164" {
-			t.Fatalf("unverified late-risk body produced ERA164: %+v", result.Diagnostics)
-		}
+	if hasAnyDiagnostic(result, "ERA164") {
+		t.Fatalf("unverified late-risk body produced ERA164: %+v", result.Diagnostics)
 	}
 	for _, outcome := range audit.ProofOutcomes {
 		if outcome.Code == "ERA164" && outcome.Reason == "return-region-late-access-out-of-bounds" {

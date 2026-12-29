@@ -66,10 +66,8 @@ func TestSkipDispUsesPostfixArgumentValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA215" {
-			t.Fatalf("SKIPDISP used the incremented value: %+v", result.Diagnostics)
-		}
+	if hasAnyDiagnostic(result, "ERA215") {
+		t.Fatalf("SKIPDISP used the incremented value: %+v", result.Diagnostics)
 	}
 }
 

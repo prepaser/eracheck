@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -23,14 +22,8 @@ func TestRandomVariableConstructionPolicy(t *testing.T) {
 				{"enabled string", "YES", `1/0+(0?RAND:"missing"#0)`, true},
 			} {
 				t.Run(engine+"/"+level+"/"+tc.name, func(t *testing.T) {
-					root := t.TempDir()
 					config := "Imitate behavior for RAND:" + tc.setting + "\nCompatiRAND:" + tc.setting + "\n"
-					mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte(config), 0o600)
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@SYSTEM_TITLE\nPRINTV "+tc.expression+"\nQUIT\n"), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, AnalysisLevel: level})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeWithFile(t, "emuera.config", config, "@SYSTEM_TITLE\nPRINTV "+tc.expression+"\nQUIT\n", 0o600, model.Config{Engine: engine, AnalysisLevel: level})
 					zero := false
 					for _, diagnostic := range result.Diagnostics {
 						zero = zero || diagnostic.Code == "ERA146"

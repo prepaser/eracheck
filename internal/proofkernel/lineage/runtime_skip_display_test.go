@@ -45,15 +45,7 @@ func TestRuntimeNestedPrintSkipAuthority(t *testing.T) {
 			lines = append(lines, source)
 			lines = append(lines, test.after...)
 			lines = append(lines, "RETURN")
-			authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-			shadow, ok := authority.IssueFunctionShadowAuthority()
-			if !ok {
-				t.Fatal("missing shadow authority")
-			}
-			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-			if !ok {
-				t.Fatal("missing source function")
-			}
+			authority, shadow, function := sourceFixture(t, policy, lines)
 			state := runtimeSourceSkipStateForFunction(function, source, policy, SyntaxPolicy{})
 			if state != test.state {
 				t.Fatalf("skip state = %v, want %v", state, test.state)
@@ -88,15 +80,7 @@ func TestRuntimeSkippedNestedPrintRejectsForgedAndUnsafeSources(t *testing.T) {
 		{"unsafe construction", []string{"@MAIN", "#DIM USER_X", "SKIPDISP 1", `PRINTV GETNUM(ITEMPRICE,"KEY",++USER_X)`, "RETURN"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			authority, _ := dynamicMethodAuthority(t, policy, test.lines, nil)
-			shadow, ok := authority.IssueFunctionShadowAuthority()
-			if !ok {
-				t.Fatal("missing shadow authority")
-			}
-			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-			if !ok {
-				t.Fatal("missing source function")
-			}
+			authority, shadow, function := sourceFixture(t, policy, test.lines)
 			statementSource := source
 			if test.name == "unsafe construction" {
 				statementSource = test.lines[3]
@@ -116,15 +100,7 @@ func TestRuntimeSkippedNestedPrintLineage(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
 	const source = "PRINTV ABS(++USER_X)"
 	lines := []string{"@MAIN", "#DIM USER_X", "USER_X=0", "SKIPDISP 1", source, "SKIPDISP 0", "PRINTV 1/USER_X", "RETURN"}
-	authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-	shadow, ok := authority.IssueFunctionShadowAuthority()
-	if !ok {
-		t.Fatal("missing shadow authority")
-	}
-	function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-	if !ok {
-		t.Fatal("missing source function")
-	}
+	_, shadow, function := sourceFixture(t, policy, lines)
 	indexes := map[string]int{}
 	for index, node := range function.CFG.Nodes {
 		indexes[node.Source] = index

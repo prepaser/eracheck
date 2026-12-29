@@ -34,9 +34,7 @@ RETURN
 }
 
 func TestSkipDisplayPreservesCertifiedNonEngineCall(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM OTHER\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(`@TOUCH
+	result := analyzeWithFile(t, testGlobalFile, "#DIM OTHER\n", `@TOUCH
 OTHER = 1
 @MAIN
 #DIM USER_ZERO
@@ -46,14 +44,8 @@ CALL TOUCH
 PRINTV 1 / USER_ZERO
 SKIPDISP 0
 RETURN
-`), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA146" {
-			t.Fatalf("certified call lost SKIPDISP state: %+v", result.Diagnostics)
-		}
+`, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
+	if hasAnyDiagnostic(result, "ERA146") {
+		t.Fatalf("certified call lost SKIPDISP state: %+v", result.Diagnostics)
 	}
 }

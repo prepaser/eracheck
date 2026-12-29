@@ -29,13 +29,7 @@ func TestRuntimeCallArgumentOrderThroughAnalyze(t *testing.T) {
 		{"graphics-rectangle-point-invalid", "GCREATE 0, 1, 1\n", `GFILLRECTANGLE(0, 2147483648, 0, 1, ABS(1 / USER_Z))`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "globals.erh"), []byte("#DIMS USER_NAME\n"), 0o600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_N\n#DIM USER_Z\n"+test.setup+"USER_Z = 0\nUSER_N = "+test.expression+"\nRETURN\n"), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "globals.erh", "#DIMS USER_NAME\n", "@MAIN\n#DIM USER_N\n#DIM USER_Z\n"+test.setup+"USER_Z = 0\nUSER_N = "+test.expression+"\nRETURN\n", 0o600, model.Config{Engine: testEngineEM})
 			if strings.Contains(test.name, "invalid") {
 				assertNoUnexpectedErrors(t, result, "ERA146", "ERA178")
 			} else {

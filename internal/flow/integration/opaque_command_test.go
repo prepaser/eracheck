@@ -23,12 +23,7 @@ func TestOpaqueCommandOperands(t *testing.T) {
 		{"old html grammar", `HTML_PRINT "a"+'hello`, "emuera-1824", "closed", "ERA159", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n"+tc.source+"\nRETURN\n"), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: tc.engine, World: tc.world, AnalysisLevel: "full", Builtins: tc.builtins})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, "@MAIN\n"+tc.source+"\nRETURN\n", model.Config{Engine: tc.engine, World: tc.world, AnalysisLevel: "full", Builtins: tc.builtins})
 			for _, code := range []string{"ERA103", "ERA104", "ERA213", "ERA146", "ERA155", "ERA159", "ERA177"} {
 				if got := hasDiagnostic(result, code, 2); got != (code == tc.want) {
 					t.Fatalf("%s: got %v; diagnostics: %+v", code, got, result.Diagnostics)

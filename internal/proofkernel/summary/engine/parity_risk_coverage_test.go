@@ -54,13 +54,6 @@ func TestRiskCoverageNormalCompletionInputAndDeclarationGuards(t *testing.T) {
 			t.Fatalf("unsafe declaration %q was accepted", declaration)
 		}
 	}
-	constant, ok := normalCompletionConstantExpressionWithPolicy("LIMIT + 1", map[string]int{"LIMIT": 2}, defaultNamePolicy())
-	if !ok || constant != 3 {
-		t.Fatalf("constant expression = %d/%v", constant, ok)
-	}
-	if _, ok := normalCompletionConstantExpressionWithPolicy("UNKNOWN + 1", map[string]int{}, defaultNamePolicy()); ok {
-		t.Fatal("unknown constant expression was accepted")
-	}
 	arena := newSummaryExpressionCache()
 	expression, ok := arena.parse("ARG + 1")
 	if !ok {

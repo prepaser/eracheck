@@ -61,8 +61,6 @@ func TestHTMLStringLinesWidthCallEffects(t *testing.T) {
 }
 
 func TestHTMLStringLinesRepeatedWidthDoesNotCertifySingleCall(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "globals.erh"), []byte("#DIM USER_X\n"), 0o600)
 	source := `@MAIN
 #DIM USER_N
 USER_X = 0
@@ -78,11 +76,7 @@ RETURN
 USER_REF += 1
 RETURNF 1000
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "globals.erh", "#DIM USER_X\n", source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 	assertNoUnexpectedErrors(t, result)
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 6 && diagnostic.Message == "condition is provably true from abstract data flow" {

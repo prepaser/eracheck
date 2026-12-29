@@ -7,10 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/prepaser/eracheck/internal/model"
 	"github.com/prepaser/eracheck/internal/runtimelex"
@@ -577,9 +575,9 @@ func applyCharacterFlag(current *characterTemplateRecord, key string, fields []s
 	selector := fields[1]
 	numeric := strings.TrimRightFunc(selector, unicode.IsSpace)
 	if numeric != "0" {
-		index, err := parseCharacterSelectorInt(numeric)
+		index, err := runtimelex.ParseCharacterSelectorInt(numeric)
 		if err != nil {
-			if characterSelectorMayBeNumeric(numeric) || !aliasesKnown {
+			if runtimelex.CharacterSelectorMayBeNumeric(numeric) || !aliasesKnown {
 				current.kind = characterTemplateUnknown
 				return
 			}
@@ -596,9 +594,9 @@ func applyCharacterFlag(current *characterTemplateRecord, key string, fields []s
 	}
 	value := int64(1)
 	if len(fields) >= 3 {
-		parsed, err := parseCharacterSelectorInt(fields[2])
+		parsed, err := runtimelex.ParseCharacterSelectorInt(fields[2])
 		if err != nil {
-			if hasLeadingASCIIWhitespace(fields[2]) {
+			if runtimelex.HasLeadingASCIIWhitespace(fields[2]) {
 				parsed = 1
 			} else {
 				current.kind = characterTemplateUnknown
@@ -612,82 +610,6 @@ func applyCharacterFlag(current *characterTemplateRecord, key string, fields []s
 	} else {
 		current.kind = characterTemplateNormal
 	}
-}
-
-func hasLeadingASCIIWhitespace(source string) bool {
-	return source != "" && (source[0] == ' ' || source[0] == '\t' || source[0] == '\r' || source[0] == '\n')
-}
-
-func characterSelectorMayBeNumeric(source string) bool {
-	if len(source) > 0 && (source[0] == '+' || source[0] == '-') {
-		source = source[1:]
-	}
-	return len(source) > 0 && source[0] >= '0' && source[0] <= '9'
-}
-
-func parseCharacterSelectorInt(source string) (int64, error) {
-	if !utf8.ValidString(source) || !characterSelectorMayBeNumeric(source) {
-		return 0, strconv.ErrSyntax
-	}
-	negative := source[0] == '-'
-	if source[0] == '+' || negative {
-		source = source[1:]
-	}
-	base, start := 10, 0
-	if len(source) >= 2 && source[0] == '0' {
-		switch source[1] {
-		case 'x', 'X':
-			base, start = 16, 2
-		case 'b', 'B':
-			base, start = 2, 2
-		}
-	}
-	end := start
-	for end < len(source) {
-		c := source[end]
-		if c >= '0' && c <= '9' {
-			if base == 2 && c > '1' {
-				return 0, strconv.ErrSyntax
-			}
-			end++
-			continue
-		}
-		if base == 16 && (c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
-			end++
-			continue
-		}
-		break
-	}
-	if end == start {
-		return 0, strconv.ErrSyntax
-	}
-	if end < len(source) {
-		next, _ := utf8.DecodeRuneInString(source[end:])
-		if unicode.IsDigit(next) || next == 'p' || next == 'P' || next == 'e' || next == 'E' {
-			return 0, strconv.ErrSyntax
-		}
-	}
-	var value int64
-	if base == 10 {
-		parsed, err := strconv.ParseInt(source[start:end], base, 64)
-		if err != nil {
-			return 0, err
-		}
-		value = parsed
-	} else {
-		parsed, err := strconv.ParseUint(source[start:end], base, 64)
-		if err != nil {
-			return 0, err
-		}
-		value = int64(parsed)
-	}
-	if negative {
-		if value == -1<<63 {
-			return 0, strconv.ErrRange
-		}
-		value = -value
-	}
-	return value, nil
 }
 
 func characterAliasIndex(aliases map[string]int, selector string) (int64, bool) {

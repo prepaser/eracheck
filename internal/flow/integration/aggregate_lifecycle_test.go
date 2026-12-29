@@ -1,9 +1,6 @@
 package integration
 
-import (
-	"path/filepath"
-	"testing"
-)
+import "testing"
 
 func TestCharacterAggregateDoesNotUseFactsAcrossWrapperMutation(t *testing.T) {
 	for _, mutation := range []string{"SWAPCHARA 0, 1", "DELCHARA 1"} {
@@ -16,13 +13,7 @@ func TestCharacterAggregateDoesNotUseFactsAcrossWrapperMutation(t *testing.T) {
 				"CALL MUTATE\n" +
 				"OUT:SUMCARRAY(VALUES:0:1, 0, 2) = 1\n" +
 				"PLAIN:SUMARRAY(PLAIN, 0, 2) = 1\n"
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM CHARADATA VALUES,2\n"), 0o644)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o644)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, testGlobalFile, "#DIM CHARADATA VALUES,2\n", source, 0o644, Options{})
 			characterLine := 15
 			ordinaryLine := 16
 			for _, diagnostic := range result.Diagnostics {

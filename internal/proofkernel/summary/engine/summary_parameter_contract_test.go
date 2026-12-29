@@ -49,12 +49,7 @@ func TestSummaryScalarFormalBindingRejectsIndexedAndRepeatedTargets(t *testing.T
 			t.Fatalf("unrelated control certification was lost: %s", header)
 		}
 	}
-	for _, header := range []string{"", "@F", "@F(ARG)", "@F(ARG:0 = 3)", "@F(ARG, OTHER = 3)"} {
-		if !summaryScalarParameterTargets(header) {
-			t.Fatalf("scalar formal rejected: %s", header)
-		}
-	}
-	if summaryScalarParameterTargets("@F(ARG") {
+	if _, _, ok := summarySignatureHeader("@F(ARG"); ok {
 		t.Fatal("malformed signature accepted")
 	}
 }

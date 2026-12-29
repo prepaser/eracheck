@@ -46,10 +46,8 @@ func TestCharacterSelectorEquivalenceBoundaries(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			source := "@MAIN\nDELALLCHARA\nADDVOIDCHARA\nADDVOIDCHARA\nTARGET = 0\nCFLAG:0 = 1\n" + change + "\nPRINTFORMW {ABS(1)}\nIF CFLAG:TARGET:0 != 1\nPRINTL live\nENDIF\n"
 			result, _ := analyzeAllAudits(t, source)
-			for _, diagnostic := range result.Diagnostics {
-				if diagnostic.Code == "ERA200" {
-					t.Fatalf("uncertified selector/storage change produced condition warning: %+v", result.Diagnostics)
-				}
+			if hasAnyDiagnostic(result, "ERA200") {
+				t.Fatalf("uncertified selector/storage change produced condition warning: %+v", result.Diagnostics)
 			}
 		})
 	}

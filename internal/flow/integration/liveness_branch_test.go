@@ -35,9 +35,7 @@ RETURN
 }
 
 func TestForwardTerminalWorkRechecksAfterCallCut(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(`@MAIN
+	result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", `@MAIN
 #DIM USER_N
 #DIM USER_Z
 SKIPDISP 0
@@ -56,11 +54,7 @@ RETURN
 #DIM USER_R
 USER_R=1/USER_G
 RETURN
-`), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full", Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+`, 0o600, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full", Proofs: true})
 	if !hasDiagnostic(result, "ERA146", 7) || !hasDiagnostic(result, "ERA146", 12) || hasDiagnostic(result, "ERA146", 14) {
 		t.Fatalf("diagnostics = %+v", result.Diagnostics)
 	}

@@ -1,10 +1,6 @@
 package lineage
 
-import (
-	"testing"
-
-	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
-)
+import "testing"
 
 func TestConstructionZeroRequiresUnavoidablePrefix(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
@@ -32,15 +28,7 @@ func TestConstructionZeroRequiresUnavoidablePrefix(t *testing.T) {
 		{"shadowed function", []string{"@MAIN", "#DIM USER_A,3", "#DIM USER_Z", "USER_Z=0", `PRINTV GETNUM(USER_A,"test",1/USER_Z)`, "RETURN", "@GETNUM(ARG,ARGS,ARG:1)", "#FUNCTION", "RETURNF 0"}, `PRINTV GETNUM(USER_A,"test",1/USER_Z)`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			authority, _ := dynamicMethodAuthority(t, policy, test.lines, nil)
-			shadow, ok := authority.IssueFunctionShadowAuthority()
-			if !ok {
-				t.Fatal("missing shadow authority")
-			}
-			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-			if !ok {
-				t.Fatal("missing function")
-			}
+			_, shadow, function := sourceFixture(t, policy, test.lines)
 			at, statement := -1, uint64(0)
 			for i, node := range function.CFG.Nodes {
 				if node.Source == test.statement {
@@ -65,15 +53,7 @@ func TestConstructionZeroRequiresUnavoidablePrefix(t *testing.T) {
 func TestConstructionZeroBindsStatementIdentity(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
 	statement := `PRINTS REPLACE("a","a","x",1/USER_Z)`
-	authority, _ := dynamicMethodAuthority(t, policy, []string{"@MAIN", "#DIM USER_Z", "USER_Z=0", statement, statement, "RETURN"}, nil)
-	shadow, ok := authority.IssueFunctionShadowAuthority()
-	if !ok {
-		t.Fatal("missing shadow authority")
-	}
-	function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-	if !ok {
-		t.Fatal("missing function")
-	}
+	_, shadow, function := sourceFixture(t, policy, []string{"@MAIN", "#DIM USER_Z", "USER_Z=0", statement, statement, "RETURN"})
 	at := -1
 	var sites []uint64
 	for i, node := range function.CFG.Nodes {

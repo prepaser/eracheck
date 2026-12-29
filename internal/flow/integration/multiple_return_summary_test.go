@@ -28,12 +28,9 @@ ENDIF
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 4 {
-			return
-		}
+	if !hasDiagnostic(result, "ERA200", 4) {
+		t.Fatalf("missing summary-derived ERA200: %+v", result.Diagnostics)
 	}
-	t.Fatalf("missing summary-derived ERA200: %+v", result.Diagnostics)
 }
 
 func TestAbstractFlowIgnoresUnreachableDifferentParameterReturn(t *testing.T) {
@@ -57,12 +54,9 @@ ENDIF
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 4 {
-			return
-		}
+	if !hasDiagnostic(result, "ERA200", 4) {
+		t.Fatalf("unreachable return blocked summary: %+v", result.Diagnostics)
 	}
-	t.Fatalf("unreachable return blocked summary: %+v", result.Diagnostics)
 }
 
 func TestAbstractFlowCertifiesOnlyExactCompleteBranchParameterReturns(t *testing.T) {
@@ -130,9 +124,7 @@ ENDIF
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 2 {
-			t.Fatalf("recursive summary produced ERA200: %+v", result.Diagnostics)
-		}
+	if hasDiagnostic(result, "ERA200", 2) {
+		t.Fatalf("recursive summary produced ERA200: %+v", result.Diagnostics)
 	}
 }

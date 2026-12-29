@@ -820,7 +820,7 @@ func guardedSafeFunctionHasNoCounterAlias(scope Scope, counter string) bool {
 		return false
 	}
 	for _, parameter := range parameterParts {
-		for _, field := range strings.Fields(strings.ToUpper(parameter)) {
+		for field := range strings.FieldsSeq(strings.ToUpper(parameter)) {
 			if field == "REF" {
 				return false
 			}

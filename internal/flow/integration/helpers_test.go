@@ -50,9 +50,20 @@ func analyzeSource(t *testing.T, source string, options analyzer.Options) analyz
 	return analyzeMain(t, []byte(source), 0o600, options)
 }
 
-func analyzeMain(t *testing.T, data []byte, mode fs.FileMode, options analyzer.Options) analyzer.Result {
+func analyzeMain(t *testing.T, data []byte, mode fs.FileMode, options Options) Result {
+	t.Helper()
+	return analyzeMainIn(t, t.TempDir(), data, mode, options)
+}
+
+func analyzeWithFile(t *testing.T, name, text, main string, mode fs.FileMode, options Options) Result {
 	t.Helper()
 	root := t.TempDir()
+	mustWriteFile(t, filepath.Join(root, name), []byte(text), mode)
+	return analyzeMainIn(t, root, []byte(main), mode, options)
+}
+
+func analyzeMainIn(t *testing.T, root string, data []byte, mode fs.FileMode, options Options) Result {
+	t.Helper()
 	mustWriteFile(t, filepath.Join(root, testMainFile), data, mode)
 	result, err := analyzer.AnalyzeWithOptions(root, options)
 	if err != nil {

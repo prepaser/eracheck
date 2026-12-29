@@ -525,7 +525,7 @@ func (v *excludeValues) Set(s string) error {
 	if strings.HasPrefix(normalized, "/") || len(s) >= 2 && isASCIIAlpha(s[0]) && s[1] == ':' {
 		return fmt.Errorf("exclude pattern must be relative: %q", s)
 	}
-	for _, part := range strings.Split(normalized, "/") {
+	for part := range strings.SplitSeq(normalized, "/") {
 		if part == ".." {
 			return fmt.Errorf("exclude pattern must stay within the project: %q", s)
 		}

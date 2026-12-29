@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -22,7 +21,6 @@ func TestRankTwoRefReturnProductionBoundaries(t *testing.T) {
 		{"ref actual", "#DIM REF GRID,0,0", "", "USER_A:0:1", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			prefix := "@MAIN\n" + test.declaration + "\n" + test.assignment
 			if test.name == "ref actual" {
 				prefix = "@MAIN\n#DIM USER_GRID,2,3\nCALL WRAPPER,USER_GRID\nRETURN\n@WRAPPER(GRID)\n#DIM REF GRID,0,0"
@@ -30,11 +28,7 @@ func TestRankTwoRefReturnProductionBoundaries(t *testing.T) {
 			source := prefix +
 				"\nIF READ_GRID(GRID) == 7\nPRINTL observed\nENDIF\n" +
 				"@READ_GRID(USER_A)\n#FUNCTION\n#DIM REF USER_A,0,0\nRETURNF " + test.returned + "\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := Analyze(root)
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, Options{})
 			if test.name == "rank one actual" || test.name == "rank three actual" {
 				assertNoUnexpectedErrors(t, result, "ERA172")
 				if !hasAnyDiagnostic(result, "ERA172") {
@@ -61,13 +55,7 @@ func TestRankTwoRefReturnProductionBoundaries(t *testing.T) {
 }
 
 func TestRankTwoRefReturnAuthenticatesGlobalArray(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM GLOBAL GRID,2,3\n"), 0o600)
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nGRID:1:2 = 7\nIF READ_GRID(GRID) == 7\nPRINTL observed\nENDIF\n@READ_GRID(USER_A)\n#FUNCTION\n#DIM REF USER_A,0,0\nRETURNF USER_A:1:2\n"), 0o600)
-	result, err := Analyze(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "vars.erh", "#DIM GLOBAL GRID,2,3\n", "@MAIN\nGRID:1:2 = 7\nIF READ_GRID(GRID) == 7\nPRINTL observed\nENDIF\n@READ_GRID(USER_A)\n#FUNCTION\n#DIM REF USER_A,0,0\nRETURNF USER_A:1:2\n", 0o600, Options{})
 	assertNoUnexpectedErrors(t, result)
 	if !hasDiagnostic(result, "ERA200", 3) {
 		t.Fatalf("global array return not certified: %#v", result.Diagnostics)

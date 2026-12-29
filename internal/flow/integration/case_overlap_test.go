@@ -9,10 +9,8 @@ import (
 
 func TestEmptyCasePredecessorDoesNotReportOverlap(t *testing.T) {
 	result := analyzeCaseOverlap(t, "CASE 1\n; comment-only case\nCASE 1\nPRINTL live")
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA133" {
-			t.Fatalf("comment-only CASE predecessor reported overlap: %+v", result.Diagnostics)
-		}
+	if hasAnyDiagnostic(result, "ERA133") {
+		t.Fatalf("comment-only CASE predecessor reported overlap: %+v", result.Diagnostics)
 	}
 }
 

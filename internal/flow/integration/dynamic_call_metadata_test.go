@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -27,13 +26,8 @@ func TestDynamicCallWithheldCount(t *testing.T) {
 	} {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 			t.Run(engine+"/"+test.name, func(t *testing.T) {
-				root := t.TempDir()
 				source := "@MAIN\n#DIM USER_C\n#DIMS USER_TARGET\n" + test.body + "RETURN\n@USER_F\nRETURN\n@USER_H\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeSource(t, source, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				count := 0
 				if result.Analysis != nil && result.Analysis.Withheld != nil {
 					count = result.Analysis.Withheld.DynamicCalls

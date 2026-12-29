@@ -1,8 +1,6 @@
 package integration
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestQualifiedLocalAliasesCurrentFunction(t *testing.T) {
 	source := `@MAIN
@@ -44,10 +42,8 @@ func TestQualifiedLocalFactsAreInvalidatedByCallee(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			source := "@MAIN\n" + test.local + "@A " + test.assign + " " + test.initial + "\n" + test.call + "\nIF " + test.check + "\nPRINTL dead\nENDIF\nRETURN\n" + test.header + "\n" + test.callee + "\nRETURN\n"
 			result := analyzeSource(t, source, Options{})
-			for _, diagnostic := range result.Diagnostics {
-				if diagnostic.Code == "ERA200" && diagnostic.Line == 4 {
-					t.Fatalf("callee-local write retained stale qualified fact: %+v", result.Diagnostics)
-				}
+			if hasDiagnostic(result, "ERA200", 4) {
+				t.Fatalf("callee-local write retained stale qualified fact: %+v", result.Diagnostics)
 			}
 		})
 	}
@@ -66,10 +62,8 @@ LOCAL@MAIN = 1
 RETURN
 `
 	result := analyzeSource(t, source, Options{})
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" && diagnostic.Line == 4 {
-			t.Fatalf("qualified helper write retained caller fact: %+v", result.Diagnostics)
-		}
+	if hasDiagnostic(result, "ERA200", 4) {
+		t.Fatalf("qualified helper write retained caller fact: %+v", result.Diagnostics)
 	}
 }
 

@@ -1,9 +1,6 @@
 package integration
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestDeclarationMetadataSkipsMissingResourceArguments(t *testing.T) {
 	for _, method := range []string{
@@ -12,10 +9,8 @@ func TestDeclarationMetadataSkipsMissingResourceArguments(t *testing.T) {
 	} {
 		t.Run(method, func(t *testing.T) {
 			result := analyzeMetadataDefault(t, "emuera-em", "@MAIN\n#DIM USER_N = GETNUM(ITEMPRICE, \"KEY\", "+method+")\nRETURN\n")
-			for _, candidate := range result.Candidates {
-				if candidate.Code == "ERA170" && strings.Contains(candidate.Message, "division or remainder by zero") {
-					t.Fatalf("missing resource evaluated an unreachable argument: %#v", result.Candidates)
-				}
+			if metadataDivisionByZero(result.Candidates) {
+				t.Fatalf("missing resource evaluated an unreachable argument: %#v", result.Candidates)
 			}
 		})
 	}
@@ -23,22 +18,14 @@ func TestDeclarationMetadataSkipsMissingResourceArguments(t *testing.T) {
 
 func TestDeclarationMetadataChecksReachableResourceArguments(t *testing.T) {
 	result := analyzeMetadataDefault(t, "emuera-em", "@MAIN\n#DIM USER_N = GETNUM(ITEMPRICE, \"KEY\", XML_GET(\"<root/>\", TOSTR(1/0)))\nRETURN\n")
-	found := false
-	for _, candidate := range result.Candidates {
-		if candidate.Code == "ERA170" && strings.Contains(candidate.Message, "division or remainder by zero") {
-			found = true
-		}
-	}
-	if !found {
+	if !metadataDivisionByZero(result.Candidates) {
 		t.Fatalf("reachable resource argument was not checked: %#v", result.Candidates)
 	}
 }
 
 func TestDeclarationMetadataSkipsXMLSetArgumentsAfterMissingLookup(t *testing.T) {
 	result := analyzeMetadataDefault(t, "emuera-em", "@MAIN\n#DIM USER_N = GETNUM(ITEMPRICE, \"KEY\", XML_SET(0, \"/root\", \"x\", 1/0))\nRETURN\n")
-	for _, candidate := range result.Candidates {
-		if candidate.Code == "ERA170" && strings.Contains(candidate.Message, "division or remainder by zero") {
-			t.Fatalf("missing XML resource evaluated a skipped flag: %#v", result.Candidates)
-		}
+	if metadataDivisionByZero(result.Candidates) {
+		t.Fatalf("missing XML resource evaluated a skipped flag: %#v", result.Candidates)
 	}
 }

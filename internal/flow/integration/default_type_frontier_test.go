@@ -26,10 +26,8 @@ func TestDefaultExpressionResultTypes(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				for _, diagnostic := range result.Diagnostics {
-					if diagnostic.Code == "ERA176" {
-						t.Fatalf("%s rejected valid default: %+v", level, result.Diagnostics)
-					}
+				if hasAnyDiagnostic(result, "ERA176") {
+					t.Fatalf("%s rejected valid default: %+v", level, result.Diagnostics)
 				}
 			}
 		})

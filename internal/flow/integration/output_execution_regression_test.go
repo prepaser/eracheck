@@ -94,12 +94,9 @@ func TestSkippedOutputCallStillConstructsArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range result.Diagnostics {
-		if d.Code == "ERA146" && d.Line == 3 {
-			return
-		}
+	if !hasDiagnostic(result, "ERA146", 3) {
+		t.Fatalf("lost load-time argument failure: %+v", result.Diagnostics)
 	}
-	t.Fatalf("lost load-time argument failure: %+v", result.Diagnostics)
 }
 
 func TestMethodCommandOutputReferenceSelectorPhases(t *testing.T) {

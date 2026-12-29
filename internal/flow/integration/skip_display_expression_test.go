@@ -46,13 +46,7 @@ func TestSkippedPrintStillBuildsArguments(t *testing.T) {
 		t.Run(engine, func(t *testing.T) {
 			for _, mode := range []string{"YES", "ONCE", "NO"} {
 				t.Run(mode, func(t *testing.T) {
-					root := t.TempDir()
-					mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+mode+"\n"), 0o600)
-					mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\nSKIPDISP 1\nPRINTV 1 / 0\nPRINTV SQRT(\"x\")\nPRINTV SQRT(-1)\nRETURN\n"), 0o600)
-					result, err := AnalyzeWithOptions(root, model.Config{Engine: engine})
-					if err != nil {
-						t.Fatal(err)
-					}
+					result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+mode+"\n", "@MAIN\nSKIPDISP 1\nPRINTV 1 / 0\nPRINTV SQRT(\"x\")\nPRINTV SQRT(-1)\nRETURN\n", 0o600, model.Config{Engine: engine})
 					if !hasDiagnostic(result, "ERA146", 3) || !hasDiagnostic(result, "ERA178", 4) || !hasDiagnostic(result, "ERA178", 5) {
 						t.Fatalf("argument construction diagnostics lost: %+v", result.Diagnostics)
 					}

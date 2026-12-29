@@ -24,10 +24,7 @@ func TestUnrelatedCultureAmbiguityDoesNotHideSystemArrayFault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA146" && diagnostic.Line == 3 {
-			return
-		}
+	if !hasDiagnostic(result, "ERA146", 3) {
+		t.Fatalf("division not detected: %+v", result.Diagnostics)
 	}
-	t.Fatalf("division not detected: %+v", result.Diagnostics)
 }

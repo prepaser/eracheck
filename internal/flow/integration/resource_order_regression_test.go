@@ -15,10 +15,8 @@ USER_VALUE = GSETFONT(0, "Arial") + GDISPOSE(0)
 RETURN
 `
 	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA178" && diagnostic.Line == 3 {
-			t.Fatalf("reported a check reached after an earlier sibling release: %+v", result.Diagnostics)
-		}
+	if hasDiagnostic(result, "ERA178", 3) {
+		t.Fatalf("reported a check reached after an earlier sibling release: %+v", result.Diagnostics)
 	}
 	found := false
 	for _, diagnostic := range result.Diagnostics {
@@ -63,10 +61,8 @@ USER_VALUE = (USER_CONDITION ? GDISPOSE(0) # 0) + GSETFONT(0, "Arial")
 RETURN
 `
 	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA178" && diagnostic.Line == 4 {
-			t.Fatalf("reported a check after a conditionally executed release: %+v", result.Diagnostics)
-		}
+	if hasDiagnostic(result, "ERA178", 4) {
+		t.Fatalf("reported a check after a conditionally executed release: %+v", result.Diagnostics)
 	}
 }
 

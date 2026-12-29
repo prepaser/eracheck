@@ -43,14 +43,9 @@ func TestCharacterArrayLineageDoesNotAssumeImplicitTargetIdentity(t *testing.T) 
 }
 
 func TestCharacterArrayLineageRejectsCalleeTargetWriteWithValidCharacter(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(
+	result := analyzeMain(t, []byte(
 		"@SET_TARGET\nTARGET = 1\nRETURN\n@MAIN\nDELALLCHARA\nADDVOIDCHARA\nADDVOIDCHARA\nTARGET = 0\nCFLAG:0 = 2\nCALL SET_TARGET\nIF CFLAG:0 != 2\nPRINTV 1/0\nENDIF\n",
-	), 0o644)
-	result, err := Analyze(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	), 0o644, Options{})
 	if !hasDiagnostic(result, "ERA146", 12) {
 		t.Fatalf("callee TARGET write hid reachable division: %#v", result.Diagnostics)
 	}

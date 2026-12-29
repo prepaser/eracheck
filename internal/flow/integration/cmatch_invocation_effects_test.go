@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"strings"
 	"testing"
 
@@ -18,8 +18,6 @@ func TestCMATCHTargetCallRespectsRange(t *testing.T) {
 		{"unknown", "ARG"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "global.erh"), []byte("#DIM CHARADATA USER_A,10\n#DIM USER_X\n"), 0o600)
 			source := fmt.Sprintf(`@MAIN(ARG)
 #DIM USER_N
 DELALLCHARA
@@ -36,11 +34,7 @@ RETURN
 USER_X=1
 RETURNF 0
 `, test.start)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "global.erh", "#DIM CHARADATA USER_A,10\n#DIM USER_X\n", source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 			assertNoUnexpectedErrors(t, result, "ERA146", "ERA178")
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA200" && diagnostic.Line == 7 {
@@ -58,8 +52,6 @@ RETURNF 0
 }
 
 func TestCMATCHRangeCallStillEvaluates(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "global.erh"), []byte("#DIM CHARADATA USER_A,10\n#DIM USER_X\n"), 0o600)
 	source := `@MAIN
 #DIM USER_N
 DELALLCHARA
@@ -73,11 +65,7 @@ RETURN
 USER_X=1
 RETURNF 0
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "global.erh", "#DIM CHARADATA USER_A,10\n#DIM USER_X\n", source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 	assertNoUnexpectedErrors(t, result, "ERA146")
 	if !hasDiagnostic(result, "ERA146", 7) {
 		t.Fatalf("range callback did not update state: %#v", result.Diagnostics)
@@ -85,8 +73,6 @@ RETURNF 0
 }
 
 func TestCMATCHTargetIncrementIsGuarded(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "global.erh"), []byte("#DIM CHARADATA USER_A,10\n#DIM USER_X\n"), 0o600)
 	source := `@MAIN
 #DIM USER_N
 DELALLCHARA
@@ -99,11 +85,7 @@ ENDIF
 PRINTV 1/(USER_X-1)
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "global.erh", "#DIM CHARADATA USER_A,10\n#DIM USER_X\n", source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 	assertNoUnexpectedErrors(t, result, "ERA178")
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == "ERA200" && diagnostic.Line == 7 && strings.Contains(diagnostic.Message, "provably true") {
@@ -120,14 +102,8 @@ func TestCMATCHCommandGuardedIncrement(t *testing.T) {
 		{"valid range", "0", "USER_X"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "global.erh"), []byte("#DIM CHARADATA USER_A,10\n#DIM USER_X\n"), 0o600)
 			source := fmt.Sprintf("@MAIN\nDELALLCHARA\nADDVOIDCHARA\nUSER_X=0\nCMATCH USER_A,++USER_X,%s,1\nIF USER_X==1\nPRINTL value\nENDIF\nPRINTV 1/(%s)\nRETURN\n", test.start, test.divisor)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "global.erh", "#DIM CHARADATA USER_A,10\n#DIM USER_X\n", source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 			assertNoUnexpectedErrors(t, result, "ERA178")
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA200" && diagnostic.Line == 6 &&
@@ -141,8 +117,6 @@ func TestCMATCHCommandGuardedIncrement(t *testing.T) {
 }
 
 func TestCMATCHCommandDoesNotKeepOldResult(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "global.erh"), []byte("#DIM CHARADATA USER_A,10\n"), 0o600)
 	source := `@MAIN
 DELALLCHARA
 ADDVOIDCHARA
@@ -151,10 +125,6 @@ CMATCH USER_A,0,0,1
 PRINTV 1/RESULT
 RETURN
 `
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "global.erh", "#DIM CHARADATA USER_A,10\n", source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 	assertNoUnexpectedErrors(t, result)
 }

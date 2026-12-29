@@ -153,10 +153,8 @@ NEXT
 RETURNF 0
 `
 	result, _ := analyzeAuditedFiles(t, map[string][]byte{testMainFile: []byte(source)})
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA164" && diagnostic.Line == 12 {
-			t.Fatalf("monotone flag did not preserve later-iteration bound: %+v", result.Diagnostics)
-		}
+	if hasDiagnostic(result, "ERA164", 12) {
+		t.Fatalf("monotone flag did not preserve later-iteration bound: %+v", result.Diagnostics)
 	}
 }
 

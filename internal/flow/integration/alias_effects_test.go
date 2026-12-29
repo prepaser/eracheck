@@ -30,13 +30,7 @@ RETURN
 `
 	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 		t.Run(engine, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0o600)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: engine, AnalysisLevel: "full"})
 			if !hasDiagnostic(result, "ERA146", 12) {
 				t.Fatalf("missing reachable division by zero: %+v", result.Diagnostics)
 			}

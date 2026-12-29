@@ -8,7 +8,6 @@ import (
 )
 
 func TestEmueraEMMapLifecycleResultsFeedExistingDiagnostics(t *testing.T) {
-	dir := t.TempDir()
 	source := `@MAIN
 MAP_RELEASE "missing"
 IF MAP_SET("missing", "key", "value") != -1
@@ -23,12 +22,7 @@ IF MAP_HAS("present", "key") < 0
   PRINTL unreachable
 ENDIF
 `
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM})
 	for _, line := range []int{3, 7, 11} {
 		if !hasDiagnostic(result, "ERA200", line) {
 			t.Fatalf("missing ERA200 at line %d: %#v", line, result.Diagnostics)

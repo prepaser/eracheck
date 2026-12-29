@@ -9,17 +9,12 @@ import (
 )
 
 func TestForRangeChecksSafeAffineIndexes(t *testing.T) {
-	d := t.TempDir()
 	var source strings.Builder
 	for i, access := range []string{"I + OFFSET", "1 + I", "I - 1"} {
 		source.WriteString("@MAIN_" + strconv.Itoa(i) + "\n#DIM VALUES, 3\n#DIM CONST OFFSET = 1\nFOR I, 0, 3\nVALUES:(" + access + ") = 0\nNEXT\n")
 	}
 	s := source.String()
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeMain(t, []byte(s), 0o644, Options{})
 	lines := diagnosticLines(r.Diagnostics, "ERA164")
 	if want := []int{5, 11, 17}; !slices.Equal(lines, want) {
 		t.Fatalf("%+v", r.Diagnostics)
@@ -87,10 +82,8 @@ func TestForRangeDoesNotReachLaterAffineFailureAfterEarlierFault(t *testing.T) {
 	source := "@MAIN\n#DIM VALUES,3\nFOR I,0,3\nVALUES:(I+1)=0\nVALUES:(I-1)=0\nNEXT\n"
 	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA164" && diagnostic.Line == 4 {
-			t.Fatal("iteration two cannot follow the failure at iteration zero")
-		}
+	if hasDiagnostic(result, "ERA164", 4) {
+		t.Fatal("iteration two cannot follow the failure at iteration zero")
 	}
 	for _, statement := range []string{"VALUES:(I+1)=0\n", "VALUES:(I-1)=0\n"} {
 		control := strings.Replace(source, statement, "", 1)
@@ -103,14 +96,8 @@ func TestForRangeDoesNotReachLaterAffineFailureAfterEarlierFault(t *testing.T) {
 }
 
 func TestForRangeUsesSourceBackedDeclarationDimensions(t *testing.T) {
-	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, testGlobalsFile), []byte("#DIM CONST USER_LIMIT = 2\n"), 0o644)
 	s := "@MAIN\n\n#DIM VALUES, USER_LIMIT + 1\nFOR I, 0, 5\nVALUES:I = 0\nNEXT\n"
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(s), 0o644)
-	r, err := Analyze(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := analyzeWithFile(t, testGlobalsFile, "#DIM CONST USER_LIMIT = 2\n", s, 0o644, Options{})
 	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Code != "ERA164" {
 		t.Fatalf("symbolic declaration did not produce the certified range diagnostic: %+v", r.Diagnostics)
 	}
@@ -153,10 +140,8 @@ func TestForRangeUsesScopedGlobalDimensionEvidence(t *testing.T) {
 func TestForRangeSkipsNonAffineOrOverflowingIndexes(t *testing.T) {
 	s := "@MAIN\n#DIM VALUES, 3\n#DIM CONST MAX = 9223372036854775807\nFOR I, 0, 3\nVALUES:(1 - I) = 0\nVALUES:(I * 2) = 0\nVALUES:(I + MAX) = 0\nNEXT\n"
 	r := analyzeMain(t, []byte(s), 0o644, Options{})
-	for _, diagnostic := range r.Diagnostics {
-		if diagnostic.Code == "ERA164" {
-			t.Fatalf("%+v", r.Diagnostics)
-		}
+	if hasAnyDiagnostic(r, "ERA164") {
+		t.Fatalf("%+v", r.Diagnostics)
 	}
 }
 
@@ -167,10 +152,8 @@ func TestForRangeProofRejectsControlAndCounterMutation(t *testing.T) {
 	} {
 		r := analyzeMain(t, []byte(source), 0o644, Options{})
 		assertNoUnexpectedErrors(t, r)
-		for _, diagnostic := range r.Diagnostics {
-			if diagnostic.Code == "ERA164" {
-				t.Fatalf("unverified FOR body produced ERA164: %+v", r.Diagnostics)
-			}
+		if hasAnyDiagnostic(r, "ERA164") {
+			t.Fatalf("unverified FOR body produced ERA164: %+v", r.Diagnostics)
 		}
 	}
 }
@@ -232,10 +215,8 @@ func TestForRangeChecksCompleteIteration(t *testing.T) {
 	for _, tail := range []string{"BREAK", "RETURN", "I = 4", "CALL CHANGE(I)", "VALUES:I = CHANGE(I)"} {
 		source := "@MAIN\n#DIM VALUES = 0, 0, 0\nFOR I, 0, 4\nVALUES:I = 0\n" + tail + "\nNEXT\n"
 		result, _ := analyzeAllAudits(t, source)
-		for _, diagnostic := range result.Diagnostics {
-			if diagnostic.Code == "ERA164" {
-				t.Fatalf("late control/effect ignored: %s: %+v", tail, result.Diagnostics)
-			}
+		if hasAnyDiagnostic(result, "ERA164") {
+			t.Fatalf("late control/effect ignored: %s: %+v", tail, result.Diagnostics)
 		}
 	}
 }
@@ -249,10 +230,8 @@ func TestForRangeRejectsConditionalReadsAndRefCounters(t *testing.T) {
 	} {
 		result, _ := analyzeAllAudits(t, source)
 		assertNoUnexpectedErrors(t, result)
-		for _, diagnostic := range result.Diagnostics {
-			if diagnostic.Code == "ERA164" {
-				t.Fatalf("conditional read/REF counter was certified: %s: %+v", source, result.Diagnostics)
-			}
+		if hasAnyDiagnostic(result, "ERA164") {
+			t.Fatalf("conditional read/REF counter was certified: %s: %+v", source, result.Diagnostics)
 		}
 	}
 }

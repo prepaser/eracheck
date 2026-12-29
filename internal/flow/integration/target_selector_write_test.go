@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"strings"
 	"testing"
 
@@ -28,8 +28,6 @@ func TestDirectTargetWriteInvalidatesImplicitCharacterFact(t *testing.T) {
 	} {
 		for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 			t.Run(test.write+"/"+test.init+"/"+engine, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n"), 0o600)
 				source := fmt.Sprintf(`@MAIN
 #DIM USER_R
 DELALLCHARA
@@ -47,11 +45,7 @@ USER_R=1/0
 ENDIF
 RETURN
 `, test.init, test.write)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:NO\nReduceArgumentOnLoad:NO\n", source, 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full"})
 				faultLine := 11 + strings.Count(test.write, "\n")
 				if hasDiagnostic(result, "ERA146", faultLine) != test.fault || hasDiagnostic(result, "ERA146", faultLine+3) {
 					t.Fatalf("fault=%t: %+v", test.fault, result.Diagnostics)

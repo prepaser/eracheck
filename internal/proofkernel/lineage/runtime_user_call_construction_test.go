@@ -1,10 +1,6 @@
 package lineage
 
-import (
-	"testing"
-
-	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
-)
+import "testing"
 
 func TestUserCallConstructionZeroBindsArgumentsAndSource(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
@@ -23,15 +19,7 @@ func TestUserCallConstructionZeroBindsArgumentsAndSource(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lines := []string{"@MAIN", "#DIM USER_Z", "SKIPDISP 1", tc.statement, "RETURN", tc.header, "#FUNCTION", "RETURNF 1"}
-			authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-			shadow, ok := authority.IssueFunctionShadowAuthority()
-			if !ok {
-				t.Fatal("missing shadow authority")
-			}
-			function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-			if !ok {
-				t.Fatal("missing source function")
-			}
+			_, shadow, function := sourceFixture(t, policy, lines)
 			at, site := -1, uint64(0)
 			for i, node := range function.CFG.Nodes {
 				if node.Source == tc.statement {

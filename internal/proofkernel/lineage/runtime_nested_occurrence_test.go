@@ -1,24 +1,12 @@
 package lineage
 
-import (
-	"testing"
-
-	"github.com/prepaser/eracheck/internal/proofkernel/summary/engine"
-)
+import "testing"
 
 func TestNestedIncrementBindsItsSourceOccurrence(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
 	source := "PRINTV ++USER_X"
 	lines := []string{"@MAIN", "#DIM USER_X", "USER_X=0", "SKIPDISP 0", source, "SKIPDISP 1", source, "RETURN"}
-	authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-	shadow, ok := authority.IssueFunctionShadowAuthority()
-	if !ok {
-		t.Fatal("missing shadow authority")
-	}
-	function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-	if !ok {
-		t.Fatal("missing source function")
-	}
+	authority, shadow, function := sourceFixture(t, policy, lines)
 	var occurrences []int
 	for index, node := range function.CFG.Nodes {
 		if node.Source == source {
@@ -58,15 +46,7 @@ func TestNestedIncrementKeepsDisplayStateAcrossOutput(t *testing.T) {
 	policy := NamePolicy{Variables: NameMatchFold, Functions: NameMatchFold, Labels: NameMatchFold, Configured: true}
 	source := "PRINTV ++USER_X"
 	lines := []string{"@MAIN", "#DIM USER_X", "SKIPDISP 0", source, source, "RETURN"}
-	authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
-	shadow, ok := authority.IssueFunctionShadowAuthority()
-	if !ok {
-		t.Fatal("missing shadow authority")
-	}
-	function, ok := engine.CurrentSourceFunction(authority, "MAIN")
-	if !ok {
-		t.Fatal("missing source function")
-	}
+	authority, shadow, function := sourceFixture(t, policy, lines)
 	statement := RuntimeStatementPreservationWitness{Source: source, Fact: "USER_X", NamePolicy: policy, Profile: EngineEmueraEM,
 		Authority: authority, FunctionShadowAuthority: &shadow, Declarations: []MutationDeclaration{{Name: "USER_X", Source: "#DIM USER_X"}}}
 	for index, node := range function.CFG.Nodes {

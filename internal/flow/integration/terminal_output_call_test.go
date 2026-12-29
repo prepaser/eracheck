@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"strings"
 	"testing"
 
@@ -26,14 +26,8 @@ func TestTerminalOutputCallFollowsConstantPrefix(t *testing.T) {
 			{"unknown prefix", "RAND(2),USER_F()", false, false},
 		} {
 			t.Run(engine+"/"+test.name, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
 				src := fmt.Sprintf("@MAIN\n#DIM USER_Z\nSKIPDISP %d\nUSER_G=0\nPRINTV %s\nSKIPDISP 0\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F\n#FUNCTION\nRETURNF 1/USER_G\n", boolInt(test.skip), test.args)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(src), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", src, 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
 				if got := hasDiagnostic(result, "ERA146", 5); test.failure && !got {
 					t.Fatalf("missing first call failure: %+v", result.Diagnostics)
 				}
@@ -73,15 +67,9 @@ func TestTerminalOutputCallAuthenticatesActuals(t *testing.T) {
 			{"lazy", "PRINTV 0&&USER_F(2)", false},
 		} {
 			t.Run(engine+"/"+test.name, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
 				source := "@MAIN\n#DIM USER_Z\nSKIPDISP 0\nUSER_G=0\n" + test.operation +
 					"\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F(USER_A)\n#FUNCTION\n#DIM USER_A\nRETURNF 1/USER_G\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", source, 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
 				if hasDiagnostic(result, "ERA146", 5) != test.failure || hasDiagnostic(result, "ERA146", 7) == test.failure {
 					t.Fatalf("diagnostics = %+v", result.Diagnostics)
 				}
@@ -93,14 +81,8 @@ func TestTerminalOutputCallAuthenticatesActuals(t *testing.T) {
 func TestTerminalOutputCallRequiresProvenDisplayState(t *testing.T) {
 	for _, engine := range []string{"common", "emuera-em", "emuera-1824"} {
 		t.Run(engine, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
 			source := "@MAIN\n#DIM USER_Z\nUSER_G=0\nSKIPDISP FLAG:0\nPRINTV 0,USER_F()\nSKIPDISP 0\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F\n#FUNCTION\nRETURNF 1/USER_G\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", source, 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
 			if hasDiagnostic(result, "ERA146", 5) || !hasDiagnostic(result, "ERA146", 8) {
 				t.Fatalf("conditional display path was not preserved: %+v", result.Diagnostics)
 			}
@@ -153,14 +135,8 @@ func TestDynamicFormContextualFailure(t *testing.T) {
 			{"missing optional", "TRYCALLFORM", "USER_MISSING", 0, false, true},
 		} {
 			t.Run(engine+"/"+test.name, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
 				source := fmt.Sprintf("@MAIN\n#DIMS USER_TARGET\n#DIM USER_Z\nSKIPDISP 0\nUSER_G=%d\nUSER_TARGET '= \"%s\"\n%s %%USER_TARGET%%\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F\n#DIM USER_R\nUSER_R=1/USER_G\nRETURN\n", test.input, test.target, test.command)
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", source, 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
 				if hasDiagnostic(result, "ERA146", 7) != test.failure || hasDiagnostic(result, "ERA146", 9) != test.tail {
 					t.Fatalf("diagnostics = %+v", result.Diagnostics)
 				}

@@ -2,7 +2,7 @@ package integration
 
 import (
 	"fmt"
-	"path/filepath"
+
 	"strings"
 	"testing"
 
@@ -79,14 +79,8 @@ func TestRawStringAssignmentDoesNotContaminateFunctionSummary(t *testing.T) {
 		{"constant_write", "USER_S = text\nUSER_X = 1", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_X\n"), 0o600)
 			source := "@MAIN\n#DIM USER_N\nUSER_N = USER_SET()\nPRINTV 1/(USER_X-1)\nRETURN\n@USER_SET\n#FUNCTION\n#DIMS USER_S\nUSER_X = 0\n" + test.assignment + "\nRETURNF 1\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, testGlobalFile, "#DIM USER_X\n", source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 			assertNoUnexpectedErrors(t, result, "ERA146")
 			if got := hasDiagnostic(result, "ERA146", 4); got != test.wantDivision {
 				t.Fatalf("caller division = %t, want %t: %+v", got, test.wantDivision, result.Diagnostics)
@@ -104,14 +98,8 @@ func TestRawStringFormattedCallMayChangeGlobal(t *testing.T) {
 		{"literal", "1", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIM USER_X\n"), 0o600)
 			source := "@MAIN\n#DIMS USER_S\nUSER_X = 0\nUSER_S = {" + test.expression + "}\nPRINTV 1/USER_X\nRETURN\n@USER_CHANGE\n#FUNCTION\nUSER_X = 1\nRETURNF 1\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, testGlobalFile, "#DIM USER_X\n", source, 0o600, model.Config{Engine: testEngineEM, Proofs: true})
 			assertNoUnexpectedErrors(t, result, "ERA146")
 			if got := hasDiagnostic(result, "ERA146", 5); got != test.wantDivision {
 				t.Fatalf("division = %t, want %t: %+v", got, test.wantDivision, result.Diagnostics)

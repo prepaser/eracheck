@@ -39,8 +39,17 @@ func TestAffineCounterOffset(t *testing.T) {
 	if _, ok := AffineCounterOffset(c, "I"); ok {
 		t.Fatal("accepted negation overflow")
 	}
+	c.Root = 1
 	c.NamePolicy = policy.NamePolicy{Configured: true}
 	if _, ok := AffineCounterOffset(c, "I"); ok {
 		t.Fatal("accepted unknown name policy")
+	}
+}
+
+func TestSourceExpressionIdentifiersRejectMalformedInput(t *testing.T) {
+	for _, source := range []string{"A +", "A(", "A + (1"} {
+		if _, ok := SourceExpressionIdentifiers(source); ok {
+			t.Fatalf("malformed source expression was accepted: %q", source)
+		}
 	}
 }

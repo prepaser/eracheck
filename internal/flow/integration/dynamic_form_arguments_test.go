@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/prepaser/eracheck/internal/model"
@@ -42,14 +41,8 @@ func TestDynamicFormArgumentCertainty(t *testing.T) {
 		{"different signatures", "", resolved + "\nIF ARG\nUSER_NAME '= \"OTHER\"\nENDIF", "USER_S", "#DIM USER_N", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, testGlobalFile), []byte("#DIMS USER_G,2\n"), 0600)
 			source := "@MAIN,ARG\n#DIMS USER_NAME\n#DIMS USER_S,2\n" + test.setup + "\n" + test.target + "\nCALLFORM %USER_NAME%, " + test.argument + "\nRETURN\n@SINK(USER_N)\n" + test.declaration + "\nRETURN\n@OTHER(USER_S)\n#DIMS USER_S\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, testGlobalFile, "#DIMS USER_G,2\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
 			got := ""
 			for _, d := range result.Diagnostics {
 				if d.Code == "ERA172" || d.Code == "ERA154" {

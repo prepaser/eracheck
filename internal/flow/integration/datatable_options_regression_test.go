@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -21,14 +20,8 @@ func TestDataTableOptionsTrackedLifecycleAndReduction(t *testing.T) {
 		{"division before type", "YES", "DT_RELEASE \"d\"\nDT_CREATE \"d\"", "id", "TOSTR(1/0)", "ERA146"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:"+test.reduce+"\n"), 0o600)
 			source := "@MAIN\n#DIMS USER_TABLE\n" + test.setup + "\nDT_COLUMN_OPTIONS \"d\",\"" + test.column + "\",DEFAULT," + test.value + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:"+test.reduce+"\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
 			found := false
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA146" || diagnostic.Code == "ERA178" {
@@ -138,13 +131,7 @@ func TestDataTableOptionsTrackedColumnInDuplicateEvent(t *testing.T) {
 func TestDataTableOptionsConstructionPrecedesLookup(t *testing.T) {
 	for _, options := range []string{"DEFAULT,1/0", "DEFAULT,0,DEFAULT,1/0"} {
 		source := "@MAIN\nDT_RELEASE \"d\"\nDT_COLUMN_OPTIONS \"d\",\"id\"," + options + "\nRETURN\n"
-		root := t.TempDir()
-		mustWriteFile(t, filepath.Join(root, "emuera.config"), []byte("Reduce argument on load:YES\n"), 0o600)
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeWithFile(t, "emuera.config", "Reduce argument on load:YES\n", source, 0o600, model.Config{Engine: testEngineEM, World: "closed", AnalysisLevel: "full"})
 		var division bool
 		for _, diagnostic := range result.Diagnostics {
 			division = division || diagnostic.Code == "ERA146"

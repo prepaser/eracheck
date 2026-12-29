@@ -1,8 +1,6 @@
 package integration
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestRuntimeSelectorBindingUsesExactNodeLineage(t *testing.T) {
 	for _, body := range []string{"TARGET = 0\nCFLAG:TARGET:0 = 2\nIF CFLAG:0:0 != 2", "TARGET = 0\nCFLAG:0:0 = 2\nIF CFLAG:TARGET:0 != 2"} {
@@ -17,10 +15,8 @@ func TestUnknownSelectorConditionsRemainSilent(t *testing.T) {
 	for _, selector := range []string{"TARGET = RAND:2", "IF ARG\nTARGET = 0\nENDIF", "TARGET = 0\nTARGET = 1"} {
 		source := "@MAIN(ARG)\nCFLAG:0:0 = 2\n" + selector + "\nIF CFLAG:TARGET:0 != 2\nPRINTL branch\nENDIF\n"
 		result := analyzeMain(t, []byte(source), 0o644, Options{})
-		for _, diagnostic := range result.Diagnostics {
-			if diagnostic.Code == "ERA200" {
-				t.Fatalf("unknown selector: %s: %+v", selector, result.Diagnostics)
-			}
+		if hasAnyDiagnostic(result, "ERA200") {
+			t.Fatalf("unknown selector: %s: %+v", selector, result.Diagnostics)
 		}
 	}
 }

@@ -77,14 +77,8 @@ func TestContextualTerminalCallsUseTheirOwnInputs(t *testing.T) {
 		{"both branches fail", "IF FLAG:0\nUSER_G=0\nCALL USER_F\nELSE\nUSER_G=0\nCALL USER_F\nENDIF\n", []int{6, 9}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
 			source := "@MAIN\n#DIM USER_Z\nSKIPDISP 0\n" + tc.body + "USER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F\n#DIM USER_R\nUSER_R=1/USER_G\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full", Proofs: true})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", source, 0o600, model.Config{Engine: "emuera-em", World: "closed", AnalysisLevel: "full", Proofs: true})
 			tail := 5 + strings.Count(tc.body, "\n")
 			if hasDiagnostic(result, "ERA146", tail) != tc.tail {
 				t.Fatalf("unexpected tail diagnostic: %+v", result.Diagnostics)
@@ -170,15 +164,9 @@ func TestContextualTerminalBranches(t *testing.T) {
 			{"different failure kinds", "USER_N=-9223372036854775807-1\nIF RAND:2\nUSER_R=1/USER_G\nELSE\nUSER_R=USER_N/-1\nENDIF", "ERA156", 1, false},
 		} {
 			t.Run(engine+"/"+tc.name, func(t *testing.T) {
-				root := t.TempDir()
-				mustWriteFile(t, filepath.Join(root, "vars.erh"), []byte("#DIM USER_G\n"), 0o600)
 				prefix := "@MAIN\n#DIM USER_Z\nSKIPDISP 0\nUSER_G=0\nCALL USER_F\nUSER_Z=0\nPRINTV 1/USER_Z\nRETURN\n@USER_F\n#DIM USER_N\n#DIM USER_R\n"
 				source := prefix + tc.body + "\nRETURN\n"
-				mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-				result, err := AnalyzeWithOptions(root, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
-				if err != nil {
-					t.Fatal(err)
-				}
+				result := analyzeWithFile(t, "vars.erh", "#DIM USER_G\n", source, 0o600, model.Config{Engine: engine, World: "closed", AnalysisLevel: "full", Proofs: true})
 				if hasDiagnostic(result, "ERA146", 7) != tc.tail {
 					t.Fatalf("tail = %v: %+v", tc.tail, result.Diagnostics)
 				}

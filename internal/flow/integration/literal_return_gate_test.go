@@ -180,10 +180,8 @@ RETURNF 0
 	for name, source := range tests {
 		t.Run(name, func(t *testing.T) {
 			result := analyzeLiteralReturnGate(t, source)
-			for _, diagnostic := range result.Diagnostics {
-				if diagnostic.Code == "ERA219" {
-					t.Fatalf("unexpected ERA219: %+v", result.Diagnostics)
-				}
+			if hasAnyDiagnostic(result, "ERA219") {
+				t.Fatalf("unexpected ERA219: %+v", result.Diagnostics)
 			}
 		})
 	}

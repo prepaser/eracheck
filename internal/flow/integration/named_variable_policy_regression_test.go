@@ -63,9 +63,7 @@ func TestCommonFoldWithholdsDivergentUnicodeNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA130" {
-			t.Fatalf("common fold merged divergent Unicode names: %#v", result.Diagnostics)
-		}
+	if hasAnyDiagnostic(result, "ERA130") {
+		t.Fatalf("common fold merged divergent Unicode names: %#v", result.Diagnostics)
 	}
 }

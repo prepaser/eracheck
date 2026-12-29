@@ -8,8 +8,7 @@ import (
 )
 
 func TestUserMethodOverrideDoesNotFallBackToResourceBuiltin(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(`@MAP_EXIST(ARGS:0)
+	result := analyzeSource(t, `@MAP_EXIST(ARGS:0)
 #FUNCTION
 PRINTL side
 RETURNF STRLENS(ARGS:0)
@@ -20,11 +19,7 @@ IF MAP_EXIST("x") != 0
 PRINTL live
 ENDIF
 RETURN
-`), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em"})
-	if err != nil {
-		t.Fatal(err)
-	}
+`, model.Config{Engine: "emuera-em"})
 	if countDiagnostics(result.Diagnostics, "ERA200") != 0 {
 		t.Fatalf("user override used builtin result: %+v", result.Diagnostics)
 	}
@@ -80,8 +75,7 @@ RETURNF 0
 }
 
 func TestExistFunctionInvariantUpperLeavesDotlessI(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(`@MAIN
+	result := analyzeSource(t, `@MAIN
 IF EXISTFUNCTION("ı", 1) != 2
 PRINTL live
 ENDIF
@@ -89,11 +83,7 @@ RETURN
 @I
 #FUNCTION
 RETURNF 0
-`), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+`, model.Config{Engine: testEngineEM})
 	if hasDiagnostic(result, "ERA200", 3) {
 		t.Fatalf("dotless i matched ASCII I in invariant lookup: %+v", result.Diagnostics)
 	}
@@ -107,19 +97,14 @@ func TestSignZeroPropagatesExactDivisor(t *testing.T) {
 }
 
 func TestResourceBoundsWithAuthenticatedVariableID(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(`@MAIN
+	result := analyzeSource(t, `@MAIN
 LOCALS '= "x"
 MAP_CREATE "x"
 IF MAP_EXIST(LOCALS) == 2
 PRINTL impossible
 ENDIF
 RETURN
-`), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em"})
-	if err != nil {
-		t.Fatal(err)
-	}
+`, model.Config{Engine: "emuera-em"})
 	if !hasDiagnostic(result, "ERA200", 4) && !hasDiagnostic(result, "ERA200", 5) {
 		t.Fatalf("resource return bounds were not certified: %+v", result.Diagnostics)
 	}

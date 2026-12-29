@@ -101,3 +101,13 @@ func FuzzForProgressionSlice(f *testing.F) {
 		}
 	})
 }
+
+func TestSourceForBoundsRejectsInvalidRanges(t *testing.T) {
+	for _, test := range []struct{ start, end, step int }{
+		{0, 3, 0}, {3, 0, 1}, {0, 3, -1}, {math.MinInt, math.MaxInt, 1},
+	} {
+		if _, _, ok := sourceForBounds(test.start, test.end, test.step); ok {
+			t.Fatalf("invalid range was accepted: %+v", test)
+		}
+	}
+}

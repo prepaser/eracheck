@@ -55,6 +55,20 @@ func dynamicMethodAuthority(t *testing.T, policy NamePolicy, texts []string, glo
 	return engine.NewCFGAuthority(graph.NewContext(catalog), summaries, EngineEmueraEM), claims
 }
 
+func sourceFixture(t *testing.T, policy NamePolicy, lines []string) (*CFGAuthority, proofsource.FunctionShadowAuthority, SummaryFunction) {
+	t.Helper()
+	authority, _ := dynamicMethodAuthority(t, policy, lines, nil)
+	shadow, ok := authority.IssueFunctionShadowAuthority()
+	if !ok {
+		t.Fatal("missing shadow authority")
+	}
+	function, ok := engine.CurrentSourceFunction(authority, "MAIN")
+	if !ok {
+		t.Fatal("missing source function")
+	}
+	return authority, shadow, function
+}
+
 func dynamicMethodSite(t *testing.T, authority *CFGAuthority, policy NamePolicy, expression string) RuntimeFactCallPreserveWitness {
 	t.Helper()
 	actuals, ok := parseCallSiteActualsWithPolicy(", "+expression, policy)

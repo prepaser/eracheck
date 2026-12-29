@@ -82,10 +82,8 @@ ENDIF
 `
 	result := analyzeMain(t, []byte(source), 0o644, Options{})
 	assertNoUnexpectedErrors(t, result)
-	for _, diagnostic := range result.Diagnostics {
-		if diagnostic.Code == "ERA200" {
-			t.Fatalf("unknown branch actual became a proof: %+v", result.Diagnostics)
-		}
+	if hasAnyDiagnostic(result, "ERA200") {
+		t.Fatalf("unknown branch actual became a proof: %+v", result.Diagnostics)
 	}
 }
 

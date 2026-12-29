@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -34,17 +33,12 @@ func TestXMLGetArgumentMutationsDoNotPreserveStaleValues(t *testing.T) {
 func TestXMLGetEvaluatesOutputArgumentsAfterValidSelection(t *testing.T) {
 	for _, arguments := range []string{`ABS(1 / USER_ZERO)`, `1, ABS(1 / USER_ZERO)`} {
 		for _, command := range []bool{false, true} {
-			root := t.TempDir()
 			call := "USER_N = XML_GET(\"<root/>\", \"/missing\", " + arguments + ")"
 			if command {
 				call = "XML_GET \"<root/>\", \"/missing\", " + arguments
 			}
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\n" + call + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "medium"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "medium"})
 			if !hasDiagnostic(result, "ERA146", 5) {
 				t.Fatalf("XML_GET output argument was not evaluated: %+v", result.Diagnostics)
 			}
@@ -53,13 +47,8 @@ func TestXMLGetEvaluatesOutputArgumentsAfterValidSelection(t *testing.T) {
 }
 
 func TestXMLGetUnknownDocumentDoesNotRetainArgumentMutationFacts(t *testing.T) {
-	root := t.TempDir()
 	source := "@MAIN\n#DIM USER_N\n#DIM USER_I\nUSER_I = 0\nUSER_N = XML_GET(\"<!DOCTYPE root><root/>\", \"/missing\", ++USER_I)\nUSER_N = 1 / USER_I\nRETURN\n"
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "medium"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "medium"})
 	if hasDiagnostic(result, "ERA146", 6) {
 		t.Fatalf("unknown load success retained a stale argument value: %+v", result.Diagnostics)
 	}

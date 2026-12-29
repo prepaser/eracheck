@@ -26,10 +26,8 @@ func TestBuiltinWriteInvalidatesReferenceAliases(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					for _, diagnostic := range result.Diagnostics {
-						if diagnostic.Code == "ERA200" && diagnostic.Line == 13 {
-							t.Fatalf("reference write retained an obsolete value: %+v", result.Diagnostics)
-						}
+					if hasDiagnostic(result, "ERA200", 13) {
+						t.Fatalf("reference write retained an obsolete value: %+v", result.Diagnostics)
 					}
 				})
 			}

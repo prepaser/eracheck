@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"testing"
 
 	model "github.com/prepaser/eracheck/internal/model"
@@ -46,13 +45,8 @@ func TestCommandEvaluationOrder(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := "@MAIN\n#DIM USER_X\n#DIM USER_A,2\n#DIMS USER_NAME\nUSER_X=0\n" + tc.body + "\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0644)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeMain(t, []byte(source), 0o644, model.Config{Engine: testEngineEM})
 			found := false
 			for _, diagnostic := range result.Diagnostics {
 				if diagnostic.Code == "ERA042" {

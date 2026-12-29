@@ -8,8 +8,6 @@ import (
 )
 
 func TestEmueraEMExistVarUsesCertifiedPositiveDeclarations(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, "globals.erh"), []byte("#DIM VALUE\n#DIM CONST BIT = 1\n#DIMS MATRIX, 2, 3\n"), 0o600)
 	source := `@MAIN
 IF EXISTVAR("VALUE") != 1
   PRINTL unreachable
@@ -24,12 +22,7 @@ IF EXISTVAR("CHARANUM") != 5
   PRINTL unreachable
 ENDIF
 `
-	mustWriteFile(t, filepath.Join(dir, testMainFile), []byte(source), 0o600)
-
-	result, err := AnalyzeWithOptions(dir, model.Config{Engine: testEngineEM})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeWithFile(t, "globals.erh", "#DIM VALUE\n#DIM CONST BIT = 1\n#DIMS MATRIX, 2, 3\n", source, 0o600, model.Config{Engine: testEngineEM})
 	for _, line := range []int{3, 6, 9, 12} {
 		if !hasDiagnostic(result, "ERA200", line) {
 			t.Fatalf("missing ERA200 at line %d: %#v", line, result.Diagnostics)

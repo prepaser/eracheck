@@ -59,13 +59,8 @@ func TestXMLSetValidPathEvaluatesValue(t *testing.T) {
 
 func TestXMLSetUnsupportedPathDoesNotEvaluateValue(t *testing.T) {
 	for _, path := range []string{`/root/p:child`, `/root/`, `/root//`, `count(/root)`, `false()`, `1`, `'text'`, "\u00a0/root", "/root\u00a0"} {
-		root := t.TempDir()
 		source := "@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\nXML_DOCUMENT 1, \"<root><child/></root>\"\nUSER_N = XML_SET(1, \"" + path + "\", TOSTR(1 / USER_ZERO))\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
 		if hasDiagnostic(result, "ERA146", 6) {
 			t.Fatalf("unsupported XPath %q evaluated the value: %+v", path, result.Diagnostics)
 		}
@@ -74,14 +69,9 @@ func TestXMLSetUnsupportedPathDoesNotEvaluateValue(t *testing.T) {
 
 func TestXMLLiteralEncodingDeclarationUsesRuntimeContract(t *testing.T) {
 	for _, encoding := range []string{"UTF/8", "UTF 8", "UTF:8", "1BAD", ""} {
-		root := t.TempDir()
 		document := `<?xml version="1.0" encoding="` + encoding + `"?><root/>`
 		source := "@MAIN\n#DIM USER_N\nUSER_N = XML_GET(" + fmt.Sprintf("%q", document) + ", \"/root\")\nRETURN\n"
-		mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-		result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
-		if err != nil {
-			t.Fatal(err)
-		}
+		result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
 		if hasAnyDiagnostic(result, "ERA178") {
 			t.Fatalf("runtime-accepted encoding %q was rejected: %+v", encoding, result.Diagnostics)
 		}
@@ -89,24 +79,14 @@ func TestXMLLiteralEncodingDeclarationUsesRuntimeContract(t *testing.T) {
 }
 
 func TestXMLAddNodeEvaluationOrder(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\nUSER_N = XML_DOCUMENT(1, \"<root/>\")\nUSER_N = XML_ADDNODE(1, \"/root\", \"<x/>\", ABS(1 / USER_ZERO), 0)\nRETURN\n"), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, "@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\nUSER_N = XML_DOCUMENT(1, \"<root/>\")\nUSER_N = XML_ADDNODE(1, \"/root\", \"<x/>\", ABS(1 / USER_ZERO), 0)\nRETURN\n", model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
 	if !hasDiagnostic(result, "ERA146", 6) {
 		t.Fatalf("missing ERA146 for XML_ADDNODE method argument: %+v", result.Diagnostics)
 	}
 }
 
 func TestXMLAddNodeMissingDocumentStillEvaluatesMethod(t *testing.T) {
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, testMainFile), []byte("@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\nUSER_N = XML_RELEASE(1)\nUSER_N = XML_ADDNODE(1, \"/root\", \"<x/>\", ABS(1 / USER_ZERO), 0)\nRETURN\n"), 0o600)
-	result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := analyzeSource(t, "@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\nUSER_N = XML_RELEASE(1)\nUSER_N = XML_ADDNODE(1, \"/root\", \"<x/>\", ABS(1 / USER_ZERO), 0)\nRETURN\n", model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
 	if !hasDiagnostic(result, "ERA146", 6) {
 		t.Fatalf("missing ERA146 before missing XML document return: %+v", result.Diagnostics)
 	}
@@ -141,17 +121,12 @@ func TestXMLXPathEvaluationAfterDocumentLookup(t *testing.T) {
 		{"XML_ADDATTRIBUTE", `"x", "y"`},
 	} {
 		for _, present := range []bool{false, true} {
-			root := t.TempDir()
 			lifecycle := `USER_N = XML_RELEASE(1)`
 			if present {
 				lifecycle = `USER_N = XML_DOCUMENT(1, "<root/>")`
 			}
 			source := "@MAIN\n#DIM USER_N\n#DIM USER_ZERO\nUSER_ZERO = 0\n" + lifecycle + "\nUSER_N = " + method.name + "(1, TOSTR(1 / USER_ZERO), " + method.tail + ")\nRETURN\n"
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: "emuera-em", AnalysisLevel: "medium"})
 			assertNoUnexpectedErrors(t, result, "ERA146")
 			if got := hasDiagnostic(result, "ERA146", 6); got != present {
 				t.Fatalf("%s(%s), document present=%v: division diagnostic=%v: %+v", method.name, method.tail, present, got, result.Diagnostics)

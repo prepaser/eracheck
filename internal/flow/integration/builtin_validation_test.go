@@ -20,13 +20,8 @@ func TestUnsupportedXMLLiteralDoesNotProveLaterArgumentsEvaluated(t *testing.T) 
 		{name: "malformed comment", document: "<root><!--a---></root>"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
 			source := fmt.Sprintf("@MAIN\n#DIM USER_N\n#DIM USER_ZERO\n#DIMS USER_XML\nUSER_ZERO = 0\nUSER_XML '= %q\nUSER_N = XML_SET(USER_XML, \"/root\", TOSTR(1 / USER_ZERO))\nRETURN\n", test.document)
-			mustWriteFile(t, filepath.Join(root, testMainFile), []byte(source), 0o600)
-			result, err := AnalyzeWithOptions(root, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
-			if err != nil {
-				t.Fatal(err)
-			}
+			result := analyzeSource(t, source, model.Config{Engine: testEngineEM, AnalysisLevel: "full"})
 			if got := hasDiagnostic(result, "ERA146", 7); got != test.wantDivision {
 				t.Fatalf("ERA146=%t want=%t: %+v", got, test.wantDivision, result.Diagnostics)
 			}
@@ -35,18 +30,13 @@ func TestUnsupportedXMLLiteralDoesNotProveLaterArgumentsEvaluated(t *testing.T) 
 }
 
 func TestXMLSetValidatesXPathForKnownStringVariable(t *testing.T) {
-	d := t.TempDir()
-	mustWriteFile(t, filepath.Join(d, testMainFile), []byte(`@MAIN
+	result := analyzeSource(t, `@MAIN
 #DIMS USER_S
 #DIM USER_N
 USER_S '= "<d/>"
 USER_N = XML_SET(USER_S, "/[", "x")
 RETURN
-`), 0o600)
-	result, err := AnalyzeWithOptions(d, model.Config{Engine: "emuera-em"})
-	if err != nil {
-		t.Fatal(err)
-	}
+`, model.Config{Engine: "emuera-em"})
 	assertNoUnexpectedErrors(t, result, "ERA178")
 	found := false
 	for _, diagnostic := range result.Diagnostics {
